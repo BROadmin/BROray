@@ -127,6 +127,8 @@ opkg update && opkg install ca-bundle ca-certificates curl
 
 ## 4. Установите BROray 3.5.10
 
+Две строки ниже устанавливают r15 из Stable или резервного источника GitHub. После первого входа в WebUI [переустановите BROray до r16](RELEASE-3.5.10.md#если-уже-установлена-3510-r15).
+
 Выполните обе строки в одном сеансе Entware с правами root. Первая задаёт Stable и GitHub. Вторая скачивает скрипт, проверяет его SHA-256 и запускает. Установщик определяет архитектуру и проверяет SHA-256 архива. При сбое загрузки или несовпадении хеша со Stable команда пробует GitHub.
 
 ```sh
@@ -194,7 +196,7 @@ export BRORAY_REPOS='https://api.brovibe.cloud/releases/broray/channels/stable h
 
 
 1. Введите имя и пароль **администратора Keenetic или Netcraze**. Здесь нужны данные основной панели роутера, а не root и пароль Entware.
-2. Если открылась старая страница 3.2, выполните принудительное обновление **Ctrl+F5**; в Firefox также доступно **Ctrl+Shift+R**. Затем на странице «BROray» проверьте версию 3.5.10 и ревизию r15. При необходимости откройте адрес в новой приватной вкладке.
+2. Если открылась старая страница 3.2, выполните принудительное обновление **Ctrl+F5**; в Firefox также доступно **Ctrl+Shift+R**. Затем на странице «BROray» проверьте версию 3.5.10. Если указана r15, нажмите **Проверить обновление**, затем **Переустановить текущую версию** и убедитесь, что установлена **r16**. При необходимости откройте адрес в новой приватной вкладке.
 3. Откройте **Быстрая настройка**. Добавьте ключ сервера или ссылку на подписку и проверьте подключение. [Как пройти мастер](RELEASE-3.5.10.md#быстрая-настройка).
 4. Нажмите «Проверить» у активного сервера. Затем установите нужные наборы на странице «Маршруты → Готовые маршруты». Выбор трафика устройств определяется маршрутами и политиками роутера.
 
@@ -205,4 +207,4 @@ export BRORAY_REPOS='https://api.brovibe.cloud/releases/broray/channels/stable h
 <a id="manual-verification"></a>
 ## Архивы и подпись
 
-[Архивы 3.5.10 и SHA256SUMS](https://github.com/BROadmin/BROray/releases/tag/v3.5.10) · [Манифест Stable](https://api.brovibe.cloud/releases/broray/channels/stable/manifest.json) · [Подпись](https://api.brovibe.cloud/releases/broray/channels/stable/manifest.json.sig) · [Архивное руководство 3.5.9](https://github.com/BROadmin/BROray/blob/368facc20463db379313e5f619e0a960f943b1da/docs/installation.md)
+[Архивы первой установки r15 и SHA256SUMS](https://github.com/BROadmin/BROray/releases/tag/v3.5.10) · [Манифест Stable](https://api.brovibe.cloud/releases/broray/channels/stable/manifest.json) · [Подпись](https://api.brovibe.cloud/releases/broray/channels/stable/manifest.json.sig) · [Архивное руководство 3.5.9](https://github.com/BROadmin/BROray/blob/368facc20463db379313e5f619e0a960f943b1da/docs/installation.md)
