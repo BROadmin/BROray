@@ -31,7 +31,7 @@
 <div class="layout"><aside class="sidebar product-sidebar" aria-label="Разделы документации"><p class="sidebar-title">Документация</p><a href="/broray/">Обзор</a><a href="/broray/start/">Установка</a><a href="/broray/update/">Обновление</a><a href="/broray/webui/">WebUI</a><a href="/broray/scenarios/" aria-current="page">Сценарии</a><a href="/broray/maintenance/">Обслуживание</a><a href="/broray/faq/">FAQ</a><a href="/broray/troubleshooting/">Решение проблем</a><a href="/broray/releases/">История версий</a><a href="/broray/reference/">Справочник</a><a class="sidebar-channel" href="https://t.me/myBROvibe" target="_blank" rel="noopener noreferrer">Telegram @myBROvibe ↗</a></aside>
 <main class="content" id="content">
 <style>.content [id]{scroll-margin-top:6rem}@media(max-width:760px){.content [id]{scroll-margin-top:13rem}}</style>
-<section class="page-hero"><div><p class="eyebrow">BROray · 3.5.10 r15 · Stable</p><h1>Сценарии BROray</h1><p class="lead">Короткие последовательности действий для обычной работы в WebUI 3.5.10.</p></div></section><p><a href="/broray/releases/3.5.10/">Мастер и проверка домена или IP в 3.5.10</a></p>
+<section class="page-hero"><div><p class="eyebrow">BROray · 3.5.10-r16 · Stable</p><h1>Сценарии BROray</h1><p class="lead">Короткие последовательности действий для обычной работы в WebUI 3.5.10.</p></div></section><p><a href="/broray/releases/3.5.10/">Мастер и проверка домена или IP в 3.5.10</a></p>
 <h2 id="first-server">Подключить первый сервер</h2>
 
 <ol><li>Откройте «Серверы» и импортируйте свою ссылку.</li><li>Проверьте предпросмотр и добавьте сервер.</li><li>Активируйте сервер, затем нажмите «Проверить».</li><li>Установите нужные маршруты или настройте политику Keenetic для нужных устройств.</li></ol>
@@ -43,7 +43,7 @@
 <p>При полном успешном обновлении BROray убирает исчезнувшие серверы. Если исчез активный, приложение проверяет замену среди серверов обновлённой подписки. Когда они недоступны, прежнее подключение может сохраняться. Частичный ответ сохраняет прежние записи. <a href="/broray/webui/#subscriptions">Работа с подписками</a>.</p>
 
 <h2 id="fallback">Настроить резервирование VPN</h2>
-<ol><li>Проверьте два или три сервера на странице «Серверы».</li><li>Откройте «Резервирование VPN». Выберите основной сервер и первый резерв. Второй резерв можно добавить при необходимости.</li><li>Нажмите «Сохранить состав» и включите резервирование.</li><li>Если карточка сообщает о сбое, нажмите «Восстановить резервирование» и дождитесь результата.</li></ol>
+<ol><li>Проверьте два или три сервера на странице «Серверы».</li><li>Откройте «Автовыбор и резервирование». Выберите основной сервер и первый резерв. Второй резерв можно добавить при необходимости.</li><li>Нажмите «Сохранить состав» и включите резервирование.</li><li>Если карточка сообщает о сбое, нажмите «Восстановить резервирование» и дождитесь результата.</li></ol>
 <p>Если весь состав недоступен, BROray может временно использовать проверенный сервер из общего списка. Когда сервер из состава подтверждает доступность и выполнены условия возврата, BROray возвращается к резервной группе. На Keenetic интерфейс сохраняет имя <code>BROray - mix-auto</code>. <a href="/broray/webui/#servers">Настройки резервирования и автовыбора</a>.</p>
 
 <h2 id="routes">Направить сервис через VPN</h2>
