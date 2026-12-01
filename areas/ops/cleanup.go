@@ -85,7 +85,7 @@ func cleanupAllowed(category, kind, rel string) bool {
 		return match(routeBackupGroup, "file", "directory")
 	case "logs":
 		return match(logGlobs, "file")
-	case "versions":
+	case "versions", "previousVersion":
 		return kind == "directory" && filepath.Dir(rel) == "versions" && cleanupVersionPattern.MatchString(filepath.Base(rel))
 	case "preImport":
 		return kind == "directory" && filepath.Dir(rel) == "data/backup" && reBackupCopyID.MatchString(filepath.Base(rel))
@@ -192,10 +192,10 @@ func (a *area) addPreserved(out *[]cleanupLine, category string, keep int, days 
 	}
 }
 
-type cleanupOptions struct{ Temp, Backups, RouteBackups, Logs bool }
+type cleanupOptions struct{ Temp, Backups, RouteBackups, Logs, PreviousVersion bool }
 
 // buildList is broray_cleanup_build_list: the sorted unique list text.
-func (a *area) buildList(ctx context.Context, o cleanupOptions) []byte {
+func (a *area) buildList(ctx context.Context, o cleanupOptions) ([]byte, string) {
 	var lines []cleanupLine
 	if o.Temp {
 		a.addAged(&lines, "temp", 0, tempGlobs)
@@ -212,6 +212,10 @@ func (a *area) buildList(ctx context.Context, o cleanupOptions) []byte {
 		a.addAged(&lines, "logs", 6, logGlobs)
 	}
 	a.addCleanupOwned(ctx, &lines)
+	var journalProof string
+	if o.PreviousVersion {
+		journalProof = a.addPreviousVersion(&lines)
+	}
 	set := map[string]bool{}
 	var text []string
 	for _, l := range lines {
@@ -227,7 +231,7 @@ func (a *area) buildList(ctx context.Context, o cleanupOptions) []byte {
 		buf.WriteString(s)
 		buf.WriteByte('\n')
 	}
-	return buf.Bytes()
+	return buf.Bytes(), journalProof
 }
 
 func parseList(b []byte) []cleanupLine {
@@ -272,6 +276,16 @@ func (a *area) cleanupPlanHandler(c *cgi.Req) {
 			return
 		}
 	}
+	if raw, present := m["previousVersion"]; present {
+		switch string(raw) {
+		case "true":
+			opts.PreviousVersion = true
+		case "false":
+		default:
+			cgi.WriteErr(c.W, cgi.E(400, "CLEANUP_OPTIONS_INVALID", "Параметры очистки некорректны."))
+			return
+		}
+	}
 	a.cleanMu.Lock()
 	defer a.cleanMu.Unlock()
 	planDir, err := a.openCleanupPlans(true)
@@ -285,10 +299,18 @@ func (a *area) cleanupPlanHandler(c *cgi.Req) {
 		cgi.WriteErr(c.W, cgi.E(409, "CLEANUP_OPERATION_BUSY", "Другая конфликтующая операция уже выполняется."))
 		return
 	}
+	if opts.PreviousVersion {
+		release, allowed := a.tryPreviousVersionLocks()
+		if !allowed {
+			cgi.WriteErr(c.W, cgi.E(409, "CLEANUP_OPERATION_BUSY", "Другая конфликтующая операция уже выполняется."))
+			return
+		}
+		defer release()
+	}
 	token := compat.RandHex(16)
-	list := a.buildList(c.R.Context(), opts)
+	list, journalProof := a.buildList(c.R.Context(), opts)
 	lines := parseList(list)
-	if len(lines) == 0 && !opts.Temp && !opts.Backups && !opts.RouteBackups && !opts.Logs {
+	if len(lines) == 0 && opts == (cleanupOptions{}) {
 		cgi.WriteErr(c.W, cgi.E(400, "CLEANUP_NOTHING_SELECTED", "Выберите хотя бы одну категорию очистки."))
 		return
 	}
@@ -308,7 +330,8 @@ func (a *area) cleanupPlanHandler(c *cgi.Req) {
 	}
 	plan := map[string]any{"schemaVersion": 2, "token": token, "createdAt": compat.StampUTC(now), "createdEpoch": now.Unix(),
 		"expiresEpoch": now.Unix() + cleanupTTL, "ttlSeconds": cleanupTTL, "digest": compat.SHA256Hex(list),
-		"options":        map[string]any{"temp": opts.Temp, "backups": opts.Backups, "routeBackups": opts.RouteBackups, "logs": opts.Logs},
+		"options": map[string]any{"temp": opts.Temp, "backups": opts.Backups, "routeBackups": opts.RouteBackups, "logs": opts.Logs,
+			"previousVersion": opts.PreviousVersion}, "previousVersionProof": journalProof,
 		"candidateCount": len(lines), "estimatedBytes": total, "categories": categories, "candidates": candidates}
 	if err := platform.WriteNewRegularAtNoFollow(planDir, token+".list", list, 0600); err != nil {
 		cgi.WriteErr(c.W, cgi.E(500, "CLEANUP_PLAN_FAILED", "Не удалось сохранить план очистки."))
@@ -360,9 +383,10 @@ func (a *area) cleanupHandler(c *cgi.Req) {
 	defer planDir.Close()
 	removePlan := func() { cleanupRemovePlanFile(planDir, token+".json"); cleanupRemovePlanFile(planDir, token+".list") }
 	var plan struct {
-		ExpiresEpoch int64           `json:"expiresEpoch"`
-		Digest       string          `json:"digest"`
-		Options      json.RawMessage `json:"options"`
+		ExpiresEpoch         int64           `json:"expiresEpoch"`
+		Digest               string          `json:"digest"`
+		Options              json.RawMessage `json:"options"`
+		PreviousVersionProof string          `json:"previousVersionProof"`
 	}
 	list, lerr := platform.ReadRegularAtNoFollow(planDir, token+".list")
 	planJSON, perr := platform.ReadRegularAtNoFollow(planDir, token+".json")
@@ -375,8 +399,11 @@ func (a *area) cleanupHandler(c *cgi.Req) {
 		cgi.WriteErr(c.W, cgi.E(409, "CLEANUP_PLAN_EXPIRED", "Срок подтверждения истёк. Выполните проверку заново."))
 		return
 	}
-	var o struct{ Temp, Backups, RouteBackups, Logs bool }
-	_ = json.Unmarshal(plan.Options, &o)
+	var opts cleanupOptions
+	if json.Unmarshal(plan.Options, &opts) != nil {
+		cgi.WriteErr(c.W, cgi.E(409, "CLEANUP_PLAN_CHANGED", "Состав файлов изменился. Выполните проверку заново."))
+		return
+	}
 	if a.page.running() {
 		cgi.WriteErr(c.W, cgi.E(409, "CLEANUP_OPERATION_BUSY", "Другая конфликтующая операция уже выполняется."))
 		return
@@ -387,8 +414,16 @@ func (a *area) cleanupHandler(c *cgi.Req) {
 		return
 	}
 	defer release()
-	current := a.buildList(c.R.Context(), cleanupOptions{o.Temp, o.Backups, o.RouteBackups, o.Logs})
-	if compat.SHA256Hex(current) != plan.Digest || !bytes.Equal(current, list) {
+	if opts.PreviousVersion {
+		updateRelease, allowed := a.tryPreviousVersionLocks()
+		if !allowed {
+			cgi.WriteErr(c.W, cgi.E(409, "CLEANUP_OPERATION_BUSY", "Другая конфликтующая операция уже выполняется."))
+			return
+		}
+		defer updateRelease()
+	}
+	current, journalProof := a.buildList(c.R.Context(), opts)
+	if compat.SHA256Hex(current) != plan.Digest || !bytes.Equal(current, list) || journalProof != plan.PreviousVersionProof {
 		removePlan()
 		cgi.WriteErr(c.W, cgi.E(409, "CLEANUP_PLAN_CHANGED", "Состав файлов изменился. Выполните проверку заново."))
 		return

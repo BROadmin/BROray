@@ -274,8 +274,9 @@
         byId("uninstall-full").disabled = state.busy || !localUninstall;
         byId("cleanup-plan").disabled = state.busy;
         byId("cleanup-run").disabled = state.busy || !state.cleanupPlan || state.cleanupPlan.candidateCount < 1;
-        ["cleanup-temp", "cleanup-backups", "cleanup-route-backups", "cleanup-logs"].forEach(function (id) {
-            byId(id).disabled = state.busy;
+        ["cleanup-temp", "cleanup-backups", "cleanup-route-backups", "cleanup-logs", "cleanup-previous-version"].forEach(function (id) {
+            var input = byId(id);
+            if (input) input.disabled = state.busy;
         });
         ["backup-export", "backup-preview", "backup-file", "backup-import-password", "backup-unencrypted",
             "backup-cancel", "backup-undo"].forEach(function (id) {
@@ -904,8 +905,14 @@
             temp: byId("cleanup-temp").checked,
             backups: byId("cleanup-backups").checked,
             routeBackups: byId("cleanup-route-backups").checked,
-            logs: byId("cleanup-logs").checked
+            logs: byId("cleanup-logs").checked,
+            previousVersion: Boolean(byId("cleanup-previous-version")?.checked)
         };
+    }
+
+    function previousCleanupVersion(candidate) {
+        var match = candidate.category === "previousVersion" && /^versions\/(\d+\.\d+\.\d+)$/.exec(candidate.path);
+        return match ? match[1] : "";
     }
 
     function invalidateCleanupPlan() {
@@ -930,10 +937,11 @@
             var item = document.createElement("li");
             var path = document.createElement("code");
             var size = document.createElement("span");
+            var version = previousCleanupVersion(candidate);
 
             path.textContent = candidate.kind === "consolidate"
                 ? "Объединить геоданные · " + candidate.path
-                : candidate.path;
+                : version ? "Предыдущая версия BROray " + version : candidate.path;
             size.textContent = formatBytes(candidate.sizeBytes);
             item.append(path, size);
             list.appendChild(item);
@@ -996,12 +1004,14 @@
             return;
         }
         var duplicates = plan.categories && plan.categories.geodata;
+        var previous = (plan.candidates || []).map(previousCleanupVersion).find(Boolean);
         confirmed = await confirmAction({
             eyebrow: "Безопасная очистка",
             title: "Выполнить очистку?",
             message: "Служебных объектов к удалению: " + (plan.candidateCount - (duplicates ? duplicates.count : 0)) +
                 (duplicates ? ". Файлов геоданных к объединению: " + duplicates.count : "") +
-                ". Размер выбранных данных — " + formatBytes(plan.estimatedBytes) + ".",
+                ". Размер выбранных данных — " + formatBytes(plan.estimatedBytes) + "." +
+                (previous ? " Локальная копия BROray " + previous + " будет удалена. Для повторной установки понадобится установочный пакет." : ""),
             confirmText: "Очистить",
             variant: "primary",
             icon: "delete"
@@ -1009,6 +1019,7 @@
         if (!confirmed) {
             return;
         }
+        if (state.cleanupPlan !== plan) return;
 
         hidePageError();
         setBusy(true);
@@ -1568,8 +1579,8 @@
                 toast(errorMessage(error), "error");
             });
         });
-        ["cleanup-temp", "cleanup-backups", "cleanup-route-backups", "cleanup-logs"].forEach(function (id) {
-            byId(id).addEventListener("change", invalidateCleanupPlan);
+        ["cleanup-temp", "cleanup-backups", "cleanup-route-backups", "cleanup-logs", "cleanup-previous-version"].forEach(function (id) {
+            byId(id)?.addEventListener("change", invalidateCleanupPlan);
         });
         byId("backup-export").addEventListener("click", exportBackup);
         byId("backup-preview").addEventListener("click", previewBackup);
