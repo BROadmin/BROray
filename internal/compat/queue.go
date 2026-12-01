@@ -3,6 +3,7 @@ package compat
 import (
 	"context"
 	"errors"
+	"fmt"
 	"regexp"
 	"sort"
 	"strings"
@@ -163,6 +164,9 @@ func (r *Request) Receipt(coalesced bool) map[string]any {
 	out := map[string]any{"ok": true, "requestId": r.RequestID, "state": r.State, "priority": r.Priority, "coalesced": coalesced}
 	if r.ErrorCode == reserveOutcomeUnknown {
 		out["reason"], out["message"], out["errorCode"] = "request_outcome_unconfirmed", r.Message, r.ErrorCode
+	}
+	if r.ErrorCode == "OPERATION_TIMEOUT" || r.ErrorCode == "QUEUE_WAIT_TIMEOUT" {
+		out["reason"], out["message"], out["errorCode"] = r.WaitReason, r.Message, r.ErrorCode
 	}
 	return out
 }
@@ -420,6 +424,9 @@ func (c *Coordinator) QueueRows() []map[string]any {
 		if r.Message != "" {
 			row["message"] = r.Message // 3.x JS shows result.message for terminal rows
 		}
+		if r.ErrorCode == "OPERATION_TIMEOUT" || r.ErrorCode == "QUEUE_WAIT_TIMEOUT" {
+			row["errorCode"] = r.ErrorCode
+		}
 		rows = append(rows, row)
 	}
 	return rows
@@ -434,7 +441,13 @@ func (c *Coordinator) Run(ctx context.Context) {
 	c.workerUp = true
 	c.mu.Unlock()
 	defer func() { c.mu.Lock(); c.workerUp = false; c.mu.Unlock() }()
+	// Requests still in the queue must expire even when a running stage is
+	// waiting for its cancellation and rollback to finish.
+	go c.expireWaitingRequests(ctx)
 	for {
+		if ctx.Err() != nil {
+			return
+		}
 		r, s, op := c.next()
 		if r == nil {
 			select {
@@ -451,6 +464,7 @@ func (c *Coordinator) Run(ctx context.Context) {
 
 func (c *Coordinator) next() (*Request, ActionSpec, *Operation) {
 	c.mu.Lock()
+	c.expireQueuedLocked(time.Now())
 	var best *Request
 	for _, r := range c.live {
 		if r.State != "queued" || (c.paused && r.Source != "USER") {
@@ -528,8 +542,25 @@ func (t *Task) RunPendingReserveMonitor() (bool, error) {
 }
 
 func (c *Coordinator) execute(ctx context.Context, r *Request, s ActionSpec, op *Operation) error {
+	budget, endBudget := context.WithTimeout(ctx, operationBudget(r.Action))
+	defer endBudget()
+	stopStatus := context.AfterFunc(budget, func() {
+		if !errors.Is(budget.Err(), context.DeadlineExceeded) {
+			return
+		}
+		c.mu.Lock()
+		executing := r.State == "running" && r.WaitReason != "reserve_recovery_required"
+		if executing {
+			r.WaitReason = "deadline_cleanup"
+		}
+		c.mu.Unlock()
+		if executing {
+			op.Phase("recovering")
+		}
+	})
+	defer stopStatus()
 	t := &Task{RequestID: r.RequestID, Action: r.Action, Target: r.Target, Source: r.Source, Context: r.Context,
-		Op: op, data: map[string]any{}, req: r, c: c, workerCtx: ctx}
+		Op: op, data: map[string]any{}, req: r, c: c, workerCtx: budget}
 	var err error
 	usesReserve := reserveQueueAction(r.Action)
 	if usesReserve && !validReserveQueueShape(r, s) {
@@ -538,6 +569,12 @@ func (c *Coordinator) execute(ctx context.Context, r *Request, s ActionSpec, op 
 	for _, st := range s.Stages {
 		isReserve := usesReserve && (r.Action != SourceRefreshAction || st.Name == "apply")
 		if err != nil {
+			break
+		}
+		if err = budget.Err(); err != nil {
+			if errors.Is(err, context.DeadlineExceeded) {
+				err = errOperationTimeout
+			}
 			break
 		}
 		c.mu.Lock()
@@ -557,7 +594,7 @@ func (c *Coordinator) execute(ctx context.Context, r *Request, s ActionSpec, op 
 		if st.Phase != "" {
 			op.Phase(st.Phase)
 		}
-		sctx, cancel := context.WithCancel(ctx)
+		sctx, cancel := context.WithCancel(budget)
 		if !st.Protected {
 			c.bindCooperativeCancel(op, cancel)
 		}
@@ -568,7 +605,12 @@ func (c *Coordinator) execute(ctx context.Context, r *Request, s ActionSpec, op 
 			if isReserve {
 				target = ReserveOperationTarget
 			}
-			release, err = c.acquireWithReserveObservations(sctx, t, target)
+			wait, stopWaiting := context.WithTimeout(sctx, globalFenceWaitBudget)
+			release, err = c.acquireWithReserveObservations(wait, t, target)
+			stopWaiting()
+			if errors.Is(err, context.DeadlineExceeded) {
+				err = errQueueWaitTimeout
+			}
 			if err == nil && st.Phase != "" {
 				op.Phase(st.Phase)
 			}
@@ -589,6 +631,9 @@ func (c *Coordinator) execute(ctx context.Context, r *Request, s ActionSpec, op 
 				t.Ctx = WithFence(sctx)
 			}
 			err = safeRun(st.Run, t)
+			if err != nil && errors.Is(sctx.Err(), context.DeadlineExceeded) && !errors.Is(err, ErrReserveTransactionPending) {
+				err = errors.Join(errOperationTimeout, err)
+			}
 		}
 		if release != nil {
 			if isReserve && reserveToken != 0 {
@@ -599,7 +644,7 @@ func (c *Coordinator) execute(ctx context.Context, r *Request, s ActionSpec, op 
 		c.mu.Lock()
 		c.cancel = nil
 		c.mu.Unlock()
-		cancelled := sctx.Err() != nil && ctx.Err() == nil
+		cancelled := errors.Is(sctx.Err(), context.Canceled) && budget.Err() == nil
 		cancel()
 		if cancelled && err != nil && !errors.Is(err, ErrReserveTransactionPending) {
 			err = errCancelled
@@ -615,7 +660,12 @@ func (c *Coordinator) execute(ctx context.Context, r *Request, s ActionSpec, op 
 	case errors.Is(err, ErrReserveTransactionPending):
 		r.State, r.ErrorCode = "failed", "RESERVE_TRANSACTION_RECOVERY_REQUIRED"
 		r.Message = "Операция резервирования не завершена. Требуется восстановление перед следующими изменениями."
-	case errors.Is(err, errCancelled) || op.CancelRequested():
+	case errors.Is(err, errQueueWaitTimeout):
+		r.State, r.ErrorCode, r.Message = "failed", "QUEUE_WAIT_TIMEOUT", queueWaitTimeoutText
+	case errors.Is(err, errOperationTimeout):
+		r.State, r.ErrorCode, r.Message = "failed", "OPERATION_TIMEOUT", operationTimeoutText
+	case errors.Is(err, errCancelled) || op.CancelRequested() ||
+		errors.Is(budget.Err(), context.Canceled) && errors.Is(err, context.Canceled):
 		r.State = "cancelled"
 	default:
 		r.State = "failed"
@@ -627,6 +677,9 @@ func (c *Coordinator) execute(ctx context.Context, r *Request, s ActionSpec, op 
 		}
 	}
 	r.FinishedAt, r.Stage = time.Now(), "finished"
+	if r.WaitReason == "deadline_cleanup" {
+		r.WaitReason = ""
+	}
 	for i, x := range c.live {
 		if x == r {
 			c.live = append(c.live[:i], c.live[i+1:]...)
@@ -652,7 +705,14 @@ func (c *Coordinator) bindCooperativeCancel(op *Operation, cancel context.Cancel
 	}
 }
 
-var errCancelled = errors.New("OPERATION_CANCELLED: Операция отменена.")
+var (
+	errCancelled        = errors.New("OPERATION_CANCELLED: Операция отменена.")
+	errOperationTimeout = fmt.Errorf("OPERATION_TIMEOUT: %s: %w", operationTimeoutText, context.DeadlineExceeded)
+	errQueueWaitTimeout = fmt.Errorf("QUEUE_WAIT_TIMEOUT: %s: %w", queueWaitTimeoutText, context.DeadlineExceeded)
+)
+
+const operationTimeoutText = "Истекло время выполнения операции."
+const queueWaitTimeoutText = "Истекло время ожидания. Причину блокировки можно проверить в разделе BROray."
 
 func safeRun(fn func(*Task) error, t *Task) (err error) {
 	defer func() {

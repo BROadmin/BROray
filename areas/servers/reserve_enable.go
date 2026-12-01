@@ -18,6 +18,10 @@ import (
 
 var errReserveNoReachable = errors.New("RESERVE_NO_REACHABLE_SERVER")
 
+// Two fresh native snapshots may each take over six seconds on supported
+// routers. Leave room for both and local/runtime traffic verification.
+const reserveSelectionConfirmTimeout = 20 * time.Second
+
 // Enable starts from an owned runtime. Reapplying an enabled setting repairs a
 // missing diagnostic listener; an unauthorized outside server needs a proven
 // replacement from the saved roster.
@@ -399,64 +403,88 @@ func (s *svc) applyReserveSelection(ctx context.Context, revision string, reques
 		}
 	}
 	stage = "confirm_runtime"
-	confirmTimeout := 10 * time.Second
-	if repairDiagnostic {
-		// Slower routers may need a complete second readback after the
-		// managed proxy converges following Xray's restart.
-		confirmTimeout = 18 * time.Second
-	}
 	return j.Confirm(ctx, id, func(ctx context.Context, r reserve.TransactionRecord) error {
-		ctx, cancel := context.WithTimeout(ctx, confirmTimeout)
+		ctx, cancel := context.WithTimeout(ctx, reserveSelectionConfirmTimeout)
 		defer cancel()
+		fail := func(check reserveProofError) error {
+			reason := "unconfirmed"
+			switch ctx.Err() {
+			case context.DeadlineExceeded:
+				reason = "deadline"
+			case context.Canceled:
+				reason = "cancelled"
+			}
+			s.logf("RESERVE_CONFIRMATION=FAILED check=%s reason=%s", string(check), reason)
+			return errors.Join(check, ctx.Err())
+		}
 		if r.ID != id || r.Intent.Action != action {
-			return errReserveRuntime
+			return fail("transaction-intent")
 		}
 		for {
 			if !inputs() || s.d.App.Xray != p || p.RuntimeSnapshot() != snapshot || !s.reserveCoreMatches(identity) {
-				return errReserveRuntime
+				return fail("transaction-runtime")
 			}
-			binding, ok := s.verifySelectedRuntime(ctx, p, snapshot, next, before, nextDescription, newPrefs.Enabled)
-			if ok && inputs() && s.reserveCoreMatches(identity) {
-				if !s.confirmReserveHotTraffic(ctx, binding) || !inputs() || p.RuntimeSnapshot() != snapshot {
-					return errReserveRuntime
+			binding, check := s.verifySelectedRuntime(ctx, p, snapshot, next, before, nextDescription, newPrefs.Enabled)
+			if check == "" {
+				if !inputs() || !s.reserveCoreMatches(identity) {
+					return fail("transaction-runtime-after")
+				}
+				if !s.confirmReserveHotTraffic(ctx, binding) {
+					return fail("vpn-probe")
+				}
+				if !inputs() || p.RuntimeSnapshot() != snapshot || ctx.Err() != nil {
+					return fail("transaction-runtime-after")
 				}
 				return nil
 			}
 			select {
 			case <-ctx.Done():
-				return ctx.Err()
+				return fail(check)
 			case <-time.After(100 * time.Millisecond):
 			}
 		}
 	})
 }
 
-func (s *svc) verifySelectedRuntime(ctx context.Context, process *xray.Process, snapshot xray.RuntimeSnapshot, plan reserveRuntimePlan, before compat.OwnedInterfaceTarget, description string, enabled bool) (reserveActiveBinding, bool) {
+func (s *svc) verifySelectedRuntime(ctx context.Context, process *xray.Process, snapshot xray.RuntimeSnapshot, plan reserveRuntimePlan, before compat.OwnedInterfaceTarget, description string, enabled bool) (reserveActiveBinding, reserveProofError) {
 	if enabled {
 		binding, err := s.bindReserveRuntime(ctx, plan, nil)
 		if err != nil || binding.snapshot != snapshot {
-			return reserveActiveBinding{}, false
+			return reserveActiveBinding{}, "xray-binding"
 		}
 		proof, err := s.verifyReserveCommit(ctx, binding, description)
-		return binding, err == nil && proof.Interface.Name == before.Name && proof.Interface.Upstream == before.Upstream
+		if err != nil {
+			var check reserveProofError
+			if errors.As(err, &check) {
+				return binding, check
+			}
+			return binding, "runtime-proof"
+		}
+		if proof.Interface.Name != before.Name || proof.Interface.Upstream != before.Upstream {
+			return binding, "interface-target-changed"
+		}
+		return binding, ""
 	}
 	current := func() bool {
 		return process.RuntimeSnapshot() == snapshot && s.reservePlanInputs(ctx, plan, false, true)
 	}
 	identity, err := reserve.CaptureProcess(snapshot.PID, s.d.Root.XrayBinary())
 	if err != nil || !current() {
-		return reserveActiveBinding{}, false
+		return reserveActiveBinding{}, "xray-process"
 	}
 	listener, err := reserve.VerifyListener(identity, before.Upstream)
 	if err != nil {
-		return reserveActiveBinding{}, false
+		return reserveActiveBinding{}, "xray-listener"
 	}
 	target, err := s.d.Svc.VerifyOwnedInterfaceTarget(ctx, description)
 	if err != nil || target.Name != before.Name || target.Upstream != before.Upstream || !current() {
-		return reserveActiveBinding{}, false
+		return reserveActiveBinding{}, "native-interface"
 	}
 	after, err := reserve.VerifyListener(identity, before.Upstream)
-	return reserveActiveBinding{}, err == nil && after == listener && current()
+	if err != nil || after != listener || !current() {
+		return reserveActiveBinding{}, "xray-listener-after"
+	}
+	return reserveActiveBinding{}, ""
 }
 
 func verifiedReserveSelection(sample reserve.Sample, plan reserveRuntimePlan) bool {

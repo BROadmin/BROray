@@ -83,6 +83,7 @@ type operatorRecoveryFixture struct {
 	oldDescription                                     string
 	global                                             string
 	native                                             func() (string, string, []string)
+	failReadAfterSave                                  func()
 }
 
 func testReserveDaemonRecovery(t *testing.T, action string, ownerOverride ...string) {
@@ -299,6 +300,7 @@ func testReserveDaemonRecoveryHook(t *testing.T, action string, beforeDaemon fun
 	running, saved := nextDescription, nextDescription
 	var commands []string
 	premature := false
+	failReadAfterSave := false
 	router := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		defer mu.Unlock()
@@ -310,6 +312,11 @@ func testReserveDaemonRecoveryHook(t *testing.T, action string, beforeDaemon fun
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"message": append(block(running), "!")})
 		case "/rci/more/startup-config":
+			if failReadAfterSave && saved == oldDescription {
+				failReadAfterSave = false
+				http.Error(w, "temporary local startup read failure", http.StatusServiceUnavailable)
+				return
+			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"message": append(block(saved), "!")})
 		case "/rci/":
 			var req []struct {
@@ -398,6 +405,11 @@ func testReserveDaemonRecoveryHook(t *testing.T, action string, beforeDaemon fun
 				mu.Lock()
 				defer mu.Unlock()
 				return running, saved, append([]string(nil), commands...)
+			},
+			failReadAfterSave: func() {
+				mu.Lock()
+				defer mu.Unlock()
+				failReadAfterSave = true
 			}})
 		return
 	}

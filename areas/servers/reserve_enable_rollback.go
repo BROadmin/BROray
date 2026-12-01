@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BROadmin/broray/internal/compat"
 	"github.com/BROadmin/broray/modules/reserve"
 	"github.com/BROadmin/broray/modules/xray"
 )
@@ -33,7 +34,11 @@ func (s *svc) rollbackReserveEnable(ctx context.Context, j *reserve.TransactionJ
 		return errReserveRuntime
 	}
 	rollbackTimeout := 15 * time.Second
-	if r.Intent.Action == "enable" && r.Intent.PreviousDescription == r.Intent.NextDescription {
+	if r.Intent.PreviousDescription != r.Intent.NextDescription {
+		// Metadata rollback includes multiple fresh snapshots and the router's
+		// configuration save. Its budget is independent of the failed attempt.
+		rollbackTimeout = 60 * time.Second
+	} else if r.Intent.Action == "enable" {
 		if _, diagnostic := reserve.DiagnosticEndpoint(r.Previous.Config.Data); !diagnostic {
 			// Recheck router ownership before replacement and wait for the
 			// original proxy to converge without exhausting the rollback.
@@ -98,17 +103,20 @@ func (s *svc) rollbackReserveEnable(ctx context.Context, j *reserve.TransactionJ
 	}
 	// Either known description may be present after an interrupted metadata write.
 	// Both must be backed by the existing provider's complete ownership proof.
+	witness := func(target compat.OwnedInterfaceTarget) error {
+		if target.Name != r.Intent.InterfaceName || target.Upstream.String() != r.Intent.Upstream ||
+			!childCurrent() || !recordCurrent() || !same(receiptPath, receipt, 64<<10) {
+			return errReserveRuntime
+		}
+		return nil
+	}
 	description := r.Intent.NextDescription
-	target, err := s.d.Svc.VerifyOwnedInterfaceConfiguration(ctx, description)
+	target, err := s.d.Svc.VerifyOwnedInterfaceBracketed(ctx, description, false, witness)
 	if err != nil {
 		description = r.Intent.PreviousDescription
-		target, err = s.d.Svc.VerifyOwnedInterfaceConfiguration(ctx, description)
+		target, err = s.d.Svc.VerifyOwnedInterfaceBracketed(ctx, description, false, witness)
 	}
-	if err != nil || target.Name != r.Intent.InterfaceName || target.Upstream.String() != r.Intent.Upstream || !childCurrent() || !recordCurrent() || !same(receiptPath, receipt, 64<<10) {
-		return errReserveRuntime
-	}
-	again, err := s.d.Svc.VerifyOwnedInterfaceConfiguration(ctx, description)
-	if err != nil || again != target || !childCurrent() || !same(receiptPath, receipt, 64<<10) {
+	if err != nil || witness(target) != nil {
 		return errReserveRuntime
 	}
 	if state.replaced && !state.restored {

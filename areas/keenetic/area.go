@@ -61,6 +61,7 @@ func setup(d *compat.Deps) error {
 	d.Svc.KeeneticVerifyInterface = s.VerifyOwnedInterface
 	d.Svc.KeeneticVerifyInterfaceTarget = s.VerifyOwnedInterfaceTarget
 	d.Svc.KeeneticVerifyInterfaceConfiguration = s.VerifyOwnedInterfaceConfiguration
+	d.Svc.KeeneticVerifyInterfaceBracketed = s.verifyOwnedInterfaceTarget
 	registerReserveDescriptionServices(s)
 	d.Svc.KeeneticIPv6 = func(ctx context.Context) map[string]any { return current.Load().ipv6Fact(ctx) }
 	d.Svc.KeeneticWaitUDPJobs = func(ctx context.Context) error { return current.Load().waitUDPJobs(ctx) }

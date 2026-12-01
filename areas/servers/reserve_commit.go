@@ -3,6 +3,7 @@ package servers
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/netip"
 	"strconv"
 
@@ -16,12 +17,17 @@ type reserveCommitProof struct {
 	Listener  reserve.ListenerProof
 }
 
+// Keep public error classification while retaining the safe sub-check for logs.
+type reserveProofError string
+
+func (e reserveProofError) Error() string { return errReserveRuntime.Error() }
+func (e reserveProofError) Unwrap() error { return errReserveRuntime }
+
 // verifyReserveCommit is the read-only composition check for a protected
 // transaction. It neither applies configuration nor proves Internet health.
 // Never replace the exact child snapshot with the policy identity: an automatic
 // restart may retain that identity while invalidating an in-flight decision.
 func (s *svc) verifyReserveCommit(ctx context.Context, binding reserveActiveBinding, description string) (reserveCommitProof, error) {
-	failed := func() (reserveCommitProof, error) { return reserveCommitProof{}, errReserveRuntime }
 	valid := func() bool {
 		return description != "" && len(binding.identity) == 64 && binding.process != nil && s.d.App != nil &&
 			s.d.App.Xray == binding.process && binding.snapshot.Running && binding.snapshot.Wanted &&
@@ -38,23 +44,33 @@ func (s *svc) verifyReserveCommit(ctx context.Context, binding reserveActiveBind
 		return err == nil && identity == binding.proofIdentity && valid()
 	}
 	if !proveRuntime() {
-		return failed()
+		return reserveCommitProof{}, reserveProofError("xray-before")
 	}
-	target, err := s.d.Svc.VerifyOwnedInterfaceTarget(ctx, description)
-	if err != nil || target.Name == "" || !valid() || !reservePrimaryMatches(binding.plan.config, target.Upstream) {
-		return failed()
-	}
-	listener, err := reserve.VerifyListener(binding.target.Process, target.Upstream)
+	var listener reserve.ListenerProof
+	target, err := s.d.Svc.VerifyOwnedInterfaceBracketed(ctx, description, true, func(target compat.OwnedInterfaceTarget) error {
+		if target.Name == "" || !valid() || !reservePrimaryMatches(binding.plan.config, target.Upstream) {
+			return reserveProofError("interface-target")
+		}
+		var err error
+		listener, err = reserve.VerifyListener(binding.target.Process, target.Upstream)
+		if err != nil {
+			return reserveProofError("xray-listener")
+		}
+		return nil
+	})
 	if err != nil {
-		return failed()
+		var check reserveProofError
+		if errors.As(err, &check) {
+			return reserveCommitProof{}, check
+		}
+		return reserveCommitProof{}, reserveProofError("native-interface")
 	}
-	after, err := s.d.Svc.VerifyOwnedInterfaceTarget(ctx, description)
-	if err != nil || after != target || !proveRuntime() {
-		return failed()
+	if !proveRuntime() {
+		return reserveCommitProof{}, reserveProofError("xray-after")
 	}
 	final, err := reserve.VerifyListener(binding.target.Process, target.Upstream)
 	if err != nil || final != listener || !valid() {
-		return failed()
+		return reserveCommitProof{}, reserveProofError("xray-listener-after")
 	}
 	return reserveCommitProof{Interface: target, Listener: listener}, nil
 }

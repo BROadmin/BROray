@@ -194,7 +194,7 @@ func (s *svc) handleReserveRecovery(c *cgi.Req) {
 			cgi.WriteErr(c.W, cgi.E(409, "RESERVE_RECOVERY_IN_PROGRESS", "Проверка резервирования уже выполняется."))
 			return
 		}
-		cgi.WriteErr(c.W, cgi.E(409, "RESERVE_TRANSACTION_RECOVERY_REQUIRED", "Восстановление без перезапуска не подтверждено. Подробности на странице «Диагностика»."))
+		cgi.WriteErr(c.W, cgi.E(409, "RESERVE_TRANSACTION_RECOVERY_REQUIRED", "Восстановление без перезапуска не подтверждено. Нажмите «Восстановить работу», чтобы проверить доступность другого способа."))
 		return
 	}
 	if s.d.Queue.ReserveReceiptsRecoveryRequired() {

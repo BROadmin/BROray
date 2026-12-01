@@ -86,7 +86,7 @@ func (o *Operation) isFinished() bool {
 // Phase changes the phase (starting|working|checking|fetching|parsing|committing|switching|waiting|recovering|finished).
 func (o *Operation) Phase(p string) {
 	o.mu.Lock()
-	if o.PhaseName == p {
+	if !o.FinishedAt.IsZero() || o.PhaseName == p {
 		o.mu.Unlock()
 		return
 	}
@@ -164,15 +164,27 @@ func (o *Operation) Finish(err error) {
 		o.mu.Unlock()
 		return
 	}
+	var protectedOutcome string
+	switch {
+	case errors.Is(err, ErrReserveTransactionPending):
+		protectedOutcome = "RESERVE_TRANSACTION_RECOVERY_REQUIRED"
+	case errors.Is(err, errQueueWaitTimeout):
+		protectedOutcome = "QUEUE_WAIT_TIMEOUT"
+	case errors.Is(err, errOperationTimeout):
+		protectedOutcome = "OPERATION_TIMEOUT"
+	}
 	switch {
 	case err == nil:
 		o.State = "completed"
-	case o.cancelReq || errors.Is(err, context.Canceled) || errors.Is(err, errCancelled):
+	case protectedOutcome == "" && (o.cancelReq || errors.Is(err, context.Canceled) || errors.Is(err, errCancelled)):
 		o.State = "aborted"
 		o.ErrorCode = "CANCELLED"
 	default:
 		o.State = "failed"
-		o.ErrorCode = codeOf(err)
+		o.ErrorCode = protectedOutcome
+		if o.ErrorCode == "" {
+			o.ErrorCode = codeOf(err)
+		}
 		budget := 24
 		o.failureCode = diagnosticCause(err, &budget)
 		o.failedPhase = o.PhaseName
@@ -247,7 +259,7 @@ func (o *Operation) Public() map[string]any {
 var (
 	publicPhases     = []string{"starting", "working", "checking", "fetching", "parsing", "committing", "switching", "waiting", "recovering", "finished"}
 	publicErrorCodes = []string{"CANCELLED", "OPERATION_FAILED", "OWNER_DISAPPEARED", "OWNER_CHANGED", "OPERATION_BUSY", "DOMAIN_OPERATION_BUSY",
-		"REQUEST_OUTCOME_UNCONFIRMED", "RESERVE_RECEIPTS_UNCONFIRMED",
+		"REQUEST_OUTCOME_UNCONFIRMED", "RESERVE_RECEIPTS_UNCONFIRMED", "RESERVE_TRANSACTION_RECOVERY_REQUIRED", "OPERATION_TIMEOUT", "QUEUE_WAIT_TIMEOUT",
 		"STATE_UNAVAILABLE", "AUTOMATION_PAUSED", "CHILDREN_UNCONFIRMED", "CANCEL_NOT_SUPPORTED", "OWNER_UNCONFIRMED", "OWNER_PUBLICATION_FAILED"}
 	publicTypes   = []string{"subscription_update", "server_operation", "auto_switch", "xray_maintenance", "dns_operation", "router_operation", "route_operation", "updater_maintenance"}
 	publicSources = []string{"USER", "SCHEDULER", "SUBSCRIPTION_AUTO", "SERVER_CHECK_AUTO", "AUTO_SWITCH", "UPDATER", "SYSTEM_RECOVERY"}

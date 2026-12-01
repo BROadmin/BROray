@@ -3,6 +3,7 @@
     var ui = window.BROrayUI, latest = null, summary = null, ready = false;
     var dirty = false, draftRevision = null, busy = false, pending = false;
     var unknown = false, receiptError = false, repairBusy = false, sequence = 0, desired = null;
+    var offerOperatorRecovery = false;
     var selectionOpen = false, selectionBusy = false;
     var selects = ["reserve-primary", "reserve-backup-1", "reserve-backup-2"];
     var roster = ["", "", ""], rows = new Map(), groups = new Map(), sourceLabel;
@@ -110,6 +111,11 @@
         return "Текущий сервер: " + name(id) + " · " + role;
     }
     function render() {
+        var diagnostics = element("reserve-diagnostics-link");
+        if (diagnostics) diagnostics.hidden = !(latest && latest.recoveryRequired);
+        var operator = element("reserve-operator-recovery");
+        if (operator) operator.hidden = !(latest && latest.recoveryRequired && !repairBusy &&
+            (!transactionRecoveryAvailable() || offerOperatorRecovery));
         if (!ready) return;
         var enabled = !!(latest && latest.settings.enabled), disabled = blocked(), needsRepair = repairRequired();
         element("server-reserve-section").setAttribute("aria-busy", busy ? "true" : "false");
@@ -124,7 +130,7 @@
         element("reserve-save").disabled = disabled || enabled || !dirty || !summary;
         element("reserve-cancel").disabled = busy || !dirty;
         var transaction = transactionRecoveryAvailable();
-        element("reserve-repair").hidden = !transaction && !needsRepair;
+        element("reserve-repair").hidden = offerOperatorRecovery || !transaction && !needsRepair;
         element("reserve-repair").disabled = transaction ? repairBusy || (busy && !pending && !selectionBusy) || unknown || receiptError : disabled || !needsRepair;
         var mode = automationMode();
         text("server-automation-mode", mode.label);
@@ -170,6 +176,7 @@
             var data = await request("/api/servers/reserve-status.cgi");
             if (current !== sequence) return false;
             if (!validStatus(data)) throw new Error("Ответ о резервировании неполон. Повторите проверку состояния.");
+            if (!data.recoveryRequired || !latest || latest.recoveryAction !== data.recoveryAction) offerOperatorRecovery = false;
             latest = data;
             if (!dirty || resetDraft) applyRoster();
             if (!pending && !receiptError) unknown = false;
@@ -423,6 +430,7 @@
                 }
                 var confirmed = await readStatus(false);
                 repairBusy = false; busy = pending || selectionBusy;
+                if (confirmed && latest.recoveryRequired && failure) offerOperatorRecovery = true;
                 if (confirmed) reserveStatus(latest.recoveryRequired ? (failure || describe()) : "Резервирование восстановлено.");
                 render();
                 return;

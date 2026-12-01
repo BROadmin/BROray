@@ -77,6 +77,7 @@
                         ((item.operationId && item.operationId === op.operationId) || (item.requestId && item.requestId === op.requestId));
                 });
                 if (blockedRequest) row.appendChild(node("p",blockedRequest.message || "Изменения ожидают восстановления незавершённой операции. Откройте резервирование или диагностику.","section-note"));
+                if (op.phase === "recovering") row.appendChild(node("p","Выполняется безопасное завершение или восстановление операции.","section-note"));
                 if (op.type !== "route_operation" && op.cancelability === "cooperative" && op.operationId) {
                     var actions=node("div",undefined,"bg-actions"), button=node("button",op.cancelRequested ? "Остановка запрошена" : "Остановить операцию","button button-secondary");
                     button.type="button"; button.dataset.operation=op.operationId; button.disabled=busy || unknown || op.cancelRequested;
@@ -88,7 +89,8 @@
                 var row=node("article",undefined,"bg-operation"), facts=node("dl",undefined,"bg-facts");
                 if (item.requestId) row.dataset.requestId=item.requestId;
                 var uncertain=item.reason === "request_outcome_unconfirmed" || item.errorCode === "REQUEST_OUTCOME_UNCONFIRMED";
-                var label=uncertain ? "Результат не подтверждён" : item.state === "completed" ? "Завершено" : item.state === "cancelled" ? "Отменено" : item.state === "failed" ? "Ошибка" :
+                var timedOut=item.errorCode === "QUEUE_WAIT_TIMEOUT" || item.errorCode === "OPERATION_TIMEOUT";
+                var label=uncertain ? "Результат не подтверждён" : timedOut ? "Истекло время ожидания или выполнения" : item.state === "completed" ? "Завершено" : item.state === "cancelled" ? "Отменено" : item.state === "failed" ? "Ошибка" :
                     item.reason === "reserve_recovery_required" ? "Ожидает восстановления незавершённой операции" : item.reason === "automation_paused" ? "На паузе" : item.reason === "active_connection" ? "Отложено ради активного подключения" : "В очереди";
                 row.appendChild(node("strong",types[item.type] || "Задание BROray"));
                 [["Состояние",label],["Источник",sources[item.source] || "Неизвестен"],
@@ -100,6 +102,7 @@
                 }
                 row.appendChild(facts);
                 if (uncertain) row.appendChild(node("p",item.message || "Предыдущий сеанс прерван. Запрос не повторяется; сохраните диагностику.","section-note"));
+                if (timedOut && item.message) row.appendChild(node("p",item.message,"section-note"));
                 if (item.state === "queued" && /^q-[0-9a-f]{32}$/.test(item.requestId)) {
                     var button=node("button","Отменить задание","button button-secondary");
                     button.type="button";button.dataset.operation=item.requestId;button.disabled=busy || unknown;
@@ -193,12 +196,14 @@
             historyLimit+=10; render(snapshot,renderStale);
             if (byId("bg-history-more").hidden) byId("bg-history-summary").focus();
         });
-        byId("bg-journal-toggle").addEventListener("click",function () {
-            var panel = byId("bg-journal"), expanded = panel.hidden;
+        var journalToggle = byId("bg-journal-toggle"), panel = byId("bg-journal");
+        function setJournalExpanded(expanded) {
             panel.hidden = !expanded;
-            this.setAttribute("aria-expanded",String(expanded));
-            this.textContent = expanded ? "Скрыть журнал" : "Показать журнал";
-        });
+            journalToggle.setAttribute("aria-expanded",String(expanded));
+            journalToggle.textContent = expanded ? "Скрыть журнал" : "Показать журнал";
+        }
+        journalToggle.addEventListener("click",function () { setJournalExpanded(panel.hidden); });
+        if (document.location && document.location.hash === "#bg-journal-title") setJournalExpanded(true);
         byId("bg-journal-refresh").addEventListener("click",journal);
         byId("bg-stop-all").addEventListener("click",function () { mutate("stop-background",{pauseAutomation:true}); });
         byId("bg-resume").addEventListener("click",function () { mutate("automation",{paused:false}); });

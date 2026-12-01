@@ -5,6 +5,7 @@
     const startButton = document.getElementById("recovery-start");
     const homeLink = document.getElementById("recovery-home");
     const reportLink = document.getElementById("recovery-report");
+    if (window.location.search === "?from=servers") reportLink.href = "/api/operations/report.cgi";
     const storageKey = "broray.operator-recovery.nonce";
     const actions = {
         "servers:reserve-mode": "изменение режима резервирования",
@@ -45,8 +46,8 @@
         startButton.disabled = busy;
     }
 
-    async function checkReceipt(wait) {
-        const deadline = Date.now() + 45000;
+    async function checkReceipt() {
+        const deadline = Date.now() + 180000;
         do {
             let receipt = null;
             try {
@@ -60,14 +61,14 @@
                     homeLink.hidden = false;
                     window.sessionStorage.removeItem(storageKey);
                 } else {
-                    status.textContent = "Восстановление не подтверждено. Скачайте диагностический отчёт.";
+                    status.textContent = "Восстановление не подтверждено. Проверка состояния использует квитанцию этого запроса.";
                 }
                 return;
             }
-            if (!wait || Date.now() + 3000 >= deadline) break;
+            if (Date.now() + 3000 >= deadline) break;
             await new Promise(resolve => setTimeout(resolve, 3000));
         } while (Date.now() < deadline);
-        status.textContent = "Итог пока не подтверждён. Нажмите «Обновить состояние», чтобы проверить квитанцию. Код запроса: " + nonce;
+        status.textContent = "Итог пока не подтверждён. Нажмите «Проверить состояние», чтобы проверить квитанцию. Код запроса: " + nonce;
     }
 
     async function refresh() {
@@ -78,26 +79,29 @@
         try {
             nonce = window.sessionStorage.getItem(storageKey) || "";
             if (/^[0-9a-f]{32}$/.test(nonce)) {
-                await checkReceipt(false);
+                status.textContent = "Проверяем квитанцию восстановления…";
+                await checkReceipt();
                 return;
-            }
-            const diagnostics = await request("/api/recovery/status.cgi");
-            if (diagnostics && diagnostics.success === true && diagnostics.data?.recoveryRequired === true) {
-                reportLink.href = "/api/recovery/report.cgi";
-                status.textContent = diagnostics.data.nextStep || "Сохраните диагностический отчёт.";
-            } else {
-                reportLink.href = "/api/operations/report.cgi";
-                status.textContent = "План перезапуска недоступен. Проверьте состояние фоновых операций или скачайте отчёт.";
             }
             const checked = await request("/api/operations/recovery-plan.cgi");
             if (checked && checked.ok === true && checked.requiresInterruption === true &&
                 Object.hasOwn(actions, checked.action) && /^[0-9a-f]{64}$/.test(checked.planHash)) {
                 plan = checked;
                 startButton.hidden = false;
-                status.textContent = "Доступно восстановление операции «" + actions[plan.action] + "».";
+                status.textContent = "BROray может восстановить операцию «" + actions[plan.action] +
+                    "». Во время восстановления VPN может ненадолго прерваться.";
+                return;
+            }
+            const diagnostics = await request("/api/recovery/status.cgi");
+            if (diagnostics && diagnostics.success === true && diagnostics.data?.recoveryRequired === true) {
+                reportLink.href = "/api/recovery/report.cgi";
+                status.textContent = diagnostics.data.nextStep || "BROray не смог подтвердить состояние операции.";
+            } else {
+                reportLink.href = "/api/operations/report.cgi";
+                status.textContent = "BROray пока не может подтвердить безопасный перезапуск. Проверьте состояние ещё раз.";
             }
         } catch (_) {
-            status.textContent = "Не удалось получить подтверждённое состояние. Скачайте диагностический отчёт.";
+            status.textContent = "Не удалось проверить состояние BROray. Нажмите «Проверить состояние».";
         } finally {
             setBusy(false);
         }
@@ -128,7 +132,7 @@
             } catch (_) {
                 // A missing response cannot tell whether the job was admitted.
             }
-            await checkReceipt(true);
+            await checkReceipt();
         } finally {
             setBusy(false);
         }

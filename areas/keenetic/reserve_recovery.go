@@ -12,9 +12,20 @@ import (
 	"net"
 	"strconv"
 	"strings"
+	"time"
 )
 
 func RestoreReserveInterface(ctx context.Context, d *compat.Deps, guard *platform.Lock, record reserve.TransactionRecord, currentReceipt []byte, ownerChecks ...func() error) error {
+	return recoverReserveInterface(ctx, d, guard, record, currentReceipt, false, ownerChecks...)
+}
+
+// VerifyRestoredReserveInterface proves an already restored interface. This
+// entry point cannot send a description change or configuration save.
+func VerifyRestoredReserveInterface(ctx context.Context, d *compat.Deps, guard *platform.Lock, record reserve.TransactionRecord, currentReceipt []byte, ownerCheck func() error) error {
+	return recoverReserveInterface(ctx, d, guard, record, currentReceipt, true, ownerCheck)
+}
+
+func recoverReserveInterface(ctx context.Context, d *compat.Deps, guard *platform.Lock, record reserve.TransactionRecord, currentReceipt []byte, readOnly bool, ownerChecks ...func() error) error {
 	check := func() bool {
 		if ctx.Err() != nil || !compat.FenceHeld(ctx) || !guard.Owns(d.Root.DaemonLock()) || len(ownerChecks) > 1 {
 			return false
@@ -65,6 +76,12 @@ func RestoreReserveInterface(ctx context.Context, d *compat.Deps, guard *platfor
 			return errReserveInterface
 		}
 	}
+	if readOnly {
+		if !runningOld || !startupOld || !check() {
+			return errReserveInterface
+		}
+		return nil
+	}
 	if !runningOld {
 		cmd, valid := descriptionCommand(old.InterfaceName, old.Description)
 		if !valid || !check() {
@@ -74,7 +91,8 @@ func RestoreReserveInterface(ctx context.Context, d *compat.Deps, guard *platfor
 			return err
 		}
 	}
-	if !runningOld || !startupOld {
+	saved := !runningOld || !startupOld
+	if saved {
 		if !check() {
 			return errReserveInterface
 		}
@@ -82,11 +100,31 @@ func RestoreReserveInterface(ctx context.Context, d *compat.Deps, guard *platfor
 			return err
 		}
 	}
-	after := s.capture(ctx)
-	if after.err != nil || !check() || !sourceExact(after.running, old.InterfaceName, old.Upstream.Host, old.Upstream.Port, old.Description, old.RunningBlockSHA256) || !sourceExact(after.startup, old.InterfaceName, old.Upstream.Host, old.Upstream.Port, old.Description, old.StartupBlockSHA256) {
-		return errReserveInterface
+	// A save acknowledgement does not mean the persisted snapshot is already
+	// visible. Only re-read here. Never retry a router write or accept an
+	// unexpected interface image.
+	verify, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	for check() && verify.Err() == nil {
+		after := s.capture(verify)
+		if !check() || verify.Err() != nil {
+			break
+		}
+		if after.err == nil {
+			_, runningOld, runningKnown := reserveRecoveryBlock(after.running, old, i)
+			_, startupOld, startupKnown := reserveRecoveryBlock(after.startup, old, i)
+			if !runningKnown || !startupKnown {
+				break
+			}
+			if runningOld && startupOld {
+				return nil
+			}
+		}
+		if !saved || sleepCtx(verify, 150*time.Millisecond) != nil {
+			break
+		}
 	}
-	return nil
+	return errReserveInterface
 }
 
 func reserveReceipt(raw []byte) (receipt, bool) {

@@ -73,6 +73,9 @@ test('management recovery checks the same receipt when the admission reply is lo
  const {element, requests} = openRecoveryConsole();
  await new Promise(setImmediate);
  assert.equal(element('recovery-start').hidden, false);
+ assert.match(element('recovery-state').textContent, /VPN может ненадолго прерваться/);
+ assert.equal(requests[0].path, '/api/operations/recovery-plan.cgi');
+ assert.equal(requests.filter(request => request.path === '/api/recovery/status.cgi').length, 0);
  await element('recovery-start').click();
  const writes = requests.filter(request => request.path.endsWith('/recovery-start.cgi'));
  const checks = requests.filter(request => request.path.endsWith('/recovery-status.cgi'));

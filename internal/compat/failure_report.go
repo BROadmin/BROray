@@ -17,6 +17,7 @@ var diagnosticErrorText = map[string]string{
 	"POLICY_RECOVERY_REQUIRED":              "Изменения маршрутизации требуют восстановления.",
 	"OPERATION_FAILED":                      "Подробности исходной ошибки недоступны.",
 	"OPERATION_TIMEOUT":                     "Истекло время выполнения операции.",
+	"QUEUE_WAIT_TIMEOUT":                    "Истекло время ожидания разрешения на выполнение операции.",
 	"XRAY_CANDIDATE_REJECTED":               "Xray отклонил новую конфигурацию.",
 	"XRAY_CONFIG_REJECTED":                  "Xray отклонил конфигурацию сервера.",
 	"XRAY_RUNTIME_CHANGED":                  "Рабочий процесс Xray изменился во время операции.",
@@ -62,6 +63,9 @@ func diagnosticCause(err error, budget *int) string {
 		return ""
 	}
 	*budget = *budget - 1
+	if err == errQueueWaitTimeout {
+		return "QUEUE_WAIT_TIMEOUT"
+	}
 	switch nested := err.(type) {
 	case *XrayConfigRollback:
 		return "XRAY_APPLY_FAILED"

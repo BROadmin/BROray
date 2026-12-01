@@ -163,3 +163,38 @@ func (c *Coordinator) ContinueOperatorRecovery(ctx context.Context, action, plan
 	}
 	return err
 }
+
+// ConfirmOperatorRollback records an externally reverified rollback. The
+// stopped maintenance operator supplies an exact, read-only native proof and
+// finishes the corresponding transaction before calling this method.
+func (c *Coordinator) ConfirmOperatorRollback(ctx context.Context, action, plan, nonce string) error {
+	if ctx.Err() != nil || !supportedOperatorRecovery(action) || !validRecoveryPlan(plan) || !nonceRe.MatchString(nonce) ||
+		c.d.DaemonGuard == nil || !c.d.DaemonGuard.Owns(c.d.Root.DaemonLock()) {
+		return &QueueError{"RECOVERY_BLOCKED"}
+	}
+	if _, held := c.d.Lock.Current(); held || c.d.Lock.Ambiguous() || c.d.Lock.Busy() {
+		return &QueueError{"RECOVERY_BLOCKED"}
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	r := c.byNonce[nonce]
+	if c.reserveReceipts.err != nil || r == nil || r.InputHash != recoveryInputHash(action, plan) ||
+		r.Context != recoveryContext(plan) || r.WaitReason != recoveryFinished ||
+		!c.d.DaemonGuard.Owns(c.d.Root.DaemonLock()) || ctx.Err() != nil {
+		return &QueueError{"REQUEST_OUTCOME_UNCONFIRMED"}
+	}
+	if r.State == "completed" {
+		return nil
+	}
+	if r.State != "failed" || r.ErrorCode != "RESERVE_TRANSACTION_RECOVERY_REQUIRED" {
+		return &QueueError{"REQUEST_OUTCOME_UNCONFIRMED"}
+	}
+	previous := *r
+	r.State, r.ErrorCode, r.FinishedAt = "completed", "", time.Now().UTC()
+	r.Message = "Ранее выполненный откат проверен и подтверждён без повторного запуска исходной операции."
+	if err := c.reserveReceipts.remember(r, nonce); err != nil {
+		*r = previous
+		return err
+	}
+	return nil
+}

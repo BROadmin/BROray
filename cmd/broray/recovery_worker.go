@@ -429,8 +429,11 @@ func runOperatorStart(root platform.Root) error {
 
 func runOperatorRecovery(root platform.Root, args []string) int {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: broray recovery plan | repair --plan HASH --nonce HEX32 --confirm [--restart] | upgrade --plan HASH --nonce HEX32 --confirm [--channel CHANNEL]")
+		fmt.Fprintln(os.Stderr, "usage: broray recovery plan | repair --plan HASH --nonce HEX32 --confirm [--restart] | upgrade --plan HASH --nonce HEX32 --confirm [--channel CHANNEL] | confirm-rollback --plan-file PATH --journal-file PATH --installed-sha HASH --nonce HEX32 --confirm")
 		return 2
+	}
+	if args[0] == "confirm-rollback" {
+		return runConfirmMaintenanceRollback(root, args[1:])
 	}
 	if args[0] == "plan" && len(args) == 1 {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

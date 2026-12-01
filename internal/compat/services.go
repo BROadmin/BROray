@@ -66,9 +66,10 @@ type Services struct {
 
 	// keenetic area: create or repair the owned ProxyN → Xray SOCKS
 	// interface (receipt config/interface.json), save and verify.
-	KeeneticEnsureInterface       func(ctx context.Context) error
-	KeeneticVerifyInterface       func(context.Context, string) (string, error)
-	KeeneticVerifyInterfaceTarget func(context.Context, string) (OwnedInterfaceTarget, error)
+	KeeneticEnsureInterface          func(ctx context.Context) error
+	KeeneticVerifyInterface          func(context.Context, string) (string, error)
+	KeeneticVerifyInterfaceTarget    func(context.Context, string) (OwnedInterfaceTarget, error)
+	KeeneticVerifyInterfaceBracketed func(context.Context, string, bool, func(OwnedInterfaceTarget) error) (OwnedInterfaceTarget, error)
 	// Owned running/startup configuration only; no claim that Xray or link is up.
 	KeeneticVerifyInterfaceConfiguration func(context.Context, string) (OwnedInterfaceTarget, error)
 	KeeneticOrdinaryDescription          func() (string, error)
@@ -150,6 +151,35 @@ func (s *Services) VerifyOwnedInterfaceTarget(ctx context.Context, description s
 		return OwnedInterfaceTarget{}, ErrServiceUnavailable
 	}
 	return s.KeeneticVerifyInterfaceTarget(ctx, description)
+}
+
+// VerifyOwnedInterfaceBracketed runs a local, read-only witness between fresh
+// native proofs. The witness must not enter the Keenetic interface service.
+func (s *Services) VerifyOwnedInterfaceBracketed(ctx context.Context, description string, live bool, witness func(OwnedInterfaceTarget) error) (OwnedInterfaceTarget, error) {
+	if s.KeeneticVerifyInterfaceBracketed != nil {
+		return s.KeeneticVerifyInterfaceBracketed(ctx, description, live, witness)
+	}
+	verify := s.VerifyOwnedInterfaceConfiguration
+	if live {
+		verify = s.VerifyOwnedInterfaceTarget
+	}
+	before, err := verify(ctx, description)
+	if err != nil {
+		return OwnedInterfaceTarget{}, err
+	}
+	if witness != nil {
+		if err := witness(before); err != nil {
+			return OwnedInterfaceTarget{}, err
+		}
+	}
+	after, err := verify(ctx, description)
+	if err != nil {
+		return OwnedInterfaceTarget{}, err
+	}
+	if before != after || ctx.Err() != nil {
+		return OwnedInterfaceTarget{}, ErrServiceUnavailable
+	}
+	return after, nil
 }
 
 func (s *Services) ConfigureRouting(ctx context.Context, cfg []byte) ([]byte, error) {
