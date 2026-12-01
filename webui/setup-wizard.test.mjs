@@ -1,9 +1,14 @@
-import {readFileSync} from "node:fs";
+import {existsSync, readFileSync} from "node:fs";
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {runInNewContext} from "node:vm";
 
 const read = (path) => readFileSync(new URL("./static/" + path, import.meta.url), "utf8");
+const adviceScript = "assets/js/connection-advice.js";
+
+function installAdvice(scope) {
+    if (existsSync(new URL("./static/" + adviceScript, import.meta.url))) runInNewContext(read(adviceScript), scope);
+}
 
 test("setup links are available from Home and BROray and the page announces changes", () => {
     assert.match(read("home.html"), /id="home-quick-setup"[^>]*hidden/);
@@ -64,7 +69,7 @@ function browser(handler, history = new Map()) {
             classList: {toggle() {}},
             addEventListener(event, fn) { this.listener[event] = fn; },
             setAttribute(name, value) { this.attrs[name] = value; },
-            removeAttribute(name) { delete this.attrs[name]; },
+            removeAttribute(name) { delete this.attrs[name]; if (name === "href") delete this.href; },
             replaceChildren(...children) { this.children = children; this.value = children[0].value; },
             append(child) { this.children.push(child); },
             get selectedOptions() { return this.children.filter((child) => child.value === this.value); },
@@ -91,6 +96,7 @@ function browser(handler, history = new Map()) {
         document: {getElementById: get, createElement: element},
         sessionStorage: {getItem: (key) => history.get(key) ?? null, setItem: (key, value) => history.set(key, value)}
     };
+    installAdvice(scope);
     runInNewContext(read("assets/js/setup-wizard.js"), scope);
     return {get, history, panels, settled: () => new Promise((resolve) => setImmediate(resolve)),
         click: (id) => get(id).listener.click()};
@@ -98,6 +104,70 @@ function browser(handler, history = new Map()) {
 
 const ready = {activeServer: {id: "live", name: "Current"}, connectionState: "connected",
     activeConnection: {available: true, up: true, freshness: "fresh", method: "current-socks-https"}};
+
+function failedConnection(codes = ["CONNECTION_DOWN"]) {
+    return {...ready, socksActive: true, connectionState: "degraded",
+        activeConnection: {...ready.activeConnection, up: false},
+        health: {reasons: codes.map(code => ({code}))}};
+}
+
+test("advice distinguishes a fresh WAN outage, VPN failure, Xray configuration and stale snapshots", () => {
+    const window = {};
+    installAdvice({window});
+    assert.ok(window.BROrayConnectionAdvice);
+    const {resolve} = window.BROrayConnectionAdvice;
+    const invalid = {health: {freshness: {state: "fresh"}, reasons: [{code: "XRAY_CONFIG_INVALID"}]}};
+    assert.equal(resolve({servers: failedConnection(["WAN_UNAVAILABLE", "CONNECTION_DOWN"]), xray: invalid}).kind, "wan");
+    assert.equal(resolve({servers: failedConnection()}).kind, "vpn");
+    assert.equal(resolve({servers: failedConnection(), xray: invalid}).kind, "config");
+    assert.equal(resolve({servers: {...failedConnection(), _snapshot: {freshness: "stale"}}, snapshot: true}).kind, "retry");
+    assert.equal(resolve({servers: {...failedConnection(), _snapshot: {freshness: "fresh"}}, snapshot: true}).kind, "vpn");
+    assert.equal(resolve({servers: failedConnection(), targetId: "different"}).kind, "retry");
+    assert.equal(resolve({servers: {...failedConnection(), activeConnection: {...ready.activeConnection, up: false, freshness: "stale"}}}).kind, "retry");
+});
+
+test("setup reports WAN failure after a check and keeps form inputs and selection", async () => {
+    const server = {id: "live", name: "Existing", connectionSupport: {supported: true}};
+    let checks = 0;
+    const ui = browser(async (path) => {
+        if (path.includes("/servers/summary")) return {...failedConnection(["WAN_UNAVAILABLE"]), servers: [server], total: 1};
+        if (path.includes("/subscriptions/list")) return [];
+        if (path.includes("/servers/check")) { checks++; return {}; }
+        throw new Error("unexpected API: " + path);
+    });
+    await ui.settled();
+    ui.get("setup-input").value = "user input";
+    await ui.click("setup-check");
+    assert.equal(checks, 1);
+    assert.match(ui.get("setup-status").textContent, /интернет/i);
+    assert.equal(ui.get("setup-connection-action").href, "#setup-refresh");
+    assert.equal(ui.get("setup-input").value, "user input");
+    assert.equal(ui.get("setup-servers").value, "live");
+    assert.equal(ui.get("setup-connect").disabled, true);
+});
+
+test("setup links to a confirmed invalid Xray configuration without leaving the wizard tab", async () => {
+    const server = {id: "live", name: "Existing", connectionSupport: {supported: true}};
+    let validations = 0;
+    const ui = browser(async (path) => {
+        if (path.includes("/servers/summary")) return {...failedConnection(["XRAY_NOT_OPERATIONAL"]), servers: [server], total: 1};
+        if (path.includes("/subscriptions/list")) return [];
+        if (path.includes("/servers/check")) return {};
+        if (path.includes("/xray/status")) {
+            validations++;
+            return {health: {freshness: {state: "fresh"}, reasons: [{code: "XRAY_CONFIG_INVALID"}]}};
+        }
+        throw new Error("unexpected API: " + path);
+    });
+    await ui.settled();
+    ui.get("setup-input").value = "user input";
+    await ui.click("setup-check");
+    assert.equal(validations, 1);
+    assert.match(ui.get("setup-status").textContent, /конфигурация Xray/i);
+    assert.equal(ui.get("setup-connection-action").href, "/xray.html#xray-config-title");
+    assert.equal(ui.get("setup-connection-action").attrs.target, "_blank");
+    assert.equal(ui.get("setup-input").value, "user input");
+});
 
 test("configured router resumes an installed route after a lost reply without new writes", async () => {
     let applied = 0;

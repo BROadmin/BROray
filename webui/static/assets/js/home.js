@@ -447,8 +447,10 @@
         var severity = health && health.severity ? health.severity : "unknown";
         var badge = byId("home-health");
         var warning = byId("home-warning");
+        var warningMessage = byId("home-warning-message") || warning;
         var reasons = health && Array.isArray(health.reasons) ? health.reasons : [];
         var errors = Array.isArray(data.errors) ? data.errors : [];
+        var action = byId("home-connection-action");
         var message;
 
         badge.textContent = {
@@ -467,12 +469,20 @@
         }[severity] || "status-unknown");
 
         if (severity !== "ok") {
-            message = reasons.slice(0, 3).map(function (reason) { return reason.message; }).filter(Boolean).join(" ");
+            var advice = window.BROrayConnectionAdvice?.resolve({servers: data.servers, xray: data.xray, snapshot: true});
+            message = advice ? advice.message : reasons.slice(0, 3).map(function (reason) { return reason.message; }).filter(Boolean).join(" ");
             if (!message && errors.length) message = "Не удалось получить сводку модулей: " + errors.join(", ") + ".";
-            warning.textContent = message || "Один или несколько модулей требуют проверки.";
+            warningMessage.textContent = message || "Один или несколько модулей требуют проверки.";
             warning.hidden = false;
+            if (action) {
+                action.hidden = !advice;
+                action.textContent = advice?.label || "";
+                if (advice) action.href = advice.href;
+                else action.removeAttribute("href");
+            }
         } else {
             warning.hidden = true;
+            if (action) action.hidden = true;
         }
     }
 
@@ -548,6 +558,9 @@
             render({health: {severity: "unknown"}, errors: [], updatedAt: null});
         }
         var badge = byId("home-health");
+        byId("home-warning").hidden = true;
+        var action = byId("home-connection-action");
+        if (action) action.hidden = true;
         badge.textContent = lastReceivedAt === null ? "Сводка недоступна" : "Данные не обновлены";
         badge.className = "status-badge status-warning";
         if (refreshFeedback) {

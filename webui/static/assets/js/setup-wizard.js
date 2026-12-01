@@ -45,6 +45,7 @@
     const ui = window.BROrayUI;
     const urls = {
         servers: "/api/servers/summary.cgi",
+        xray: "/api/xray/status.cgi",
         check: "/api/servers/check.cgi",
         activate: "/api/servers/activate.cgi",
         import: "/api/servers/import.cgi",
@@ -80,6 +81,36 @@
         const output = byId("setup-status");
         output.textContent = text || "";
         output.classList.toggle("policy-error", Boolean(error));
+        const link = byId("setup-connection-action");
+        if (link) {
+            link.hidden = true;
+            link.removeAttribute("href");
+        }
+    }
+
+    async function explainConnection(current, id) {
+        const advice = window.BROrayConnectionAdvice;
+        if (!advice) return status("Состояние подключения пока не подтверждено. Обновите состояние.", true);
+        let xray;
+        if (current.activeServer?.id === id && advice.hasReason(current, "XRAY_NOT_OPERATIONAL") &&
+                !advice.hasReason(current, "WAN_UNAVAILABLE")) {
+            try { xray = await data(urls.xray); }
+            catch (error) { if (error.status === 401) throw error; }
+        }
+        const result = advice.resolve({servers: current, xray, targetId: id, wizard: true});
+        status(result.message, true);
+        const link = byId("setup-connection-action");
+        if (!link) return;
+        link.textContent = result.label;
+        link.href = result.href;
+        if (result.href.startsWith("#")) {
+            link.removeAttribute("target");
+            link.removeAttribute("aria-label");
+        } else {
+            link.setAttribute("target", "_blank");
+            link.setAttribute("aria-label", result.label + " (в новой вкладке)");
+        }
+        link.hidden = false;
     }
 
     function go(next, focus = true) {
@@ -313,11 +344,11 @@
         checked = null;
         if (memory.pending && memory.pending.kind !== "route") save({pending: null});
         await queue("check", id);
-        const summary = await readServers(id);
-        const row = summary.servers.find((server) => server.id === id);
+        const current = await readServers(id);
+        const row = current.servers.find((server) => server.id === id);
         const quality = row && row.quality;
-        if (!vpnVerified(summary, id) && (!quality || quality.status !== "available" || quality.freshness !== "fresh")) {
-            throw new Error("Сервер не ответил на проверку. Попробуйте другой сервер или повторите проверку.");
+        if (!vpnVerified(current, id) && (!quality || quality.status !== "available" || quality.freshness !== "fresh")) {
+            return explainConnection(current, id);
         }
         checked = id;
         status("Сервер ответил на проверку.");
@@ -341,7 +372,7 @@
             await queue("check", id);
             await readServers(id);
         }
-        if (!vpnVerified(summary, id)) throw new Error("Сервер выбран, но HTTPS через активный VPN ещё не подтверждён.");
+        if (!vpnVerified(summary, id)) return explainConnection(summary, id);
         await chooseRoutes();
     });
     act("setup-use-current", async () => {
@@ -352,7 +383,7 @@
             await queue("check", id);
             await readServers(id);
         }
-        if (!vpnVerified(summary, id)) throw new Error("Текущий VPN требует проверки. Проверьте его или выберите другой сервер.");
+        if (!vpnVerified(summary, id)) return explainConnection(summary, id);
         if (memory.pending && memory.pending.kind !== "route") save({pending: null});
         if (memory.step === 3) {
             if (memory.route && !memory.skipped) await readRoutes();

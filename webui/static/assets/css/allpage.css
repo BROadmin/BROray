@@ -1655,6 +1655,7 @@ pre {
     padding: 16px;
 }
 .home-resources h2 { margin: 0; font-size: 1.15rem; }
+.home-connection-action:not([hidden]) { margin-top: 8px; }
 .home-resource-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
