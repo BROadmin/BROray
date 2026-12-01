@@ -65,13 +65,19 @@ func runLauncher(root platform.Root, args []string) int {
 }
 
 // runInstallerApply is `installer apply` (ABI v1) of this binary.
-func runInstallerApply(args []string) int {
+func runInstallerApply(args []string, maintenance bool) int {
 	fs := flag.NewFlagSet("installer apply", flag.ContinueOnError)
 	abi := fs.Int("abi", 0, "launcher ABI")
 	from := fs.String("from", "", "installed version or none")
 	state := fs.String("state", "", "installation root (/opt/broray)")
 	channel := fs.String("channel", "", "channel")
 	progress := fs.String("progress", "", "json")
+	var plan, nonce, revision string
+	if maintenance {
+		fs.StringVar(&plan, "plan", "", "confirmed legacy recovery plan")
+		fs.StringVar(&nonce, "nonce", "", "recovery request nonce")
+		fs.StringVar(&revision, "revision", "", "expected exact recovery revision")
+	}
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -97,7 +103,19 @@ func runInstallerApply(args []string) int {
 			Code: "UPDATE_LAYOUT_INVALID", Message: "Чистая установка выполняется командой broray installer install."})
 		return 1
 	}
-	return boolExit(installer.Apply(o).OK)
+	if maintenance {
+		if !validRecoveryHex(plan, 64) || !validRecoveryHex(nonce, 32) || revision != app.Revision || fs.NArg() != 0 {
+			o.Progress.Emit(update.Event{Event: "result", OK: update.Bool(false), State: "failed",
+				Code: "UPDATE_MAINTENANCE_BUILD_MISMATCH", Message: "План восстановления или выбранная сборка не подтверждены."})
+			return 1
+		}
+		o.Maintenance = legacyMaintenanceInstaller(o.Root, plan, nonce)
+	}
+	result := installer.Apply(o)
+	if maintenance {
+		return boolExit(result.State == installer.JMaintenanceReady && result.Code == update.RecoveryInstallReadyCode)
+	}
+	return boolExit(result.OK)
 }
 
 // runRecover is `broray ctl recover [--restart] [--progress json]` (local,
@@ -122,11 +140,12 @@ func runRecover(root platform.Root, args []string) int {
 	}
 	if jsonProgress {
 		msg := map[installer.RecoverOutcome]string{
-			installer.RecoverNothing:    "Незавершённых операций обновления нет.",
-			installer.RecoverBusy:       "Установщик уже выполняет операцию; восстановление не требуется.",
-			installer.RecoverCleaned:    "Прерванная до переключения операция отменена; текущая версия не менялась.",
-			installer.RecoverCommitted:  "Новая версия работает; операция обновления подтверждена.",
-			installer.RecoverRolledBack: "Прерванная операция откатана; восстановлена предыдущая версия.",
+			installer.RecoverNothing:          "Незавершённых операций обновления нет.",
+			installer.RecoverBusy:             "Установщик уже выполняет операцию; восстановление не требуется.",
+			installer.RecoverCleaned:          "Прерванная до переключения операция отменена; текущая версия не менялась.",
+			installer.RecoverCommitted:        "Новая версия работает; операция обновления подтверждена.",
+			installer.RecoverRolledBack:       "Прерванная операция откатана; восстановлена предыдущая версия.",
+			installer.RecoverMaintenanceReady: "Новая версия установлена. Для подтверждения требуется запуск и завершение восстановления.",
 		}[out]
 		ev := update.Event{Event: "result", OK: update.Bool(err == nil), State: string(out), Message: msg}
 		if err != nil {

@@ -76,9 +76,22 @@ func TestReserveDaemonOrphanProbeBlocksStartup(t *testing.T) {
 	testReserveDaemonRecovery(t, "orphan")
 }
 
+type operatorRecoveryFixture struct {
+	root                                               platform.Root
+	cfg                                                platform.Config
+	oldConfig, nextConfig, oldPrefs, receipt, oldOwner []byte
+	oldDescription                                     string
+	global                                             string
+	native                                             func() (string, string, []string)
+}
+
 func testReserveDaemonRecovery(t *testing.T, action string, ownerOverride ...string) {
+	testReserveDaemonRecoveryHook(t, action, nil, nil, ownerOverride...)
+}
+
+func testReserveDaemonRecoveryHook(t *testing.T, action string, beforeDaemon func(operatorRecoveryFixture), onRunningConfig func(platform.Root), ownerOverride ...string) {
 	t.Helper()
-	root := platform.Root{Dir: t.TempDir()}
+	root := recoveryStartupTestRoot(t)
 	if err := root.EnsureDirs(); err != nil {
 		t.Fatal(err)
 	}
@@ -278,7 +291,7 @@ func testReserveDaemonRecovery(t *testing.T, action string, ownerOverride ...str
 	if len(ownerOverride) == 1 {
 		ownerAction = ownerOverride[0]
 	}
-	if err := platform.WriteJSONAtomic(global, compat.Holder{Scope: "operations", Action: ownerAction, BundleID: compat.ReserveOperationTarget, StartedAt: now, UpdatedAt: now, Pending: alreadyRolledBack || journalAbsent, DaemonOwnedReserve: true}, 0600); err != nil {
+	if err := platform.WriteJSONAtomic(global, compat.Holder{Scope: "operations", Action: ownerAction, BundleID: compat.ReserveOperationTarget, StartedAt: now, UpdatedAt: now, Pending: alreadyRolledBack || journalAbsent || beforeDaemon != nil, DaemonOwnedReserve: true}, 0600); err != nil {
 		t.Fatal(err)
 	}
 	oldOwner, _ := os.ReadFile(global)
@@ -292,6 +305,9 @@ func testReserveDaemonRecovery(t *testing.T, action string, ownerOverride ...str
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/rci/show/running-config":
+			if onRunningConfig != nil {
+				onRunningConfig(root)
+			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"message": append(block(running), "!")})
 		case "/rci/more/startup-config":
 			_ = json.NewEncoder(w).Encode(map[string]any{"message": append(block(saved), "!")})
@@ -376,6 +392,15 @@ func testReserveDaemonRecovery(t *testing.T, action string, ownerOverride ...str
 			write(filepath.Join(orphan, "rollback-required"), []byte("source backup retained"))
 		}
 	}
+	if beforeDaemon != nil {
+		beforeDaemon(operatorRecoveryFixture{root: root, cfg: cfg, oldConfig: oldConfig, nextConfig: nextConfig, oldPrefs: oldPrefs, receipt: receipt, oldOwner: oldOwner, oldDescription: oldDescription, global: global,
+			native: func() (string, string, []string) {
+				mu.Lock()
+				defer mu.Unlock()
+				return running, saved, append([]string(nil), commands...)
+			}})
+		return
+	}
 	cmd := exec.Command(os.Args[0], "-test.run=^TestAvailabilityDaemonHelper$")
 	cmd.Env = append(os.Environ(), "BRORAY_AVAILABILITY_CHILD=1", "BRORAY_AVAILABILITY_ROOT="+root.Dir, "BRORAY_AVAILABILITY_PORT="+strconv.Itoa(port))
 	if cold {
@@ -408,18 +433,7 @@ func testReserveDaemonRecovery(t *testing.T, action string, ownerOverride ...str
 		if compound {
 			orphan = sourceWork
 		}
-		select {
-		case err := <-done:
-			exited = true
-			if err == nil {
-				t.Fatal("orphan startup accepted")
-			}
-		case <-time.After(3 * time.Second):
-			t.Fatal("orphan startup did not fail closed")
-		}
-		if _, err := os.Lstat(root.DaemonSocket()); !os.IsNotExist(err) {
-			t.Fatal("orphan startup opened socket", err)
-		}
+		assertDiagnosticOnlyStartup(t, root, "RESERVE_TRANSACTION_RECOVERY_REQUIRED")
 		if !journalAbsent {
 			if _, err := os.Stat(orphan); err != nil {
 				t.Fatal("orphan deleted", err)

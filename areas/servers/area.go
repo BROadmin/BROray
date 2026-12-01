@@ -35,6 +35,14 @@ func setup(d *compat.Deps) error {
 	d.Svc.ServersApplyPendingSourceProfile = s.ApplyPendingSourceProfile
 	d.Svc.ServersValidateSourceDPIProposals = s.ValidateSourceDPIProposals
 	d.Svc.ServersInterfaceDescription = s.reserveInterfaceDescription
+	d.Svc.ServersRecoverReserve = s.manualReserveRecovery
+	d.Svc.ServersReserveRecoveryStatus = func() (map[string]any, error) {
+		raw, err := s.reserveStatus()
+		if err != nil {
+			return nil, err
+		}
+		return raw.(map[string]any), nil
+	}
 	registerBackup(s)
 	compat.RegisterSnapshot("servers", func(ctx context.Context) (map[string]any, error) { return s.summary(ctx) })
 	if !d.Maintenance {

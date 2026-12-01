@@ -19,7 +19,7 @@ import (
 )
 
 func TestReservePendingStopsDaemonBeforeAreas(t *testing.T) {
-	root := platform.Root{Dir: t.TempDir()}
+	root := recoveryStartupTestRoot(t)
 	if err := root.EnsureDirs(); err != nil {
 		t.Fatal(err)
 	}
@@ -56,12 +56,7 @@ func TestReservePendingStopsDaemonBeforeAreas(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
-	select {
-	case err := <-done:
-		if err == nil {
-			t.Fatal("pending operation accepted")
-		}
-	case <-time.After(3 * time.Second):
+	defer func() {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 		_ = control.Shutdown(ctx, root)
 		cancel()
@@ -72,14 +67,11 @@ func TestReservePendingStopsDaemonBeforeAreas(t *testing.T) {
 			_ = cmd.Process.Kill()
 			<-done
 		}
-		t.Fatal("daemon continued startup with pending reserve transaction")
-	}
+	}()
+	assertDiagnosticOnlyStartup(t, root, "RESERVE_TRANSACTION_RECOVERY_REQUIRED")
 	got, err := os.ReadFile(path)
 	if err != nil || !bytes.Equal(got, raw) {
 		t.Fatal("pending evidence changed")
-	}
-	if _, err := os.Lstat(root.DaemonSocket()); !os.IsNotExist(err) {
-		t.Fatal("control listener started before reserve recovery")
 	}
 	logs, err := os.ReadFile(filepath.Join(root.Dir, "daemon-output"))
 	if err != nil || !bytes.Contains(logs, []byte("reserve recovery required")) {

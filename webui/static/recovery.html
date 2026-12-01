@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex,nofollow">
+    <title>BROray — Восстановление</title>
+    <link rel="stylesheet" href="/assets/css/allpage.css?v=WebUI-3.5.9-c7">
+    <script src="/assets/js/recovery-console.js?v=WebUI-3.5.10-r18" defer></script>
+</head>
+<body class="login-body">
+<main class="login-page">
+    <section class="login-card" aria-labelledby="recovery-title">
+        <h1 id="recovery-title">Восстановление BROray</h1>
+        <p id="recovery-state" role="status" aria-live="polite">Проверяем состояние…</p>
+        <button id="recovery-start" class="button button-warning" type="button" hidden>Восстановить операцию</button>
+        <button id="recovery-refresh" class="button button-secondary" type="button">Обновить состояние</button>
+        <a id="recovery-report" class="button" href="/api/recovery/report.cgi" download="broray-recovery.json">Скачать отчёт</a>
+        <a id="recovery-home" class="button" href="/home.html" hidden>Открыть BROray</a>
+    </section>
+</main>
+</body>
+</html>

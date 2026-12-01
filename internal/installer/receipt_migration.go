@@ -24,6 +24,42 @@ type receiptMigration struct {
 	legacy bool
 }
 
+func CheckRecoveryReceipts(root platform.Root, oldPath, oldSHA string) error {
+	migration, err := planReceiptMigration(root, oldPath, oldSHA)
+	if err != nil {
+		return err
+	}
+	return migration.proof.Unchanged()
+}
+
+func RecoveryReceiptABI(oldPath, oldSHA string) (int, error) { return readReceiptABI(oldPath, oldSHA) }
+
+// InitializeRecoveryReceipts applies the same genuine-legacy bootstrap as an
+// update, after the old daemon has stopped. A modern binary with lost proof
+// is refused. All three kernel guards must stay held across initialization.
+func InitializeRecoveryReceipts(root platform.Root, oldPath, oldSHA string, daemon, installer, launcher *platform.Lock) error {
+	check := func() bool {
+		return daemon != nil && installer != nil && launcher != nil && daemon.Owns(root.DaemonLock()) && installer.Owns(root.InstallerLock()) && launcher.Owns(root.LauncherLock())
+	}
+	if !check() {
+		return queuereceipts.ErrProof
+	}
+	migration, err := planReceiptMigration(root, oldPath, oldSHA)
+	if err != nil {
+		return err
+	}
+	if !check() {
+		return queuereceipts.ErrProof
+	}
+	if err = migration.initialize(); err != nil {
+		return err
+	}
+	if !check() {
+		return queuereceipts.ErrProof
+	}
+	return nil
+}
+
 func planReceiptMigration(root platform.Root, oldPath, oldSHA string) (*receiptMigration, error) {
 	proof, err := queuereceipts.Inspect(root)
 	if err != nil {

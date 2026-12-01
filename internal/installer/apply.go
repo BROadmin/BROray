@@ -40,6 +40,7 @@ type ApplyOptions struct {
 	Log          io.Writer
 	StopTimeout  time.Duration
 	ReadyTimeout time.Duration
+	Maintenance  *MaintenanceApplyOptions
 
 	restart bool // Recover: the daemon may be running (see RecoverWithRestart)
 }
@@ -102,7 +103,16 @@ func Apply(o ApplyOptions) (res ApplyResult) {
 	if !update.ValidVersion(o.Version) {
 		return failed(JFailed, update.Errorf("UPDATE_VERSION_INVALID", nil, "Некорректная версия установщика %q.", o.Version))
 	}
-	lock, err := platform.TryLock(o.Root.InstallerLock())
+	takeLock := platform.TryLock
+	if o.Maintenance != nil {
+		if !o.Maintenance.Binding.valid() || o.Maintenance.Binding.Revision != o.Revision ||
+			o.Operation != "reinstall" || o.OperationID != "recovery-"+o.Maintenance.Binding.Nonce ||
+			o.Maintenance.Check == nil || o.Maintenance.Admit == nil {
+			return failed(JFailed, maintenancePending(errors.New("maintenance installer arguments are not confirmed")))
+		}
+		takeLock = platform.TryLockNoFollow
+	}
+	lock, err := takeLock(o.Root.InstallerLock())
 	if err != nil {
 		return failed(JFailed, update.Errorf(update.ErrBusy, err, "Другая операция установщика BROray уже выполняется."))
 	}
@@ -112,6 +122,9 @@ func Apply(o ApplyOptions) (res ApplyResult) {
 		return failed(JFailed, update.Errorf("UPDATE_JOURNAL_INVALID", err, "Журнал обновления %s повреждён; операция не начата.", o.Root.UpdateJournal()))
 	}
 	if pj != nil && !pj.Terminal() {
+		if pj.Maintenance != nil {
+			return failed(JFailed, maintenancePending(nil))
+		}
 		e.Log("Найдена незавершённая операция " + pj.OperationID + " (" + pj.State + "); сначала она завершается или откатывается.")
 		if _, err := recoverLocked(o, pj, true); err != nil {
 			return failed(JFailed, update.Errorf("UPDATE_RECOVERY_FAILED", err, "Не удалось завершить предыдущую операцию обновления; новая операция не начата."))
@@ -146,6 +159,14 @@ func Apply(o ApplyOptions) (res ApplyResult) {
 	}
 	if to == from {
 		j.Mode = "replace"
+	}
+	if o.Maintenance != nil {
+		if j.Mode != "replace" || !maintenanceLauncherHeld(o.Root) {
+			return failed(JFailed, maintenancePending(errors.New("maintenance requires the launcher guard and the same release version")))
+		}
+		if err := o.Maintenance.Check(); err != nil {
+			return failed(JFailed, maintenancePending(err))
+		}
 	}
 	oldBin := filepath.Join(o.Root.Dir, prev, "broray")
 	oldInfo, err := os.Lstat(oldBin)
@@ -201,6 +222,12 @@ func Apply(o ApplyOptions) (res ApplyResult) {
 			update.Errorf("UPDATE_STAGING_FAILED", err, "Скопированная версия %s не запускается.", to),
 			cleanupStaged(o.Root, j)))
 	}
+	if o.Maintenance != nil {
+		abi, err := readReceiptABI(staged, j.StagedSHA256)
+		if err != nil || abi != 1 || j.StagedSHA256 == j.PreviousSHA256 {
+			return failed(JFailed, errors.Join(maintenancePending(err), cleanupStaged(o.Root, j)))
+		}
+	}
 	prepareUpdateStatistics(o, j, oldBin)
 	if j.Mode == "switch" {
 		if err := os.Rename(staged, filepath.Join(verDir, "broray")); err != nil {
@@ -234,7 +261,19 @@ func Apply(o ApplyOptions) (res ApplyResult) {
 	if err := receipts.initialize(); err != nil {
 		return abortBeforeSwitch(o, j, dl, update.Errorf("UPDATE_RECEIPTS_UNCONFIRMED", err, "Квитанции запросов изменились или не подтверждены; предыдущая версия сохранена."))
 	}
+	if o.Maintenance != nil {
+		if !maintenanceLauncherHeld(o.Root) {
+			return abortBeforeSwitch(o, j, dl, maintenancePending(errors.New("maintenance launcher stopped before admission")))
+		}
+		if err := o.Maintenance.Admit(dl); err != nil {
+			return abortBeforeSwitch(o, j, dl, maintenancePending(err))
+		}
+		binding := o.Maintenance.Binding
+		j.Maintenance = &binding
+		defer dl.Release()
+	}
 	if err := j.set(o.Root, JSwitching); err != nil {
+		j.Maintenance = nil
 		return abortBeforeSwitch(o, j, dl, err)
 	}
 	if j.Mode == "replace" {
@@ -243,7 +282,17 @@ func Apply(o ApplyOptions) (res ApplyResult) {
 		e.Stage("switching", 70, "Ссылка current атомарно переключается на "+j.NewTarget+".")
 	}
 	if err := switchForward(o.Root, j); err != nil {
+		if j.Maintenance != nil {
+			return failed(JSwitching, maintenancePending(err))
+		}
 		return rollback(o, j, dl, update.Errorf("UPDATE_SWITCH_FAILED", err, "Не удалось переключить версию."))
+	}
+	if j.Maintenance != nil {
+		if _, err := recoverMaintenance(o, j, lock, dl); err != nil {
+			return failed(JSwitching, err)
+		}
+		return ApplyResult{State: JMaintenanceReady, Code: update.RecoveryInstallReadyCode,
+			Message: "Новая версия установлена. Запустите BROray для проверки и завершения восстановления."}
 	}
 	_ = dl.Release()
 
@@ -692,6 +741,9 @@ func switchForward(root platform.Root, j *Journal) error {
 		}
 	}
 	if j.Mode == "replace" {
+		if j.Maintenance != nil {
+			return exchangeMaintenanceBinary(root, j)
+		}
 		dir := filepath.Join(root.Versions(), j.To)
 		if err := os.Rename(filepath.Join(dir, "broray"), filepath.Join(dir, "broray.old")); err != nil {
 			return err
@@ -1026,11 +1078,12 @@ func rollbackRestartFailed(o ApplyOptions, j *Journal, cause, restartErr error) 
 type RecoverOutcome string
 
 const (
-	RecoverNothing    RecoverOutcome = "nothing"     // no journal or already terminal
-	RecoverBusy       RecoverOutcome = "busy"        // an installer holds the lock: left alone
-	RecoverCleaned    RecoverOutcome = "failed"      // interrupted before the switch; staged copy removed
-	RecoverCommitted  RecoverOutcome = "committed"   // the new version was running and is kept
-	RecoverRolledBack RecoverOutcome = "rolled-back" // previous version restored
+	RecoverNothing          RecoverOutcome = "nothing"         // no journal or already terminal
+	RecoverBusy             RecoverOutcome = "busy"            // an installer holds the lock: left alone
+	RecoverCleaned          RecoverOutcome = "failed"          // interrupted before the switch; staged copy removed
+	RecoverCommitted        RecoverOutcome = "committed"       // the new version was running and is kept
+	RecoverRolledBack       RecoverOutcome = "rolled-back"     // previous version restored
+	RecoverMaintenanceReady RecoverOutcome = JMaintenanceReady // current is installed, transaction recovery is still required
 )
 
 // Recover completes or rolls back an interrupted operation (`broray ctl
@@ -1071,6 +1124,9 @@ func Recover(o ApplyOptions) (RecoverOutcome, error) {
 	}
 	if j.Terminal() {
 		return RecoverNothing, nil
+	}
+	if j.Maintenance != nil {
+		return recoverMaintenance(o, j, lock, nil)
 	}
 	return recoverLocked(o, j, o.restart)
 }

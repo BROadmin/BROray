@@ -53,7 +53,11 @@
         badge("bg-badge", unknown ? "Нужно проверить состояние" : active.length ? "Выполняется: " + active.length : waiting.length ? "В очереди: " + waiting.length : "Нет операций", unknown ? "warning" : active.length || waiting.length ? "loading" : "success");
         var receiptProofMissing=data && Array.isArray(data.errors) && data.errors.includes("RESERVE_RECEIPTS_UNCONFIRMED");
         text("bg-summary", receiptProofMissing ? "Квитанции предыдущих запросов не подтверждены. Сохраните диагностику; повторное выполнение и автоматическая очистка недопустимы." : unknown ? (snapshot ? "Не удалось обновить состояние. Ниже — последние полученные данные; они могут быть устаревшими." : "Не удалось получить состояние операций.") : active.length || waiting.length ? "Текущие задания BROray. В очереди: " + waiting.length + "." : "Активных фоновых операций нет.");
-        byId("bg-recover").hidden = !unknown && !active.some(function (op) { return op.ownerStatus !== "ACTIVE"; });
+        byId("bg-recover").hidden = !unknown && data.globalFence !== "managed_stale" && !active.some(function (op) { return op.ownerStatus !== "ACTIVE"; });
+        var recovery = data && data.recovery;
+        var restart = byId("bg-recovery-restart");
+        restart.hidden = !!stale || !recovery || recovery.required !== true ||
+            !["servers:reserve-mode", "servers:reserve-select", "servers:reserve-switch"].includes(recovery.action);
         byId("bg-history").hidden = !history.length;
         if (!history.length) { byId("bg-history").open=false; historyLimit=10; }
         text("bg-history-summary","Завершённые — " + history.length + " · С ошибками — " + history.filter(function (item) { return item.state === "failed"; }).length);
@@ -139,10 +143,17 @@
     async function mutate(endpoint, payload) {
         if (busy) return; busy=true; render(snapshot,false); text("bg-feedback","Выполняется запрос…");
         try {
-            var data;
+            var data, askedForRestart=false;
             for (var attempt=0; ; attempt++) {
                 try { data=await request(endpoint,payload); break; }
                 catch (pending) {
+					if (endpoint === "recover" && !askedForRestart && pending.data && pending.data.result === "reserve_restart_confirmation_required" && /^[0-9a-f]{64}$/.test(pending.data.confirmRestartFor || "")) {
+						askedForRestart=true;
+						var accepted=await window.BROrayDialogs.confirm({title:"Восстановить предыдущие настройки",confirmText:"Восстановить",message:"Проверки требуют возврата к предыдущим настройкам. VPN может ненадолго прерваться. Продолжить?"});
+						if (!accepted) { text("bg-feedback","Восстановление не запущено. Блокировка сохранена, автоматика на паузе."); return; }
+						payload={confirmRestartFor:pending.data.confirmRestartFor};
+						continue;
+					}
                     if (endpoint !== "recover" || !pending.data || pending.data.errorCode !== "RECOVERY_BLOCKED" || pending.data.retryable !== true || attempt >= 5) throw pending;
                     text("bg-feedback","Автоматика на паузе. Ожидаем завершения фоновых задач; блокировка пока сохранена…");
                     await new Promise(function (resolve) { setTimeout(resolve,1000); });
@@ -155,6 +166,7 @@
             text("bg-feedback",message);
         } catch (error) {
             var reasons={reserve_receipts_unconfirmed:"Квитанции предыдущих запросов не подтверждены; автоматическое восстановление недоступно.",ACTIVE:"Операция ещё выполняется. Дождитесь её завершения и повторите проверку.",children_unconfirmed:"Завершение дочерних задач ещё не подтверждено. Повторите проверку после их завершения.",protected_recovery:"Осталось незавершённое изменение. Для маршрутов используйте существующие «Продолжить» или «Восстановить в Keenetic» после проверки блокировки.",legacy_owner_ambiguous:"У старой блокировки недостаточно сведений о владельце. Требуется восстановление совместимости с прежней версией.",updater_pending:"Есть незавершённое обновление BROray. Проверьте его состояние на странице обновления.",legacy_domain_pending:"Сохранилась блокировка прежнего механизма операций. Требуется проверка совместимости.",domain_pending:"Есть незавершённая операция. Проверьте состояние на соответствующей странице.",AMBIGUOUS:"Не удалось подтвердить владельца операции.",publication_unconfirmed:"Завершение сохранения данных не подтверждено.",orphan_unconfirmed:"Завершение одной из задач не подтверждено."};
+            reasons.reserve_recovery_unconfirmed="Проверки владельца, журнала или состояния VPN не завершены. Откройте резервирование и сохраните диагностику; повторное выполнение исходного действия недопустимо.";
             var detail=error.data && reasons[error.data.result];
             text("bg-feedback",endpoint === "recover" ? (!error.data || (!detail && error.data.errorCode !== "RECOVERY_BLOCKED") ? "Ответ на запрос восстановления не получен. Обновите состояние, чтобы проверить результат." : (error.data && error.data.automationPaused === true ? "Автоматика на паузе. " : "")+"Блокировка сохранена. "+(detail || "Восстановление не подтверждено.")+" Скачайте диагностический отчёт.") : error.status === 409 ? "Операция перешла на защищённый этап или занята другой задачей. Обновите состояние." : "Запрос не подтверждён. Обновите состояние перед повторным действием.");
         } finally { busy=false; await refresh(); await journal(); }

@@ -47,6 +47,10 @@ const (
 )
 
 type Services struct {
+	// This continues the exact retained transaction; it never submits the
+	// original action again. A nonempty ID requests consent for its rollback.
+	ServersRecoverReserve        func(context.Context, string) (string, error)
+	ServersReserveRecoveryStatus func() (map[string]any, error)
 	// routes area: decorate an active server configuration with saved policy.
 	// Health probes use the pure generator and do not call this transform.
 	RoutesConfigureXray func(context.Context, []byte) ([]byte, error)

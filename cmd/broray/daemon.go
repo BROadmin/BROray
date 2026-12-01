@@ -22,6 +22,7 @@ import (
 	"github.com/BROadmin/broray/internal/app"
 	"github.com/BROadmin/broray/internal/compat"
 	"github.com/BROadmin/broray/internal/control"
+	"github.com/BROadmin/broray/internal/installer"
 	"github.com/BROadmin/broray/internal/keenetic"
 	"github.com/BROadmin/broray/internal/platform"
 	"github.com/BROadmin/broray/internal/web"
@@ -102,6 +103,24 @@ func runDaemon(root platform.Root) int {
 	defer cancel()
 	deps := compat.NewDeps(ctx, a)
 	deps.DaemonGuard = lock
+	configureOperatorRecovery(deps)
+	var maintenance *installer.MaintenanceStartup
+	updateJournal, err := installer.LoadJournal(root)
+	if err != nil {
+		logger.Printf("update journal not confirmed: %v", err)
+		return runRecoveryConsole(ctx, a, deps, "UPDATE_JOURNAL_UNCONFIRMED")
+	}
+	if updateJournal != nil && updateJournal.Maintenance != nil && !updateJournal.Terminal() {
+		maintenance, err = openLegacyMaintenance(root, updateJournal, lock)
+		if err == nil {
+			defer maintenance.Close()
+			err = continueLegacyMaintenance(deps, maintenance)
+		}
+		if err != nil {
+			logger.Printf("maintenance recovery not confirmed: %v", err)
+			return runRecoveryConsole(ctx, a, deps, "UPDATE_MAINTENANCE_RECOVERY_REQUIRED")
+		}
+	}
 	// Restore an interrupted reserve decision before any area's background
 	// work can start a child or reconcile the interface against partial state.
 	pendingReserve, pendingProfile, reserveErr := reserve.PendingTransactions(ctx, root)
@@ -141,10 +160,13 @@ func runDaemon(root platform.Root) int {
 			})
 		}
 	} else if reserveErr == nil {
-		reserveErr = deps.Lock.ReconcileDaemonReserve(root, lock, pendingReserve, func() error {
+		reserveErr = deps.Lock.ReconcileDaemonReserveChecked(root, lock, pendingReserve, func(authority compat.ReserveRecoveryAuthority) error {
 			recoveryCtx, cancel := context.WithTimeout(compat.WithFence(ctx), 60*time.Second)
 			defer cancel()
-			return reserve.RecoverRequiredTransaction(recoveryCtx, root, lock, restoreReserve)
+			restore := func(ctx context.Context, record reserve.TransactionRecord, current []byte, check func() error) error {
+				return keeneticArea.RestoreReserveInterface(ctx, deps, lock, record, current, check)
+			}
+			return reserve.RecoverRequiredTransactionChecked(recoveryCtx, root, lock, reserve.RecoveryAuthority{Check: authority.Check, ValidateIntent: authority.ValidateIntent, Restore: restore})
 		})
 	}
 	if reserveErr == nil {
@@ -154,26 +176,25 @@ func runDaemon(root platform.Root) int {
 	}
 	if reserveErr != nil {
 		logger.Printf("reserve recovery required; startup retained pending state: %v", reserveErr)
-		return 1
+		return runRecoveryConsole(ctx, a, deps, "RESERVE_TRANSACTION_RECOVERY_REQUIRED")
 	}
 	xrayOwnershipErr := deps.Lock.ReconcileDaemonXray(root, lock)
 	pendingPolicy, err := routepolicy.RecoveryPending(ctx, root)
 	if err != nil {
 		logger.Printf("policy journal check: %v", err)
-		return 1
+		return runRecoveryConsole(ctx, a, deps, "POLICY_JOURNAL_UNCONFIRMED")
 	}
 	if err := deps.Lock.ReconcileDaemonPolicy(root, lock, pendingPolicy, func() error {
 		return routepolicy.RecoverPolicy(ctx, root, lock)
 	}); err != nil {
 		logger.Printf("policy recovery aborted startup: %v", errors.Join(xrayOwnershipErr, err))
-		return 1
+		return runRecoveryConsole(ctx, a, deps, "POLICY_RECOVERY_REQUIRED")
 	}
 	// Register all area endpoints before opening the listener.
 	if err := compat.StartAreas(deps); err != nil {
 		logger.Printf("startup aborted: %v", err)
 		return 1
 	}
-	go deps.Queue.Run(ctx)
 
 	// Control socket (root-only, no auth).
 	_ = os.Remove(root.DaemonSocket())
@@ -223,6 +244,14 @@ func runDaemon(root platform.Root) int {
 		logger.Printf("listen %s: %v", addr, err)
 		return 1
 	}
+	if maintenance != nil {
+		if err := finalizeLegacyMaintenance(ctx, root, maintenance); err != nil {
+			// The domain receipt was confirmed. Retain the prior executable
+			// and maintenance state if the final installer proof is missing.
+			logger.Printf("maintenance update commit not confirmed: %v", err)
+		}
+	}
+	go deps.Queue.Run(ctx)
 	var verifier keenetic.CredentialVerifier = &lazyVerifier{a: a}
 	if devVerifierOverride != nil {
 		logger.Printf("WARNING: dev credential verifier active (BRORAY_DEV_LOGIN); not a router build")

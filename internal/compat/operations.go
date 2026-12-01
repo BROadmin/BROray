@@ -391,6 +391,9 @@ func (c *Coordinator) CancelOperation(id string) (map[string]any, error) {
 // resumable operation; no live owner). The daemon is the only fence owner,
 // so "ambiguous" cannot occur in 3.5.0.
 func (c *Coordinator) GlobalFence() string {
+	if c.d.Lock.Ambiguous() {
+		return "ambiguous"
+	}
 	h, ok := c.d.Lock.Current()
 	switch {
 	case !ok:
@@ -416,7 +419,7 @@ func (c *Coordinator) Snapshot() map[string]any {
 	}
 	ok := len(errs) == 0
 	return map[string]any{"ok": ok, "complete": ok, "capturedAt": StampUTC(time.Now()), "operations": c.Operations(),
-		"queue": c.QueueRows(), "errors": errs, "automationPaused": c.Paused(), "globalFence": fence}
+		"queue": c.QueueRows(), "errors": errs, "automationPaused": c.Paused(), "globalFence": fence, "recovery": c.RecoveryStatus()}
 }
 
 // StopBackground implements ops_stop_background (operation-coordinator.sh:
@@ -455,17 +458,50 @@ func (c *Coordinator) StopBackground() (map[string]any, error) {
 // to its domain (domain_pending). pending reports a blocking result of the
 // BROray page operations (update/reinstall/uninstall → "updater_pending").
 // Blocked → error RECOVERY_BLOCKED (HTTP 409) with the same body.
-func (c *Coordinator) EmergencyRecover(pending func() string) (map[string]any, error) {
+func (c *Coordinator) EmergencyRecover(pending func() string, confirmedIDs ...string) (map[string]any, error) {
+	if len(confirmedIDs) > 1 {
+		return nil, &QueueError{"RECOVERY_BLOCKED"}
+	}
+	confirmedID := ""
+	if len(confirmedIDs) == 1 {
+		confirmedID = confirmedIDs[0]
+	}
 	stopped, err := c.StopBackground()
 	if err != nil {
 		return map[string]any{"ok": false, "result": "unsafe_lock", "automationPaused": c.Paused(), "operations": []map[string]any{},
 			"retryable": false, "errorCode": "STATE_UNAVAILABLE"}, err
 	}
 	result, blocked, retryable := "absent", false, false
-	if h, held := c.d.Lock.Current(); held {
+	pagePending, confirmation := "", ""
+	if pending != nil {
+		pagePending = pending()
+	}
+	if c.d.Lock.Ambiguous() {
+		result, blocked = "AMBIGUOUS", true
+	} else if h, held := c.d.Lock.Current(); held {
 		blocked = true
 		if h.Pending {
 			result = "domain_pending"
+			// Only the retained typed online owner may continue its journal.
+			// Do not queue or execute the original action, or borrow a switch
+			// proof for mode/select. The domain owns serialization and proof.
+			owner, supported := c.d.Lock.PendingReserveTransaction()
+			supported = supported && (owner.Action == ReserveModeAction || owner.Action == ReserveSelectAction || owner.Action == ReserveSwitchAction)
+			if supported && pagePending == "" && c.d.Svc != nil && c.d.Svc.ServersRecoverReserve != nil {
+				if c.ReserveReceiptsRecoveryRequired() {
+					result = "reserve_receipts_unconfirmed"
+				} else {
+					confirmation, err = c.d.Svc.ServersRecoverReserve(c.d.Ctx, confirmedID)
+					switch {
+					case err != nil:
+						result = "reserve_recovery_unconfirmed"
+					case confirmation != "":
+						result = "reserve_restart_confirmation_required"
+					case !c.d.Lock.Busy():
+						result, blocked = "recovered", false
+					}
+				}
+			}
 		} else {
 			result = "ACTIVE"
 			for _, row := range stopped["operations"].([]map[string]any) {
@@ -475,16 +511,22 @@ func (c *Coordinator) EmergencyRecover(pending func() string) (map[string]any, e
 			}
 		}
 	}
-	if !blocked && pending != nil {
-		if r := pending(); r != "" {
-			result, blocked = r, true
-		}
+	// An external kernel owner (or an uncertain probe) is blocking even
+	// without an in-process holder. Never report that fence as absent.
+	if !blocked && c.d.Lock.Busy() {
+		result, blocked = "updater_pending", true
+	}
+	if pagePending != "" {
+		result, blocked = pagePending, true
 	}
 	if !blocked && c.ReserveReceiptsRecoveryRequired() {
 		result, blocked = "reserve_receipts_unconfirmed", true
 	}
 	out := map[string]any{"ok": !blocked, "result": result, "automationPaused": true, "operations": stopped["operations"],
 		"retryable": retryable, "errorCode": nil}
+	if confirmation != "" {
+		out["confirmRestartFor"] = confirmation
+	}
 	if blocked {
 		out["errorCode"] = "RECOVERY_BLOCKED"
 		return out, &QueueError{"RECOVERY_BLOCKED"}

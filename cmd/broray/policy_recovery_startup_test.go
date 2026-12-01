@@ -112,15 +112,7 @@ func TestPolicyDaemonRecoversBeforeWebUI(t *testing.T) {
 				}
 			}()
 			if !marked {
-				select {
-				case err := <-done:
-					exited = true
-					if err == nil {
-						t.Fatal("legacy owner startup accepted")
-					}
-				case <-time.After(8 * time.Second):
-					t.Fatal("legacy owner did not stop startup")
-				}
+				assertDiagnosticOnlyStartup(t, root, "POLICY_RECOVERY_REQUIRED")
 				got, err := os.ReadFile(root.XrayConfig())
 				if err != nil || string(got) != string(next) {
 					t.Fatal("legacy recovery mutated config")

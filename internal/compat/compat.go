@@ -40,7 +40,8 @@ type Deps struct {
 	// Maintenance is true when areas are set up outside the daemon (CLI
 	// uninstall): register endpoints, services and uninstall steps, but
 	// start NO goroutines, timers, Xray or Keenetic writes in Setup.
-	Maintenance bool
+	Maintenance      bool
+	OperatorRecovery *OperatorRecoveryHooks
 }
 
 // Path maps a 3.x /opt/broray/<parts...> path into the 3.5.0 data dir.

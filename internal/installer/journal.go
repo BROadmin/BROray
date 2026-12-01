@@ -1,6 +1,8 @@
 package installer
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"os"
 	"time"
@@ -39,6 +41,7 @@ type Journal struct {
 	Statistics         *installstats.Event  `json:"statistics,omitempty"`
 	StatisticsReady    bool                 `json:"statisticsReady,omitempty"`
 	DeferredStatistics []committedStatistic `json:"deferredStatistics,omitempty"`
+	Maintenance        *MaintenanceBinding  `json:"maintenance,omitempty"`
 }
 
 // OwnedVersion records a version that was current during an installer
@@ -56,14 +59,15 @@ type JournalStep struct {
 }
 
 const (
-	JPrepared    = "prepared"
-	JStopping    = "stopping"
-	JSwitching   = "switching"
-	JStarted     = "started"
-	JCommitted   = "committed"
-	JRollingBack = "rolling-back"
-	JRolledBack  = "rolled-back"
-	JFailed      = "failed"
+	JPrepared         = "prepared"
+	JStopping         = "stopping"
+	JSwitching        = "switching"
+	JStarted          = "started"
+	JCommitted        = "committed"
+	JRollingBack      = "rolling-back"
+	JRolledBack       = "rolled-back"
+	JFailed           = "failed"
+	JMaintenanceReady = "maintenance-ready"
 )
 
 // Terminal reports a finished operation (nothing for recover to do).
@@ -73,12 +77,24 @@ func (j *Journal) Terminal() bool {
 
 // LoadJournal returns nil, nil when no journal exists.
 func LoadJournal(root platform.Root) (*Journal, error) {
-	var j Journal
-	err := platform.ReadJSON(root.UpdateJournal(), &j)
+	dir, err := platform.OpenDirNoFollow(root.State())
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
+		return nil, err
+	}
+	defer dir.Close()
+	var j Journal
+	var raw bytes.Buffer
+	_, err = readMaintenanceAt(dir, "update-journal.json", 2<<20, false, &raw)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(raw.Bytes(), &j); err != nil {
 		return nil, err
 	}
 	return &j, nil
@@ -98,7 +114,15 @@ func (j *Journal) set(root platform.Root, state string) error {
 	if err := os.MkdirAll(root.State(), 0o700); err != nil {
 		return err
 	}
-	if err := platform.WriteJSONAtomic(root.UpdateJournal(), j, 0o600); err != nil {
+	if j.Maintenance != nil {
+		data, err := json.MarshalIndent(j, "", "  ")
+		if err != nil {
+			return err
+		}
+		if err := platform.WriteFileAtomicNoFollow(root.UpdateJournal(), append(data, '\n'), 0o600); err != nil {
+			return err
+		}
+	} else if err := platform.WriteJSONAtomic(root.UpdateJournal(), j, 0o600); err != nil {
 		return err
 	}
 	if CrashAfter != "" && CrashAfter == state {

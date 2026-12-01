@@ -39,7 +39,10 @@ type Server struct {
 	App    *app.App
 	Auth   *Auth
 	NoAuth bool // control socket
-	assets fs.FS
+	// Recovery receives authenticated APIs when ordinary areas could not
+	// safely start. It must not expose the normal CGI mutation registry.
+	Recovery http.Handler
+	assets   fs.FS
 }
 
 func NewServer(a *app.App, verifier keenetic.CredentialVerifier) *Server {
@@ -59,6 +62,22 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	secure := isSecure(r)
 	p := path.Clean(r.URL.Path)
+	if s.Recovery != nil && p != "/api/login.cgi" && p != "/api/logout.cgi" && p != "/api/session.cgi" && p != "/api/protected-test.cgi" {
+		if strings.HasPrefix(p, "/api/") {
+			if !s.NoAuth {
+				if _, ok := s.Auth.Require(w, r, secure); !ok {
+					cgi.WriteErr(w, cgi.E(401, "AUTH_REQUIRED", "Требуется авторизация."))
+					return
+				}
+			}
+			s.Recovery.ServeHTTP(w, r)
+			return
+		}
+		if !s.NoAuth && p != "/" && p != "/index.html" && p != "/recovery.html" && p != "/manifest.json" && p != "/favicon.ico" && !strings.HasPrefix(p, "/assets/") {
+			http.Redirect(w, r, "/recovery.html", http.StatusSeeOther)
+			return
+		}
+	}
 	if strings.HasPrefix(p, "/api/") && strings.HasSuffix(p, ".cgi") {
 		var auth cgi.Authenticator
 		if !s.NoAuth {

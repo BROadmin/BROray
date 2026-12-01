@@ -143,6 +143,37 @@ func (g *GlobalLock) ReconcileDaemonReserve(root platform.Root, guard *platform.
 	return g.reconcileDaemonReserve(root, guard, pending, false, false, recoverReserve)
 }
 
+type ReserveRecoveryAuthority struct {
+	Action string
+	Check  func() error
+}
+
+// ValidateIntent preserves each action's actual journal contract. Mode's hot
+// disable and select's promotion intentionally share selection intents.
+func (a ReserveRecoveryAuthority) ValidateIntent(r reserve.TransactionRecord) error {
+	allowed := false
+	switch a.Action {
+	case "":
+		allowed = true // explicitly checked absent-fence legacy contract
+	case ReserveModeAction:
+		allowed = r.Intent.Action == "enable" || r.Intent.Action == "disable" || r.Intent.Action == "exit-switch"
+	case ReserveSelectAction:
+		allowed = r.Intent.Action == "enable" || r.Intent.Action == "exit-switch"
+	case ReserveSwitchAction:
+		allowed = r.Intent.Action == "switch"
+	case SourceRemovalAction, SourceRefreshAction, SourceProfileApplyAction:
+		allowed = r.Intent.Action == "source-withdraw" || r.Intent.Action == "source-replace" || r.Intent.Action == reserve.SourceProfileTransactionAction || r.Intent.Action == reserve.SourceEmergencyProfileTransactionAction
+	}
+	if !allowed || a.Check == nil {
+		return reserve.ErrTransactionUnconfirmed
+	}
+	return a.Check()
+}
+
+func (g *GlobalLock) ReconcileDaemonReserveChecked(root platform.Root, guard *platform.Lock, pending bool, recoverReserve func(ReserveRecoveryAuthority) error) error {
+	return g.reconcileDaemonReserve(root, guard, pending, false, false, nil, recoverReserve)
+}
+
 // ReconcileDaemonDPI uses the same retained owner protocol, but only a DPI
 // operation may authorize a profile recovery. Its callback must not call
 // GlobalLock methods, start the main child, or recover a selection journal.
@@ -156,10 +187,39 @@ func (g *GlobalLock) ReconcileDaemonSourceProfile(root platform.Root, guard *pla
 	return g.reconcileDaemonReserve(root, guard, true, false, true, recoverSource)
 }
 
-func (g *GlobalLock) reconcileDaemonReserve(root platform.Root, guard *platform.Lock, pending, profile, sourceProfile bool, recoverReserve func() error) error {
+func (g *GlobalLock) reconcileDaemonReserve(root platform.Root, guard *platform.Lock, pending, profile, sourceProfile bool, recoverReserve func() error, bound ...func(ReserveRecoveryAuthority) error) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	fail := errors.New("reserve recovery ownership not confirmed")
+	if len(bound) > 1 || len(bound) == 1 && bound[0] == nil {
+		return fail
+	}
+	hasRecovery := recoverReserve != nil || len(bound) == 1
+	runRecovery := func(expected os.FileInfo, raw []byte, action string) error {
+		if len(bound) == 0 {
+			return recoverReserve()
+		}
+		check := func() error {
+			if !guard.Owns(root.DaemonLock()) {
+				return fail
+			}
+			current, data, err := readGlobalLockRecord(g.file)
+			if expected == nil {
+				if errors.Is(err, os.ErrNotExist) {
+					return nil
+				}
+				return fail
+			}
+			if err != nil || !os.SameFile(expected, current) || sha256.Sum256(raw) != sha256.Sum256(data) {
+				return fail
+			}
+			return nil
+		}
+		if err := check(); err != nil {
+			return err
+		}
+		return bound[0](ReserveRecoveryAuthority{Action: action, Check: check})
+	}
 	if !guard.Owns(root.DaemonLock()) || filepath.Clean(g.file) != filepath.Join(root.Run(), "global-operation.json") {
 		return fail
 	}
@@ -175,10 +235,10 @@ func (g *GlobalLock) reconcileDaemonReserve(root platform.Root, guard *platform.
 		if !pending {
 			return nil
 		}
-		if recoverReserve == nil || g.externalBusyLocked() {
+		if !hasRecovery || g.externalBusyLocked() {
 			return fail
 		}
-		if err := recoverReserve(); err != nil {
+		if err := runRecovery(nil, nil, ""); err != nil {
 			return err
 		}
 		if err := CheckSourceSyncWorkspaces(root); err != nil {
@@ -236,10 +296,10 @@ func (g *GlobalLock) reconcileDaemonReserve(root platform.Root, guard *platform.
 	} else if !g.ambiguous {
 		return fail
 	}
-	if recoverReserve == nil || g.externalBusyLocked() {
+	if !hasRecovery || g.externalBusyLocked() {
 		return fail
 	}
-	if err := recoverReserve(); err != nil {
+	if err := runRecovery(st, data, h.Action); err != nil {
 		return err
 	}
 	if err := CheckSourceSyncWorkspaces(root); err != nil {

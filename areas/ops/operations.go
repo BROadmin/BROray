@@ -88,7 +88,8 @@ func registerOperations() {
 		if !ok {
 			return
 		}
-		if len(m) != 0 {
+		var confirmedID string
+		if len(m) != 0 && (len(m) != 1 || json.Unmarshal(m["confirmRestartFor"], &confirmedID) != nil || len(confirmedID) != 64) {
 			cgi.WriteErr(c.W, cgi.E(400, "INVALID_REQUEST", "Параметры восстановления не поддерживаются."))
 			return
 		}
@@ -98,7 +99,7 @@ func registerOperations() {
 				return "updater_pending"
 			}
 			return ""
-		})
+		}, confirmedID)
 		if err != nil {
 			status := 503
 			if qe, ok := err.(*compat.QueueError); ok {

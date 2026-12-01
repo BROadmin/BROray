@@ -14,8 +14,13 @@ import (
 	"strings"
 )
 
-func RestoreReserveInterface(ctx context.Context, d *compat.Deps, guard *platform.Lock, record reserve.TransactionRecord, currentReceipt []byte) error {
-	check := func() bool { return ctx.Err() == nil && compat.FenceHeld(ctx) && guard.Owns(d.Root.DaemonLock()) }
+func RestoreReserveInterface(ctx context.Context, d *compat.Deps, guard *platform.Lock, record reserve.TransactionRecord, currentReceipt []byte, ownerChecks ...func() error) error {
+	check := func() bool {
+		if ctx.Err() != nil || !compat.FenceHeld(ctx) || !guard.Owns(d.Root.DaemonLock()) || len(ownerChecks) > 1 {
+			return false
+		}
+		return len(ownerChecks) == 0 || ownerChecks[0] != nil && ownerChecks[0]() == nil
+	}
 	if !check() {
 		return errReserveInterface
 	}

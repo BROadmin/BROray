@@ -34,7 +34,23 @@ func RecoverRequiredTransaction(ctx context.Context, root platform.Root, guard *
 	return recoverTransaction(ctx, root, guard, restore, nil, true)
 }
 
-func recoverTransaction(ctx context.Context, root platform.Root, guard *platform.Lock, restore RestoreTransactionInterface, catalog SourceCatalogRecovery, required bool) error {
+type RecoveryAuthority struct {
+	Check          func() error
+	ValidateIntent func(TransactionRecord) error
+	Restore        func(context.Context, TransactionRecord, []byte, func() error) error
+}
+
+func RecoverRequiredTransactionChecked(ctx context.Context, root platform.Root, guard *platform.Lock, authority RecoveryAuthority) error {
+	if authority.Check == nil || authority.ValidateIntent == nil || authority.Restore == nil {
+		return ErrTransactionUnconfirmed
+	}
+	return recoverTransaction(ctx, root, guard, nil, nil, true, authority)
+}
+
+func recoverTransaction(ctx context.Context, root platform.Root, guard *platform.Lock, restore RestoreTransactionInterface, catalog SourceCatalogRecovery, required bool, authority ...RecoveryAuthority) error {
+	if len(authority) > 1 {
+		return ErrTransactionUnconfirmed
+	}
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
@@ -61,6 +77,11 @@ func recoverTransaction(ctx context.Context, root platform.Root, guard *platform
 		}
 		if !guard.Owns(root.DaemonLock()) {
 			return ErrTransactionUnconfirmed
+		}
+		if len(authority) == 1 {
+			if err := authority[0].Check(); err != nil {
+				return err
+			}
 		}
 		visible, err := platform.OpenDirNoFollow(root.Run())
 		if err != nil {
@@ -105,7 +126,15 @@ func recoverTransaction(ctx context.Context, root platform.Root, guard *platform
 	if err != nil {
 		return err
 	}
-	if r.Phase == "prepared" && restore == nil {
+	if len(authority) == 1 {
+		if err := authority[0].ValidateIntent(cloneTransactionRecord(r)); err != nil {
+			return err
+		}
+		if err := j.CaptureColdRecovery(ctx, r); err != nil {
+			return err
+		}
+	}
+	if r.Phase == "prepared" && restore == nil && (len(authority) == 0 || authority[0].Restore == nil) {
 		return ErrTransactionUnconfirmed
 	}
 	restoreNative := func(ctx context.Context, r TransactionRecord) error {
@@ -134,8 +163,14 @@ func recoverTransaction(ctx context.Context, root platform.Root, guard *platform
 		if !receipt.Exists {
 			return ErrTransactionUnconfirmed
 		}
-		if err := restore(ctx, cloneTransactionRecord(r), append([]byte(nil), receipt.Data...)); err != nil {
-			return err
+		var restoreErr error
+		if len(authority) == 1 {
+			restoreErr = authority[0].Restore(ctx, cloneTransactionRecord(r), append([]byte(nil), receipt.Data...), j.checkRoots)
+		} else {
+			restoreErr = restore(ctx, cloneTransactionRecord(r), append([]byte(nil), receipt.Data...))
+		}
+		if restoreErr != nil {
+			return restoreErr
 		}
 		if err := j.checkRoots(); err != nil {
 			return err

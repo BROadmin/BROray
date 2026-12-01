@@ -157,6 +157,19 @@ func (s *svc) confirmedReserveRollback(ctx context.Context, owner compat.Holder,
 	})
 }
 
+// The domain mutex, captured owner, journal and runtime proofs define a
+// repair, not the HTTP connection. Repeated repair cannot replay the action.
+func (s *svc) manualReserveRecovery(ctx context.Context, confirmedID string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	err := s.recoverReserveSwitch(ctx, false, confirmedID)
+	var confirmation *reserveRestartConfirmation
+	if errors.As(err, &confirmation) {
+		return confirmation.id, nil
+	}
+	return "", err
+}
+
 func (s *svc) handleReserveRecovery(c *cgi.Req) {
 	body, ok := compat.OpsBody(c)
 	if !ok {
@@ -171,13 +184,12 @@ func (s *svc) handleReserveRecovery(c *cgi.Req) {
 		cgi.WriteErr(c.W, cgi.E(503, "RESERVE_RECEIPTS_UNCONFIRMED", "Квитанции запросов не подтверждены. Сохраните диагностику; автоматическая очистка недопустима."))
 		return
 	}
-	if err := s.recoverReserveSwitch(c.R.Context(), false, confirmedID); err != nil {
-		var confirmation *reserveRestartConfirmation
-		if errors.As(err, &confirmation) {
-			cgi.WriteErr(c.W, cgi.Ed(409, "RESERVE_RECOVERY_CONFIRM_RESTART", "Восстановить предыдущий сервер? VPN может ненадолго прерваться.",
-				map[string]string{"confirmRestartFor": confirmation.id}))
-			return
-		}
+	confirmation, err := s.manualReserveRecovery(s.d.Ctx, confirmedID)
+	if confirmation != "" {
+		cgi.WriteErr(c.W, cgi.Ed(409, "RESERVE_RECOVERY_CONFIRM_RESTART", "Восстановить предыдущий сервер? VPN может ненадолго прерваться.", map[string]string{"confirmRestartFor": confirmation}))
+		return
+	}
+	if err != nil {
 		if errors.Is(err, errReserveRecoveryBusy) {
 			cgi.WriteErr(c.W, cgi.E(409, "RESERVE_RECOVERY_IN_PROGRESS", "Проверка резервирования уже выполняется."))
 			return

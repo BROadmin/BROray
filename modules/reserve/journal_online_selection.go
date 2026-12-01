@@ -33,8 +33,18 @@ func (j *TransactionJournal) WithOwnerCheck(check func() error, run func() error
 // Ordinary commit may replace it. A later rollback must explicitly revalidate
 // this entry; an identical record copied to another inode is insufficient.
 func (j *TransactionJournal) CapturePreparedRecovery(ctx context.Context, expected TransactionRecord) error {
+	return j.captureRecovery(ctx, expected, false)
+}
+
+// CaptureColdRecovery pins the validated stopped decision before any rollback
+// or committed cleanup. It does not authorize or change a journal decision.
+func (j *TransactionJournal) CaptureColdRecovery(ctx context.Context, expected TransactionRecord) error {
+	return j.captureRecovery(ctx, expected, true)
+}
+
+func (j *TransactionJournal) captureRecovery(ctx context.Context, expected TransactionRecord, cold bool) error {
 	return j.locked(ctx, func() error {
-		if j.recoveryEntry != nil || expected.Phase != "prepared" {
+		if j.recoveryEntry != nil || expected.Phase != "prepared" && (!cold || expected.Phase != "committed") {
 			return ErrTransactionUnconfirmed
 		}
 		r, owner, err := j.loadID(expected.ID)
@@ -59,6 +69,9 @@ func (j *TransactionJournal) CapturePreparedRecovery(ctx context.Context, expect
 			return err
 		}
 		j.recoveryEntry, j.recoveryImage = held, image
+		if cold {
+			j.recoveryEnforced = true
+		}
 		return nil
 	})
 }

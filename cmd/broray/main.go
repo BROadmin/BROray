@@ -56,6 +56,8 @@ func main() {
 		printJSON(map[string]int{"operationReceiptsABI": queuereceipts.ABI})
 	case "launcher":
 		os.Exit(runLauncher(root, os.Args[2:]))
+	case "recovery":
+		os.Exit(runOperatorRecovery(root, os.Args[2:]))
 	case "worker":
 		fmt.Fprintln(os.Stderr, os.Args[1]+": not part of dev1 (operations run inside the daemon)")
 		os.Exit(2)
@@ -138,7 +140,9 @@ func runInstaller(root platform.Root, args []string) int {
 		printJSON(installer.Status(root))
 		return 0
 	case "apply":
-		return runInstallerApply(args[1:])
+		return runInstallerApply(args[1:], false)
+	case "apply-recovery":
+		return runInstallerApply(args[1:], true)
 	}
 	fmt.Fprintln(os.Stderr, "unknown installer command: "+args[0])
 	return 2

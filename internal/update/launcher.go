@@ -19,6 +19,16 @@ import (
 // command line built by runInstaller is frozen by a golden test.
 const ABI = 1
 
+const RecoveryInstallReadyCode = "UPDATE_MAINTENANCE_READY"
+
+// RecoveryInstall selects a separate installer entry point. The ordinary
+// installer ABI still requires a fully committed update.
+type RecoveryInstall struct {
+	PlanHash string
+	Nonce    string
+	Revision string
+}
+
 // ApplyOptions drive one launcher run.
 type ApplyOptions struct {
 	Root        platform.Root
@@ -31,6 +41,7 @@ type ApplyOptions struct {
 	Stderr      io.Writer
 	Fetcher     *Fetcher
 	Now         func() time.Time
+	Recovery    *RecoveryInstall
 }
 
 // InstallerArgs is the frozen ABI v1 command line of the installer.
@@ -61,7 +72,14 @@ func Apply(ctx context.Context, o ApplyOptions) (err error) {
 		res.Source = "launcher"
 		e.Emit(*res)
 	}()
-	lock, err := platform.TryLock(o.Root.LauncherLock())
+	takeLock := platform.TryLock
+	if o.Recovery != nil {
+		if !o.Reinstall || !ValidVersion("0.0.0-"+o.Recovery.Revision) || o.OperationID != "recovery-"+o.Recovery.Nonce {
+			return fail(ErrInstallerFailed, nil, "Некорректный запрос переустановки для восстановления.")
+		}
+		takeLock = platform.TryLockNoFollow
+	}
+	lock, err := takeLock(o.Root.LauncherLock())
 	if errors.Is(err, platform.ErrLocked) {
 		return fail(ErrBusy, nil, "Другая операция обновления BROray уже выполняется.")
 	}
@@ -132,7 +150,12 @@ func max64(a, b int64) int64 {
 func runInstaller(o ApplyOptions, e *Emitter, bin, op string) (*Event, error) {
 	// Not tied to ctx: once started the installer must finish (or roll
 	// back) on its own; killing it mid-switch is what the journal avoids.
-	cmd := exec.Command(bin, InstallerArgs(o.Current, o.Root.Dir, o.Source.Channel)...)
+	args := InstallerArgs(o.Current, o.Root.Dir, o.Source.Channel)
+	if recovery := o.Recovery; recovery != nil {
+		args[1] = "apply-recovery"
+		args = append(args, "--plan", recovery.PlanHash, "--nonce", recovery.Nonce, "--revision", recovery.Revision)
+	}
+	cmd := exec.Command(bin, args...)
 	cmd.Env = append(os.Environ(), "BRORAY_ROOT="+o.Root.Dir, "BRORAY_UPDATE_OPERATION_ID="+o.OperationID, "BRORAY_UPDATE_OPERATION="+op)
 	cmd.Dir = filepath.Dir(bin)
 	cmd.Stderr = o.Stderr
@@ -174,6 +197,12 @@ func runInstaller(o ApplyOptions, e *Emitter, bin, op string) (*Event, error) {
 	}
 	if last == nil || last.OK == nil {
 		return nil, fail(ErrInstallerFailed, werr, "Установщик завершился без итогового события: результат обновления не подтверждён. Проверьте состояние установки.")
+	}
+	if o.Recovery != nil && werr == nil && !*last.OK && last.State == "maintenance-ready" && last.Code == RecoveryInstallReadyCode {
+		return last, nil
+	}
+	if o.Recovery != nil && *last.OK {
+		return nil, fail(ErrInstallerFailed, werr, "Установщик не подтвердил режим переустановки для восстановления.")
 	}
 	if werr != nil && *last.OK {
 		return nil, fail(ErrInstallerFailed, werr, "Установщик сообщил об успехе, но завершился с ошибкой: результат обновления не подтверждён.")

@@ -42,7 +42,7 @@ func testDPIProfileDaemonRecovery(t *testing.T, kind string) {
 		}
 	}
 	write := func(path string, b []byte) { t.Helper(); must(os.WriteFile(path, b, 0600)) }
-	root := platform.Root{Dir: t.TempDir()}
+	root := recoveryStartupTestRoot(t)
 	must(root.EnsureDirs())
 	must(os.MkdirAll(filepath.Join(root.Data(), "config", "system"), 0700))
 	port := dpiStartupPort(t)
@@ -177,18 +177,7 @@ func testDPIProfileDaemonRecovery(t *testing.T, kind string) {
 	}()
 	refused := kind == "reserve-owner" || kind == "source-owner" || kind == "mixed-journals" || kind == "selection-owner-mismatch" || kind == "bad-native-config"
 	if refused {
-		select {
-		case err := <-done:
-			exited = true
-			if err == nil {
-				t.Fatal("untrusted recovery accepted")
-			}
-		case <-time.After(15 * time.Second):
-			t.Fatal("untrusted recovery did not stop startup")
-		}
-		if _, err := os.Lstat(root.DaemonSocket()); !os.IsNotExist(err) {
-			t.Fatal("untrusted recovery opened listener", err)
-		}
+		assertDiagnosticOnlyStartup(t, root, "RESERVE_TRANSACTION_RECOVERY_REQUIRED")
 		got, err := os.ReadFile(owner)
 		if err != nil || !bytes.Equal(got, oldOwner) {
 			t.Fatal("untrusted owner changed", err)

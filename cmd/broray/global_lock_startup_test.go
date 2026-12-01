@@ -1,20 +1,26 @@
+//go:build linux && !brorayfake
+
 package main
 
 import (
 	"bytes"
 	"context"
-	"errors"
+	"net"
 	"os"
+	"os/exec"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/BROadmin/broray/internal/control"
 	"github.com/BROadmin/broray/internal/installer"
 	"github.com/BROadmin/broray/internal/platform"
 )
 
 func malformedGlobalLockRoot(t *testing.T) (platform.Root, []byte) {
 	t.Helper()
-	root := platform.Root{Dir: t.TempDir()}
+	root := recoveryStartupTestRoot(t)
 	if err := root.EnsureDirs(); err != nil {
 		t.Fatal(err)
 	}
@@ -25,17 +31,39 @@ func malformedGlobalLockRoot(t *testing.T) (platform.Root, []byte) {
 	return root, content
 }
 
-func TestRunDaemonStopsBeforeSocketOnAmbiguousGlobalLock(t *testing.T) {
+func TestRunDaemonKeepsDiagnosticOnlyOnAmbiguousGlobalLock(t *testing.T) {
 	root, content := malformedGlobalLockRoot(t)
-	if got := runDaemon(root); got != 1 {
-		t.Fatalf("daemon exit=%d, want startup failure 1", got)
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, err := os.Lstat(root.DaemonSocket()); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("control socket created over ambiguous ownership: %v", err)
+	port := listener.Addr().(*net.TCPAddr).Port
+	listener.Close()
+	config := platform.DefaultConfig()
+	config.ListenAddress = "127.0.0.1"
+	config.WebPort = port
+	if err := platform.SaveConfig(root, config); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := os.Lstat(root.ControlToken()); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("control token created over ambiguous ownership: %v", err)
+	child := exec.Command(os.Args[0], "-test.run=^TestAvailabilityDaemonHelper$")
+	child.Env = append(os.Environ(), "BRORAY_AVAILABILITY_CHILD=1", "BRORAY_AVAILABILITY_ROOT="+root.Dir, "BRORAY_AVAILABILITY_PORT="+strconv.Itoa(port))
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
 	}
+	done := make(chan error, 1)
+	go func() { done <- child.Wait() }()
+	defer func() {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		_ = control.Shutdown(ctx, root)
+		cancel()
+		select {
+		case <-done:
+		case <-time.After(4 * time.Second):
+			_ = child.Process.Kill()
+			<-done
+		}
+	}()
+	assertDiagnosticOnlyStartup(t, root, "RESERVE_TRANSACTION_RECOVERY_REQUIRED")
 	got, err := os.ReadFile(root.Run() + "/global-operation.json")
 	if err != nil || !bytes.Equal(got, content) {
 		t.Fatalf("ambiguous ownership record changed: %q, %v", got, err)
