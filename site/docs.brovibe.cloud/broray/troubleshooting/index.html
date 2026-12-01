@@ -110,6 +110,24 @@
 <p>Если план не подтвердился, команда отсутствует или квитанция не подтверждает завершение, сохраните вывод для диагностики и обратитесь за помощью. Уберите из отчёта секреты перед отправкой. Не запускайте восстановление с новым идентификатором и не удаляйте файлы блокировки вручную.</p>
 <p>После подтверждённого восстановления <a href="/broray/releases/3.5.10/#update">обновите BROray до r20</a>. Для уже установленной 3.5.10 используйте «Переустановить текущую версию».</p>
 
+
+<h4 id="reserve-switch-r16">Незавершённое автопереключение на резерв в 3.5.10 r16</h4>
+<p>Если в r16 после автопереключения очередь осталась заблокированной, а кнопка «Восстановить резервирование» не подтвердила результат, проверьте состояние в терминале Entware. Эти команды читают данные:</p>
+<pre><code>/opt/bin/broray version --build-json
+/opt/bin/broray ctl get /api/operations/report.cgi
+/opt/bin/broray ctl get /api/servers/reserve-status.cgi
+test -f /opt/broray/run/global-operation.json &amp;&amp; test ! -L /opt/broray/run/global-operation.json &amp;&amp; cat /opt/broray/run/global-operation.json</code></pre>
+<p>Порядок ниже подходит для 3.5.10 r16, когда одновременно выполнены все условия:</p>
+<ul>
+<li>В отчёте <code>global</code> имеет значение <code>managed_stale</code>, <code>domainPending</code> — <code>pending</code>, а <code>updaterRequest</code> — <code>absent</code>.</li>
+<li>В файле владельца <code>scope</code> имеет значение <code>operations</code>, <code>action</code> — <code>servers:reserve-switch</code>, <code>pending</code> и <code>daemonOwnedReserve</code> — <code>true</code>.</li>
+<li>В статусе резервирования <code>recoveryRequired</code> и <code>transactionRecoveryAvailable</code> имеют значение <code>true</code>.</li>
+</ul>
+<p>Сохраните резервную копию настроек и отчёт. Используйте локальный доступ или канал управления, который сохранится при остановке BROray. Штатный запуск проверит незавершённую операцию по её журналу:</p>
+<pre><code>/opt/etc/init.d/S24broray stop &amp;&amp; /opt/etc/init.d/S24broray start</code></pre>
+<p>После запуска снова запросите отчёт и проверьте VPN. При успешном восстановлении <code>domainPending</code> станет <code>clear</code>, а <code>recoveryRequired</code> — <code>false</code>. Дождитесь освобождения очереди перед <a href="/broray/update/#reinstall-3510">переустановкой на r20</a>.</p>
+<p>Если действие отличается, идёт обновление или очередь после запуска остаётся заблокированной, сохраните вывод для диагностики и обратитесь за помощью. Не повторяйте перезапуск и не удаляйте файлы блокировки вручную.</p>
+
 <h2 id="legacy">Ошибки старой ветки 3.2</h2>
 
 <p>Коды owner-publication-incomplete и RUNNING_SNAPSHOT_FAILED из старой документации относятся к прежней системе обновления. <a href="https://github.com/BROadmin/BROray/tree/v3.2.0-r12/docs">Архив документации 3.2</a>. Не применяйте её команды восстановления к 3.5.</p>
