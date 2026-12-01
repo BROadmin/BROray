@@ -18,6 +18,7 @@ import (
 type reserveModeContextKey struct{}
 
 func (s *svc) defineReserveActions() {
+	s.d.Queue.Define(compat.ActionSpec{Name: compat.ReserveReadinessAction, Type: "server_operation", Priority: map[string]int{"USER": 2}, Stages: []compat.Stage{{Name: "readiness", Phase: "checking", Run: s.reserveReadinessStep}}})
 	s.d.Queue.Define(compat.ActionSpec{Name: compat.ReserveModeAction, Type: "server_operation", Priority: map[string]int{"*": 1}, Stages: []compat.Stage{{Name: "mode", Phase: "switching", Global: true, Protected: true, Run: s.reserveModeStep}}})
 	s.d.Queue.Define(compat.ActionSpec{Name: compat.ReserveSwitchAction, Type: "server_operation", Priority: map[string]int{"*": 1}, Stages: []compat.Stage{{Name: "monitor", Phase: "checking", Global: true, Protected: true, Run: s.reserveMonitorStep}}})
 	s.d.Queue.Define(compat.ActionSpec{Name: compat.ReserveSelectAction, Type: "server_operation", Priority: map[string]int{"USER": 1}, Stages: []compat.Stage{{Name: "activate", Phase: "switching", Global: true, Protected: true, Run: s.reserveSelectStep}}})
@@ -343,6 +344,9 @@ func (s *svc) reserveStatus() (any, error) {
 		"autoSwitchEnabled": s.reserveStatusAutoSwitch(), "checking": true, "state": nil}
 	if event := s.d.Queue.Journal().LastReserveEvent(); event != nil {
 		status["lastEvent"] = event
+	}
+	if report := s.reserveReadiness.Load(); report != nil && report.Revision == prefs.Revision && s.readinessCurrent(report.input) {
+		status["readiness"] = report
 	}
 	if s.d.Lock.Ambiguous() {
 		status["recoveryReason"] = "RESERVE_RECOVERY_OWNER_UNCONFIRMED"

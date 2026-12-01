@@ -49,6 +49,60 @@ func reserveQueueJournal(d *Deps) string {
 	return filepath.Join(d.Root.Config(), "server-reserve-pending.v1.json")
 }
 
+func TestReserveReadinessYieldsToMonitorOnlyAfterReleasingFence(t *testing.T) {
+	d := reserveQueueDeps(t)
+	var monitorID string
+	var order []string
+	d.Queue.Define(ActionSpec{Name: ReserveSwitchAction, Type: "server_operation", Priority: map[string]int{"*": 1}, Stages: []Stage{{
+		Name: "monitor", Global: true, Protected: true, Run: func(task *Task) error {
+			if !FenceHeld(task.Ctx) {
+				return errors.New("monitor lost its protected fence")
+			}
+			order = append(order, "monitor")
+			return nil
+		},
+	}}})
+	d.Queue.Define(ActionSpec{Name: ReserveReadinessAction, Type: "server_operation", Priority: map[string]int{"USER": 2}, Stages: []Stage{{
+		Name: "readiness", Run: func(task *Task) error {
+			release, ok := d.Lock.TryAcquire("operations", ReserveReadinessAction, ReserveOperationTarget)
+			if !ok {
+				return errors.New("could not acquire ordinary probe fence")
+			}
+			monitor, err := d.Queue.Enqueue(ReserveSwitchAction, ReserveOperationTarget, "RESERVE_MONITOR", "revision")
+			if err != nil {
+				release()
+				return err
+			}
+			monitorID = monitor.RequestID
+			order = append(order, "first profile")
+			yielded, err := task.RunPendingReserveMonitor()
+			release()
+			if err != nil || yielded {
+				return errors.New("readiness yielded while still holding the ordinary fence")
+			}
+			if yielded, err = task.RunPendingReserveMonitor(); err != nil || !yielded {
+				return errors.New("readiness did not yield at the free boundary")
+			}
+			order = append(order, "second profile")
+			return nil
+		},
+	}}})
+	r, err := d.Queue.Enqueue(ReserveReadinessAction, ReserveOperationTarget, "USER", "revision")
+	if err != nil {
+		t.Fatal(err)
+	}
+	running, spec, op := d.Queue.next()
+	if err := d.Queue.execute(context.Background(), running, spec, op); err != nil {
+		t.Fatal(err)
+	}
+	readiness, _ := d.Queue.Request(r.RequestID)
+	monitor, _ := d.Queue.Request(monitorID)
+	if readiness == nil || monitor == nil || readiness.State != "completed" || monitor.State != "completed" ||
+		len(order) != 3 || order[0] != "first profile" || order[1] != "monitor" || order[2] != "second profile" || d.Lock.Busy() {
+		t.Fatalf("readiness=%+v monitor=%+v order=%v locked=%v", readiness, monitor, order, d.Lock.Busy())
+	}
+}
+
 // Losing the post-stage journal check lets another mutation run over a
 // partially installed reserve transaction, even when the callback panics.
 func TestReserveQueueRetainsUnfinishedTransaction(t *testing.T) {

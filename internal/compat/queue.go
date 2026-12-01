@@ -526,11 +526,15 @@ func (c *Coordinator) startRequestLocked(r *Request, cancelability string) (Acti
 	return spec, op
 }
 
-// RunPendingReserveMonitor gives a due monitor one turn on this worker after
-// a scheduled quality probe has finished and published its result.
+const ReserveReadinessAction = "servers:reserve-readiness"
+
+// RunPendingReserveMonitor gives a due monitor one turn at a safe boundary
+// between independent probes on this worker.
 func (t *Task) RunPendingReserveMonitor() (bool, error) {
 	c := t.c
-	if t.Action != "servers:quality" || t.Source != "SERVER_CHECK_AUTO" || c.d.Lock.Busy() {
+	quality := t.Action == "servers:quality" && t.Source == "SERVER_CHECK_AUTO"
+	readiness := t.Action == ReserveReadinessAction && t.Source == "USER"
+	if (!quality && !readiness) || c.d.Lock.Busy() {
 		return false, nil
 	}
 	c.mu.Lock()

@@ -4,6 +4,8 @@
     var dirty = false, draftRevision = null, busy = false, pending = false;
     var unknown = false, receiptError = false, repairBusy = false, sequence = 0, desired = null;
     var offerOperatorRecovery = false;
+    var readinessBusy = false, readinessMessage = "", readinessRequestId = "";
+    var readinessURL = "/api/servers/reserve-readiness.cgi";
     var selectionOpen = false, selectionBusy = false;
     var selects = ["reserve-primary", "reserve-backup-1", "reserve-backup-2"];
     var roster = ["", "", ""], rows = new Map(), groups = new Map(), sourceLabel;
@@ -138,6 +140,57 @@
         if (reason) label += " · " + reason;
         elementLast.textContent = new Date(time).toLocaleString("ru-RU") + " · " + label;
     }
+    function renderReadiness() {
+        var button = element("reserve-readiness-check");
+        if (!button) return;
+        var output = element("reserve-readiness-status");
+        var results = element("reserve-readiness-results");
+        button.disabled = readinessBusy || blocked() || !latest.settings.configured;
+        button.setAttribute("aria-busy", String(readinessBusy));
+        output.hidden = !readinessMessage;
+        output.textContent = readinessMessage;
+        var report = latest && latest.readiness;
+        var nodes = !unknown && !receiptError && !readinessBusy && report && report.revision === latest.settings.revision &&
+            (!readinessRequestId || readinessRequestId === report.requestId) && Array.isArray(report.nodes) ? report.nodes.slice(0, 3) : [];
+        results.hidden = nodes.length === 0;
+        results.replaceChildren(...nodes.map(function (node) {
+            var row = document.createElement("li");
+            var label = {available:"Доступен", unavailable:"Недоступен", skipped:"Пропущено"}[node.status] || "Не подтверждено";
+            var reason = {
+                "profile-missing":"нет сохранённого профиля", "profile-unconfirmed":"профиль не подтверждён",
+                "busy":"другие операции заняли проверку", "vpn-not-running":"VPN остановлен",
+                "wan-unavailable":"сбой интернет-подключения роутера", unconfirmed:"проба не дала подтверждённого результата"
+            }[node.reason];
+            var checked = Date.parse(node.checkedAt);
+            row.textContent = name(node.serverId) + " · " + label + (reason ? " · " + reason : "") +
+                (Number.isFinite(checked) ? " · " + new Date(checked).toLocaleString("ru-RU") : "");
+            return row;
+        }));
+    }
+    function checkReadiness(resume) {
+        if (readinessBusy || !latest || !resume && (blocked() || !latest.settings.configured)) return;
+        readinessBusy = true;
+        readinessMessage = "Запрашиваем проверку…";
+        renderReadiness();
+        return ui.followQueued(readinessURL, "reserve", function (result) {
+            if (result.requestId) readinessRequestId = result.requestId;
+            readinessBusy = ["queued", "running"].includes(result.state);
+            readinessMessage = readinessBusy ? ui.queueLabel(result) :
+                result.state === "completed" ? "Загружаем результат проверки…" : result.message || ui.queueLabel(result);
+            renderReadiness();
+            if (!readinessBusy) readStatus(false).then(function (ok) {
+                if (readinessBusy || result.state !== "completed" || readinessRequestId !== result.requestId) return;
+                readinessMessage = !ok ? "Не удалось прочитать результат проверки." :
+                    latest.readiness && latest.readiness.requestId === result.requestId ? "" :
+                        "Результат проверки недоступен. Запустите проверку снова.";
+                renderReadiness();
+            });
+        }, {expectedRevision: latest.settings.revision}).catch(function (error) {
+            readinessBusy = false;
+            readinessMessage = message(error);
+            renderReadiness();
+        });
+    }
     function render() {
         var diagnostics = element("reserve-diagnostics-link");
         if (diagnostics) diagnostics.hidden = !(latest && latest.recoveryRequired);
@@ -145,6 +198,7 @@
         if (operator) operator.hidden = !(latest && latest.recoveryRequired && !repairBusy &&
             (!transactionRecoveryAvailable() || offerOperatorRecovery));
         renderLastEvent();
+        renderReadiness();
         if (!ready) return;
         var enabled = !!(latest && latest.settings.enabled), disabled = blocked(), needsRepair = repairRequired();
         element("server-reserve-section").setAttribute("aria-busy", busy ? "true" : "false");
@@ -476,7 +530,11 @@
         element("reserve-selection-ordinary").addEventListener("click", function () { return confirmSelection("ordinary"); });
         var saved = savedRequest();
         if (saved) follow(null, null);
-        readStatus(false);
+        var readiness = element("reserve-readiness-check");
+        if (readiness) readiness.addEventListener("click", function () { checkReadiness(false); });
+        readStatus(false).then(function (ok) {
+            if (ok && readiness && ui.hasQueuedRequest(readinessURL, "reserve")) checkReadiness(true);
+        });
         setInterval(function () { if (!document.hidden && !busy && !pending) readStatus(false); }, 15000);
         document.addEventListener("visibilitychange", function () { if (!document.hidden && !busy && !pending) readStatus(false); });
     }

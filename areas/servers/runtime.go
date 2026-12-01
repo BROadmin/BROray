@@ -39,14 +39,16 @@ type svc struct {
 	socksListening        func(address string, port int) bool
 	stopXray              func(ctx context.Context) error
 	reserveSelectionProbe func(context.Context, string) (reserve.Sample, error)
+	reserveReadinessProbe func(context.Context, string) (reserve.Sample, error)
 	reserveHotExperiment  bool
 	reserveHotProbe       func(context.Context, reserve.ProbeTarget) reserve.ProbeOutcome
 	reserveRecoveryProbe  func(context.Context, reserveActiveBinding) bool
 
-	loopRunning    atomic.Bool
-	monitorRunning atomic.Bool
-	probePIDs      sync.Map // pids of temporary probe Xray processes
-	reserveMon     *reserveMonitor
+	loopRunning      atomic.Bool
+	monitorRunning   atomic.Bool
+	probePIDs        sync.Map // pids of temporary probe Xray processes
+	reserveMon       *reserveMonitor
+	reserveReadiness atomic.Pointer[reserveReadinessResult]
 }
 
 func newSvc(d *compat.Deps) *svc {
@@ -56,6 +58,7 @@ func newSvc(d *compat.Deps) *svc {
 	s.activeProbe = s.socksProbe
 	s.readWANOutage = confirmedWANOutage
 	s.reserveSelectionProbe = s.probeReserveSelection
+	s.reserveReadinessProbe = s.probeReserveBackup
 	s.reserveHotProbe = reserve.Probe
 	s.reserveRecoveryProbe = s.probeRestoredReserveTraffic
 	s.ping = execPing

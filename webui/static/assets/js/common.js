@@ -120,14 +120,16 @@
     }
     function submitQueued(url, id, selection) {
         var reserveSelection = url === "/api/servers/reserve-selection.cgi";
+        var reserveReadiness = url === "/api/servers/reserve-readiness.cgi";
         var profileApply = url === "/api/subscriptions/apply-profile.cgi";
         if (!["/api/servers/check.cgi", "/api/servers/activate.cgi",
             "/api/subscriptions/refresh.cgi", "/api/subscriptions/delete.cgi", "/api/subscriptions/apply-profile.cgi",
-            "/api/servers/reserve-selection.cgi"].includes(url) ||
+            "/api/servers/reserve-selection.cgi", "/api/servers/reserve-readiness.cgi"].includes(url) ||
             typeof id !== "string" || !/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,95}$/.test(id) ||
             (reserveSelection && (!selection || !["promote", "ordinary"].includes(selection.mode) ||
                 !/^[a-f0-9]{64}$/.test(selection.expectedRevision) || typeof selection.removeServerId !== "string" ||
-                (selection.removeServerId !== "" && !/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,95}$/.test(selection.removeServerId))))) {
+                (selection.removeServerId !== "" && !/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,95}$/.test(selection.removeServerId)))) ||
+            (reserveReadiness && (!selection || !/^[a-f0-9]{64}$/.test(selection.expectedRevision)))) {
             return Promise.reject(new Error("Некорректное задание."));
         }
         var key="broray.queue.v1:"+url+":"+id;
@@ -159,7 +161,7 @@
             var result;
             if (saved) result=await lookup();
             else {
-                var body = {id:id, nonce:nonce};
+                var body = reserveReadiness ? {expectedRevision:selection.expectedRevision, nonce:nonce} : {id:id, nonce:nonce};
                 if (profileApply) body.revision = selection.revision;
                 if (reserveSelection) {
                     body.mode = selection.mode;

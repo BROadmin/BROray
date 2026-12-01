@@ -7516,6 +7516,9 @@ body.modal-open {
 /* Reserve controls share the Servers page without submitting other drafts. */
 .server-reserve-section .reserve-content { display:grid; gap:1rem; padding:18px 22px 22px; border-top:1px solid var(--ui-divider); }
 .server-reserve-section p { margin:0; overflow-wrap:anywhere; }
+.reserve-readiness { display:grid; justify-items:start; gap:.6rem; min-width:0; }
+.reserve-readiness ul { margin:0; padding-inline-start:1.25rem; overflow-wrap:anywhere; }
+.reserve-readiness li + li { margin-top:.3rem; }
 .reserve-roster-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1rem; }
 .reserve-roster-grid > div { display:flex; flex-direction:column; gap:.5rem; min-width:0; }
 .reserve-roster-grid select { width:100%; min-width:0; }
