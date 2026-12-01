@@ -46,6 +46,7 @@ type premiumCheck struct {
 	VPN        premiumObservation `json:"vpn"`
 	Token      string             `json:"token,omitempty"`
 	AddBlocked string             `json:"addBlocked,omitempty"`
+	Routing    *premiumRouting    `json:"routing,omitempty"`
 }
 
 func premiumDomain(input string) (string, bool) {
@@ -207,8 +208,8 @@ func hPremiumDomain(e *engine, c *cgi.Req) (any, error) {
 	return nil, cgi.E(400, "PREMIUM_DOMAIN_INVALID", "Действие не поддерживается.")
 }
 
-func (e *engine) checkPremiumDomain(ctx context.Context, user, domain string) (premiumCheck, error) {
-	result := premiumCheck{Domain: domain,
+func (e *engine) checkPremiumDomain(ctx context.Context, user, domain string) (result premiumCheck, resultErr error) {
+	result = premiumCheck{Domain: domain,
 		Direct: premiumObservation{State: "unknown", Code: "network"},
 		VPN:    premiumObservation{State: "unknown", Code: "vpn-unconfirmed"}}
 	release, ok := e.d.Lock.TryAcquire("routes", "routes:premium-domain-check", premiumID)
@@ -216,6 +217,12 @@ func (e *engine) checkPremiumDomain(ctx context.Context, user, domain string) (p
 		return result, cgi.E(409, "POLICY_BUSY", "Дождитесь завершения текущей операции.")
 	}
 	defer release()
+	parent := ctx
+	defer func() {
+		if resultErr == nil {
+			result.Routing = e.inspectPremiumRouting(parent, domain, &premiumRouteRead{})
+		}
+	}()
 	e.clearPremiumProofs(user)
 	ctx, cancel := context.WithTimeout(compat.WithFence(ctx), 18*time.Second)
 	defer cancel()

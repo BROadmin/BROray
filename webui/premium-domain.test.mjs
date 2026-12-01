@@ -16,3 +16,13 @@ test("Premium sends the same-origin proof preserved by KeenDNS", () => {
     const client = readFileSync(new URL("./static/assets/js/premium-domain.js", import.meta.url), "utf8");
     assert.match(client, /"X-BROray-Origin": window\.location\.origin/);
 });
+
+test("domain and IP checks share a read-only routing result inside the check card", () => {
+    for (const pageName of ["premium-domain.html", "premium-ip.html"]) {
+        const page = readFileSync(new URL("./static/" + pageName, import.meta.url), "utf8");
+        assert.match(page, /id="premium-routing-results"[^>]*hidden/);
+        assert.match(page, /href="\/routes-domains\.html"/);
+    }
+    const client = readFileSync(new URL("./static/assets/js/premium-domain.js", import.meta.url), "utf8");
+    assert.match(client, /renderRouting\(value\.routing\)/);
+});

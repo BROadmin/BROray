@@ -97,8 +97,8 @@ func hPremiumIP(e *engine, c *cgi.Req) (any, error) {
 	return nil, cgi.E(400, "PREMIUM_IP_INVALID", "Укажите публичный IPv4 или IPv6 без порта и маски.")
 }
 
-func (e *engine) checkPremiumIP(ctx context.Context, user string, addr netip.Addr) (premiumCheck, error) {
-	result := premiumCheck{Domain: addr.String(),
+func (e *engine) checkPremiumIP(ctx context.Context, user string, addr netip.Addr) (result premiumCheck, resultErr error) {
+	result = premiumCheck{Domain: addr.String(),
 		Direct: premiumObservation{State: "unknown", Code: "network"},
 		VPN:    premiumObservation{State: "unknown", Code: "vpn-unconfirmed"}}
 	release, ok := e.d.Lock.TryAcquire("routes", "routes:premium-ip-check", premiumIPID)
@@ -106,6 +106,13 @@ func (e *engine) checkPremiumIP(ctx context.Context, user string, addr netip.Add
 		return result, cgi.E(409, "POLICY_BUSY", "Дождитесь завершения текущей операции.")
 	}
 	defer release()
+	parent := ctx
+	var routes premiumRouteRead
+	defer func() {
+		if resultErr == nil {
+			result.Routing = e.inspectPremiumRouting(parent, addr.String(), &routes)
+		}
+	}()
 	e.clearPremiumProofs(user)
 	if code := premiumIPNetwork(addr); code != "" {
 		result.Direct.Code, result.VPN.Code = code, code
@@ -159,17 +166,11 @@ func (e *engine) checkPremiumIP(ctx context.Context, user string, addr netip.Add
 	if !verified || result.Direct.State != "unavailable" {
 		return result, nil
 	}
-	rc := e.nativeDomainRCI()
-	if rc == nil {
+	if !routes.observe(ctx, e) {
 		result.AddBlocked = "route-unconfirmed"
 		return result, nil
 	}
-	snapshot, err := rc.ReadDomainRoutes(ctx)
-	if err != nil {
-		result.AddBlocked = "route-unconfirmed"
-		return result, nil
-	}
-	if premiumIPConflict(snapshot, e.managedInterface(), addr) {
+	if premiumIPConflict(routes.snapshot, e.managedInterface(), addr) {
 		result.AddBlocked = "route-conflict"
 		return result, nil
 	}

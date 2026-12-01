@@ -51,6 +51,34 @@
         detail.textContent = reasons[result.code] || "Результат не подтверждён.";
     }
 
+    function renderRouting(routing) {
+        var card = byId("premium-routing-results");
+        if (!card) return;
+        var lists = routing && Array.isArray(routing.lists) ? routing.lists : null;
+        card.hidden = !lists;
+        if (!lists) return;
+        var rows = byId("premium-routing-lists");
+        rows.replaceChildren();
+        rows.hidden = lists.length === 0;
+        for (var match of lists) {
+            var row = document.createElement("li");
+            var name = document.createElement("strong");
+            name.textContent = match.name;
+            var state = {
+                enabled: "Включён в BROray", disabled: "Выключен в BROray", pending: "Настройка не подтверждена"
+            }[match.state] || "Состояние неизвестно";
+            var keenetic = {
+                confirmed: "правило Keenetic подтверждено", unconfirmed: "правило Keenetic не подтверждено"
+            }[match.keenetic];
+            row.append(name, document.createTextNode(" · " + state + (keenetic ? " · " + keenetic : "")));
+            rows.appendChild(row);
+        }
+        var summary = byId("premium-routing-summary");
+        summary.textContent = routing.partial ? "Часть сведений о правилах не подтверждена." :
+            lists.length ? "" : "Совпадений в списках BROray нет.";
+        summary.hidden = !summary.textContent;
+    }
+
     function reset() {
         token = "";
         add.hidden = true;
@@ -76,6 +104,7 @@
             var value = await request(isIP ? {action: "check", address: field.value} : {action: "check", domain: field.value});
             render("direct", value.direct);
             render("vpn", value.vpn);
+            renderRouting(value.routing);
             results.hidden = false;
             message.textContent = ({
                 "route-conflict": "Для этого IP уже действует маршрут Keenetic с другим назначением.",

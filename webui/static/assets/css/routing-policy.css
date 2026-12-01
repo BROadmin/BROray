@@ -72,3 +72,13 @@
 @media(max-width:760px){.policy-two-columns{grid-template-columns:1fr}.policy-card{padding:18px}.policy-page{gap:18px}.policy-card-heading>.policy-buttons{width:100%}.policy-buttons .button{flex:1}.policy-rule-controls .button{flex:1}.policy-toggle-state{gap:8px}.policy-state{font-size:12px}.policy-add-row{flex-wrap:wrap}.policy-add-row select{min-width:160px}.policy-feedback .button{width:100%}.policy-rule h3{font-size:15px}}
 @media(max-width:580px){.policy-domain-dialog{padding:15px}.policy-domain-dialog-grid{grid-template-columns:1fr}.policy-domain-dialog-heading{flex-wrap:wrap}}
 @media(prefers-reduced-motion:reduce){.policy-switch span,.policy-switch span:before{transition:none}}
+.premium-routing:not([hidden]) {
+    display: grid;
+    gap: .5rem;
+    padding-block: .5rem;
+    overflow-wrap: anywhere;
+}
+
+.premium-routing h3, .premium-routing p, .premium-routing ul { margin: 0; }
+.premium-routing ul { padding-inline-start: 1.25rem; }
+.premium-routing li + li { margin-top: .35rem; }
