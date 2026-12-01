@@ -32,6 +32,8 @@ func runLauncher(root platform.Root, args []string) int {
 	reinstall := fs.Bool("reinstall", false, "reinstall the installed version from the channel")
 	opID := fs.String("operation-id", "", "operation id (WebUI)")
 	expectedManifest := fs.String("expected-manifest-sha256", "", "verified manifest expected by the confirming client")
+	scheduleRevision := fs.String("scheduled-revision", "", "schedule revision for an automatic update")
+	scheduleDay := fs.String("scheduled-day", "", "local date on which the confirmed window begins")
 	if err := fs.Parse(args[1:]); err != nil {
 		return 2
 	}
@@ -44,6 +46,13 @@ func runLauncher(root platform.Root, args []string) int {
 	if err != nil {
 		printJSON(map[string]any{"ok": false, "code": update.Code(err), "message": update.Message(err)})
 		return 1
+	}
+	var scheduled *update.ScheduledApply
+	if *scheduleRevision != "" || *scheduleDay != "" {
+		if args[0] != "apply" {
+			return 2
+		}
+		scheduled = &update.ScheduledApply{Revision: *scheduleRevision, Day: *scheduleDay}
 	}
 	if args[0] == "check" {
 		f := update.NewFetcher()
@@ -61,6 +70,7 @@ func runLauncher(root platform.Root, args []string) int {
 	err = update.Apply(context.Background(), update.ApplyOptions{
 		Root: root, Source: src, Current: app.Version, Version: *version, Reinstall: *reinstall,
 		OperationID: *opID, ExpectedManifestSHA256: *expectedManifest, Progress: update.NewEmitter(os.Stdout, "launcher"), Stderr: os.Stderr,
+		Scheduled: scheduled,
 	})
 	return boolExit(err == nil)
 }

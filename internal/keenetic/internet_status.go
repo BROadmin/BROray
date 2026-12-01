@@ -2,9 +2,12 @@ package keenetic
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"strings"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // InternetOutage reports a recent, reliable Keenetic Internet Checker result
@@ -25,6 +28,24 @@ func (n *NDMC) InternetOutage(ctx context.Context) bool {
 	}
 	now, ok := parseKeeneticClock(string(clock))
 	return ok && recentInternetCheck(checked, now)
+}
+
+// ConfirmedLocalTime returns Keenetic's civil clock after a kernel time
+// synchronisation check. Its location is only a placeholder for civil fields.
+func (n *NDMC) ConfirmedLocalTime(ctx context.Context) (time.Time, error) {
+	var tx unix.Timex
+	state, err := unix.Adjtimex(&tx)
+	if err != nil || state == unix.TIME_ERROR || tx.Status&unix.STA_UNSYNC != 0 {
+		return time.Time{}, errors.New("router clock is not synchronised")
+	}
+	clock, err := n.run(ctx, "-c", "show clock date")
+	if err != nil {
+		return time.Time{}, err
+	}
+	if civil, ok := parseKeeneticClock(string(clock)); ok {
+		return civil, ctx.Err()
+	}
+	return time.Time{}, errors.New("invalid router civil clock")
 }
 
 func negativeInternetCheck(reply string) (string, bool) {

@@ -1,11 +1,17 @@
 package ops
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/BROadmin/broray/internal/app"
+	"github.com/BROadmin/broray/internal/update"
 )
 
 func TestUpdateScheduleSettingsAreExplicitAndRevisionBound(t *testing.T) {
@@ -53,12 +59,76 @@ func TestUpdateScheduleSettingsAreExplicitAndRevisionBound(t *testing.T) {
 	}
 }
 
+func TestUpdateScheduleCheckOnlyAndInstallAdmission(t *testing.T) {
+	a := testArea(t)
+	installLayout(t, a, app.Version)
+	channel := newTestChannel(t, a)
+	t.Cleanup(update.TrustExtra(update.TrustedKey{Name: "schedule-ops-fixture", PublicKey: channel.key.Public().Encode(), Channels: []string{"stable"}}))
+	channel.config("stable", "file://"+filepath.Join(channel.dir, "manifest.json"))
+	channel.publish(func(m *update.Manifest) { m.Channel = "stable" }, app.Version, newer)
+	f := &fakeSpawn{lines: []string{ev(update.Event{Event: "result", OK: update.Bool(false), State: "rolled-back", Code: "UPDATE_HEALTH_FAILED"})}}
+	a.updater.spawn = f.spawn
+	ctx := a.d.Ctx
+	s, err := update.ReadSchedule(a.d.Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.updateScheduleCycle(ctx)
+	if run := a.readScheduleRun(s.Revision); run.Reason != "" || len(f.args) != 0 {
+		t.Fatalf("default off performed work: %+v, %v", run, f.args)
+	}
+	s, err = update.SaveSchedule(a.d.Root, s.Revision, update.ScheduleSettings{Mode: update.ScheduleCheck})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.updateScheduleCycle(ctx)
+	if run := a.readScheduleRun(s.Revision); run.Reason != "available" || run.Check.Latest != newer || len(f.args) != 0 {
+		t.Fatalf("check-only did not report available without spawning: %+v, %v", run, f.args)
+	}
+	if _, exists, _ := a.checkCache(); exists {
+		t.Fatal("scheduled check changed the manual confirmation")
+	}
+	s, err = update.SaveSchedule(a.d.Root, s.Revision, update.ScheduleSettings{Mode: update.ScheduleInstall, WindowStart: "01:00", WindowEnd: "02:00"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	civil := time.Date(2026, 12, 1, 2, 0, 0, 0, time.UTC)
+	a.updater.clock = func(context.Context) (time.Time, error) { return civil, nil }
+	a.updateScheduleCycle(ctx)
+	if run := a.readScheduleRun(s.Revision); run.Reason != "waiting-for-window" || len(f.args) != 0 {
+		t.Fatalf("accepted end boundary: %+v, %v", run, f.args)
+	}
+	civil = civil.Add(-10 * time.Minute)
+	release, ok := a.d.Lock.TryAcquire("test", "routes:apply", "")
+	if !ok {
+		t.Fatal("test fence")
+	}
+	a.updateScheduleCycle(ctx)
+	release()
+	if run := a.readScheduleRun(s.Revision); run.Reason != update.ErrBusy || len(f.args) != 0 {
+		t.Fatalf("did not defer for the existing fence: %+v, %v", run, f.args)
+	}
+	a.updateScheduleCycle(ctx)
+	run := a.readScheduleRun(s.Revision)
+	if len(f.args) != 1 || run.OperationID == "" || run.Reason != "started" || !slices.Equal(f.args[0], []string{
+		"launcher", "apply", "--channel", "stable", "--version", newer, "--expected-manifest-sha256", run.Check.ManifestSHA256,
+		"--scheduled-revision", s.Revision, "--scheduled-day", "2026-12-01", "--operation-id", run.OperationID,
+	}) {
+		t.Fatalf("admission mismatch: %+v, %v", run, f.args)
+	}
+	a.updateScheduleCycle(ctx)
+	if len(f.args) != 1 {
+		t.Fatalf("relaunched the same operation while it was draining: %v", f.args)
+	}
+}
+
 func TestUpdateScheduleRefusesAliasedSettingsStorage(t *testing.T) {
 	a := testArea(t)
 	const endpoint = "/api/broray/update-schedule.cgi"
 	before := call(t, "GET", endpoint, "", nil)
 	foreign := filepath.Join(t.TempDir(), "foreign.json")
-	if err := os.Symlink(foreign, a.updateSchedulePath()); err != nil {
+	settingsPath := filepath.Join(a.d.Root.Config(), "update-schedule.v1.json")
+	if err := os.Symlink(foreign, settingsPath); err != nil {
 		t.Fatal(err)
 	}
 	if got := call(t, "GET", endpoint, "", nil); got.Code != 503 || errCode(got) != "UPDATE_SCHEDULE_UNCONFIRMED" {
@@ -68,17 +138,17 @@ func TestUpdateScheduleRefusesAliasedSettingsStorage(t *testing.T) {
 	if got := call(t, "POST", endpoint, string(data), brorayHdr); got.Code != 503 || errCode(got) != "UPDATE_SCHEDULE_UNCONFIRMED" {
 		t.Fatalf("linked schedule was accepted: %d %s", got.Code, got.Raw)
 	}
-	if target, err := os.Readlink(a.updateSchedulePath()); err != nil || target != foreign {
+	if target, err := os.Readlink(settingsPath); err != nil || target != foreign {
 		t.Fatalf("linked settings replaced: %q, %v", target, err)
 	}
 	if _, err := os.Stat(foreign); !os.IsNotExist(err) {
 		t.Fatalf("linked target became visible: %v", err)
 	}
-	if err := os.Remove(a.updateSchedulePath()); err != nil {
+	if err := os.Remove(settingsPath); err != nil {
 		t.Fatal(err)
 	}
 	bad := `{"schemaVersion":1,"mode":"off","mode":"install","windowStart":"02:00","windowEnd":"03:00","revision":"` + strings.Repeat("a", 64) + `"}`
-	if err := os.WriteFile(a.updateSchedulePath(), []byte(bad), 0600); err != nil {
+	if err := os.WriteFile(settingsPath, []byte(bad), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if got := call(t, "GET", endpoint, "", nil); got.Code != 503 || errCode(got) != "UPDATE_SCHEDULE_UNCONFIRMED" {

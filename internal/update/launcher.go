@@ -43,6 +43,7 @@ type ApplyOptions struct {
 	Fetcher                *Fetcher
 	Now                    func() time.Time
 	Recovery               *RecoveryInstall
+	Scheduled              *ScheduledApply
 }
 
 // InstallerArgs is the frozen ABI v1 command line of the installer.
@@ -92,6 +93,11 @@ func Apply(ctx context.Context, o ApplyOptions) (err error) {
 	if o.Now != nil {
 		now = o.Now
 	}
+	if o.Scheduled != nil {
+		if err := o.verifySchedule(ctx); err != nil {
+			return err
+		}
+	}
 	f := o.Fetcher
 	if f == nil {
 		f = NewFetcher()
@@ -133,7 +139,11 @@ func Apply(ctx context.Context, o ApplyOptions) (err error) {
 		return err
 	}
 	e.Stage("verify", 30, "Размер и SHA-256 установщика совпали с подписанным манифестом.")
-	res, err = runInstaller(o, e, bin, op)
+	var authorize func() (func(), error)
+	if o.Scheduled != nil {
+		authorize = func() (func(), error) { return o.claimScheduleStart(ctx, chk, now) }
+	}
+	res, err = runInstaller(o, e, bin, op, authorize)
 	return err
 }
 
@@ -147,7 +157,7 @@ func max64(a, b int64) int64 {
 // runInstaller starts the downloaded installer, relays its progress lines
 // and returns its result event. A run without a result event, or with a
 // non-zero exit, is a failure even if the last stage looked good.
-func runInstaller(o ApplyOptions, e *Emitter, bin, op string) (*Event, error) {
+func runInstaller(o ApplyOptions, e *Emitter, bin, op string, authorize func() (func(), error)) (*Event, error) {
 	// Not tied to ctx: once started the installer must finish (or roll
 	// back) on its own; killing it mid-switch is what the journal avoids.
 	args := InstallerArgs(o.Current, o.Root.Dir, o.Source.Channel)
@@ -163,7 +173,17 @@ func runInstaller(o ApplyOptions, e *Emitter, bin, op string) (*Event, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := cmd.Start(); err != nil {
+	release := func() {}
+	if authorize != nil {
+		release, err = authorize()
+		if err != nil {
+			_ = out.Close()
+			return nil, err
+		}
+	}
+	err = cmd.Start()
+	release()
+	if err != nil {
 		return nil, fail(ErrInstallerFailed, err, "Скачанный установщик не запускается на этом роутере.")
 	}
 	var last *Event

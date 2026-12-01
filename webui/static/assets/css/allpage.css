@@ -5628,6 +5628,30 @@ body.modal-open {
     margin: -8px 0 0;
 }
 
+.page-broray .broray-update-schedule {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    min-width: 0;
+    border-top: 1px solid var(--ui-border);
+    padding-top: 18px;
+}
+
+.page-broray .broray-update-schedule h3,
+.page-broray .broray-update-schedule p { margin: 0; }
+.page-broray .broray-update-schedule .field { min-width: 0; }
+.page-broray .broray-update-schedule .field :is(select, input) { min-width: 0; width: 100%; }
+.page-broray .broray-update-schedule > .field { max-width: min(100%, 29rem); }
+.page-broray .broray-update-schedule > .button { justify-self: start; max-width: 100%; }
+.page-broray .broray-schedule-window {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+    gap: 10px;
+    max-width: min(100%, 29rem);
+}
+.page-broray .broray-schedule-window p { grid-column: 1 / -1; }
+
 /* BROray information cards: accepted 2.1.1 flat two-row grid r1 */
 .page-broray .broray-information-grid {
     display: grid;

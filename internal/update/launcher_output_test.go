@@ -31,7 +31,7 @@ printf '\n'
 		_, err := runInstaller(ApplyOptions{
 			Root: platform.Root{Dir: dir}, Source: Source{Channel: "test"},
 			Current: "3.5.0-dev5", Stderr: io.Discard,
-		}, NewEmitter(io.Discard, "test"), bin, "update")
+		}, NewEmitter(io.Discard, "test"), bin, "update", nil)
 		outcome <- err
 	}()
 	select {

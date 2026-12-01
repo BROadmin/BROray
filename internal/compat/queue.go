@@ -468,6 +468,12 @@ func (c *Coordinator) QueueRows() []map[string]any {
 // WorkerRunning reports whether Run is active (diagnostics report).
 func (c *Coordinator) WorkerRunning() bool { c.mu.Lock(); defer c.mu.Unlock(); return c.workerUp }
 
+func (c *Coordinator) HasLiveWork() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.live) > 0
+}
+
 // Run starts the worker; it returns when ctx ends.
 func (c *Coordinator) Run(ctx context.Context) {
 	c.mu.Lock()

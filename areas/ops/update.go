@@ -55,10 +55,11 @@ type updaterHooks struct {
 	// spawn starts `<this binary> args...` detached, stdout → out, stderr → errOut.
 	spawn      func(args []string, out, errOut string) error
 	spawnGrace time.Duration
+	clock      func(context.Context) (time.Time, error)
 }
 
 func defaultUpdaterHooks(a *area) updaterHooks {
-	return updaterHooks{fetcher: update.NewFetcher(), spawn: a.spawnDetached, spawnGrace: spawnGrace}
+	return updaterHooks{fetcher: update.NewFetcher(), spawn: a.spawnDetached, spawnGrace: spawnGrace, clock: update.ScheduleClock}
 }
 
 func (a *area) checkCacheFile() string { return a.d.Path("state", "update-check.json") }

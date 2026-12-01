@@ -12,7 +12,7 @@
     <link rel="icon" type="image/png" sizes="16x16" href="/assets/images/branding/favicon-16.png?v=WebUI-3.5.9-c5">
     <link rel="apple-touch-icon" sizes="180x180" href="/assets/images/branding/apple-touch-icon.png?v=WebUI-3.5.9-c5">
     <link rel="manifest" href="/manifest.json?v=WebUI-3.5.9-c5">
-    <link rel="stylesheet" href="/assets/css/allpage.css?v=WebUI-3.5.9-c7">
+    <link rel="stylesheet" href="/assets/css/allpage.css?v=WebUI-3.5.9-c7-schedule1">
     <link rel="stylesheet" href="/assets/css/setup-wizard.css?v=WebUI-3.5.9-c10">
     <link rel="stylesheet" href="/assets/css/background-operations.css?v=WebUI-3.5.9-c5-journal">
     <script src="/assets/js/theme-init.js?v=WebUI-3.5.9-c5"></script>
@@ -180,6 +180,31 @@
             <a id="broray-update-space-cleanup" href="#broray-cleanup-title" hidden>Перейти к безопасной очистке</a>
         </div>
         <p class="section-note broray-reinstall-note">Переустановка заново развернёт текущий компактный слот приложения BROray через постоянный updater-v5, сохранив настройки, подписки, серверы, маршруты и DNS-over-TLS. Пакет OPKG при этом не переустанавливается.</p>
+        <form id="broray-update-schedule" class="broray-update-schedule" aria-labelledby="update-schedule-title">
+            <h3 id="update-schedule-title">Автообновление</h3>
+            <label class="field">
+                <span class="field-label">Режим</span>
+                <select id="schedule-mode" disabled>
+                    <option value="off">Выключено</option>
+                    <option value="check">Только проверять</option>
+                    <option value="install">Проверять и устанавливать</option>
+                </select>
+            </label>
+            <div id="schedule-window" class="broray-schedule-window" hidden>
+                <p class="section-note">Ежедневное окно установки по времени роутера.</p>
+                <label class="field">
+                    <span class="field-label">Начало</span>
+                    <input id="schedule-window-start" type="time" step="60" disabled>
+                </label>
+                <label class="field">
+                    <span class="field-label">Окончание</span>
+                    <input id="schedule-window-end" type="time" step="60" disabled>
+                </label>
+                <p class="section-note">При установке VPN и WebUI могут быть кратковременно недоступны.</p>
+            </div>
+            <p class="section-note" id="schedule-message" role="status" aria-live="polite"></p>
+            <button id="schedule-save" class="button button-secondary" type="submit" disabled>Сохранить расписание</button>
+        </form>
     </section>
 
     <section class="card broray-cleanup-card" aria-labelledby="broray-cleanup-title">
@@ -538,7 +563,7 @@
     <script src="/assets/js/app-shell.js?v=WebUI-3.5.9-c8-premium-ip"></script>
     <script src="/assets/js/theme.js?v=WebUI-3.5.9-c5"></script>
     <script src="/assets/js/dialogs.js?v=WebUI-3.5.9-c5"></script>
-    <script src="/assets/js/broray.js?v=WebUI-3.5.9-c7-cleanup-r4"></script>
+    <script src="/assets/js/broray.js?v=WebUI-3.5.9-c7-cleanup-r4-schedule1"></script>
     <script src="/assets/js/background-operations.js?v=WebUI-3.5.9-c7-journal&amp;build=r19"></script>
 </body>
 </html>

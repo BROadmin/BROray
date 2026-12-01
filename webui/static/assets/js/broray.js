@@ -17,7 +17,11 @@
         busy: false,
         cleanupPlan: null,
         backupPlan: null,
-        backupCopy: null
+        backupCopy: null,
+        schedule: null,
+        scheduleRead: false,
+        scheduleDirty: false,
+        scheduleBusy: false
     };
     var app = document.getElementById("app");
     var loader = document.getElementById("page-loader");
@@ -592,10 +596,122 @@
         return operation;
     }
 
+    var scheduleURL = "/api/broray/update-schedule.cgi";
+    var scheduleTimer = null;
+    var observedScheduleOperation = "";
+
+    function renderScheduleControls() {
+        var editable = Boolean(state.schedule) && !state.scheduleBusy;
+        var install = byId("schedule-mode").value === "install";
+        byId("schedule-mode").disabled = !editable;
+        byId("schedule-window").hidden = !install;
+        ["schedule-window-start", "schedule-window-end"].forEach(function (id) {
+            var input = byId(id);
+            input.disabled = !editable || !install;
+            input.required = install;
+        });
+        byId("schedule-save").disabled = !editable || !state.scheduleDirty;
+    }
+
+    function showSchedule(data) {
+        if (!data || !/^[a-f0-9]{64}$/.test(data.revision) || !["off", "check", "install"].includes(data.mode)) {
+            throw new Error("Ответ с расписанием обновлений неполон.");
+        }
+        state.schedule = data;
+        state.scheduleDirty = false;
+        byId("schedule-mode").value = data.mode;
+        byId("schedule-window-start").value = data.windowStart || "";
+        byId("schedule-window-end").value = data.windowEnd || "";
+        var description = {
+            available: "Доступно обновление BROray",
+            started: "Автообновление принято. Итог появится в журнале операций.",
+            "waiting-for-window": "Ожидает окна установки.",
+            "automation-paused": "Автоматика приостановлена.",
+            "stable-required": "Расписание доступно для канала Stable.",
+            "channel-unconfirmed": "Не удалось подтвердить канал обновлений.",
+            "no-new-release": "Новой версии нет.",
+            OPERATION_BUSY: "Выполняется другая операция. BROray повторит проверку в пределах окна.",
+            UPDATE_CLOCK_UNSET: "Время роутера не подтверждено. Установка отложена.",
+            UPDATE_SCHEDULE_ALREADY_ATTEMPTED: "Повторная автоустановка выпуска заблокирована. Подробности в журнале операций.",
+            UPDATE_SPACE_REQUIRED: "Для установки недостаточно подтверждённого свободного места.",
+            UPDATE_ARCH_UNSUPPORTED: "Новая версия недоступна для архитектуры роутера.",
+            UPDATE_SOURCE_TOO_OLD: "Новая версия требует более свежего BROray.",
+            UPDATE_LAYOUT_INVALID: "Установка через WebUI недоступна.",
+            UPDATER_START_FAILED: "Не удалось запустить обновление."
+        }[data.reason];
+        if (data.reason === "available" && typeof data.availableVersion === "string" && data.availableVersion) {
+            description += " " + data.availableVersion + ".";
+        }
+        setText("schedule-message", description || (data.reason ? "Проверку автообновления завершить не удалось." : ""));
+        renderScheduleControls();
+    }
+
+    async function loadSchedule() {
+        if (!byId("broray-update-schedule") || state.scheduleRead || state.scheduleDirty || state.scheduleBusy) return;
+        state.scheduleRead = true;
+        try {
+            var data = await request(scheduleURL);
+            if (!state.scheduleDirty && !state.scheduleBusy) showSchedule(data);
+        } catch (error) {
+            if (!state.scheduleDirty && !state.scheduleBusy) setText("schedule-message", errorMessage(error));
+        } finally {
+            state.scheduleRead = false;
+        }
+    }
+
+    function watchSchedule() {
+        if (scheduleTimer || !byId("broray-update-schedule")) return;
+        scheduleTimer = window.setInterval(async function () {
+            if (document.hidden || app.hidden) return;
+            await loadSchedule();
+            var operationId = state.schedule && state.schedule.operationId;
+            if (!state.busy && operationId && operationId !== observedScheduleOperation) {
+                try {
+                    await loadOperation();
+                    observedScheduleOperation = operationId;
+                } catch (_) { /* Retry this readback during the next refresh. */ }
+            }
+        }, 30000);
+    }
+
+    async function saveSchedule(event) {
+        event.preventDefault();
+        if (!state.schedule || !state.scheduleDirty || state.scheduleBusy) return;
+        var save = byId("schedule-save");
+        var restoreFocus = document.activeElement === save;
+        state.scheduleBusy = true;
+        renderScheduleControls();
+        try {
+            var data = await request(scheduleURL, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({
+                mode: byId("schedule-mode").value,
+                windowStart: byId("schedule-window-start").value,
+                windowEnd: byId("schedule-window-end").value,
+                expectedRevision: state.schedule.revision
+            })});
+            showSchedule(data);
+            setText("schedule-message", "Расписание сохранено.");
+        } catch (error) {
+            if (error.code === "UPDATE_SCHEDULE_CHANGED") {
+                state.schedule = null;
+                state.scheduleDirty = false;
+                state.scheduleBusy = false;
+                await loadSchedule();
+            }
+            setText("schedule-message", errorMessage(error));
+        } finally {
+            state.scheduleBusy = false;
+            renderScheduleControls();
+            var mode = byId("schedule-mode");
+            if (restoreFocus && !mode.disabled && (document.activeElement === save || document.activeElement === document.body)) {
+                mode.focus({preventScroll: true});
+            }
+        }
+    }
+
     async function refresh() {
         hidePageError();
         try {
-            await Promise.all([loadInfo(), loadOperation()]);
+            await Promise.all([loadInfo(), loadOperation(), loadSchedule()]);
         } catch (error) {
             showPageError(errorMessage(error));
         }
@@ -1434,6 +1550,14 @@
     }
 
     function bind() {
+        var scheduleForm = byId("broray-update-schedule");
+        if (scheduleForm) {
+            scheduleForm.addEventListener("submit", saveSchedule);
+            scheduleForm.addEventListener("input", function () {
+                state.scheduleDirty = true;
+                renderScheduleControls();
+            });
+        }
         byId("check-update").addEventListener("click", checkUpdate);
         byId("install-update").addEventListener("click", installUpdate);
         byId("reinstall-current").addEventListener("click", reinstallCurrent);
@@ -1510,6 +1634,11 @@
     }
 
     window.addEventListener("pagehide", stopPolling);
+    window.addEventListener("pagehide", function () {
+        window.clearInterval(scheduleTimer);
+        scheduleTimer = null;
+    });
+    window.addEventListener("pageshow", watchSchedule);
     window.addEventListener("online", function () {
         if (state.busy || state.pollFailures > 0) {
             startPolling();
@@ -1524,6 +1653,7 @@
     function start() {
         bind();
         initialize();
+        watchSchedule();
     }
 
     if (document.readyState === "loading") {

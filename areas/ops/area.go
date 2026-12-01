@@ -31,9 +31,8 @@ type area struct {
 	d   *compat.Deps
 	now func() time.Time
 
-	page             *pageOps
-	cleanMu          sync.Mutex
-	updateScheduleMu sync.Mutex
+	page    *pageOps
+	cleanMu sync.Mutex
 
 	collMu    sync.Mutex
 	collLast  map[string]collectResult // last collector result per module
@@ -85,6 +84,7 @@ func setup(d *compat.Deps) error {
 	if !d.Maintenance {
 		go a.collectLoop(d.Ctx)
 		a.resumeWatch(d.Ctx)
+		go a.runUpdateSchedule(d.Ctx)
 	}
 	return nil
 }
