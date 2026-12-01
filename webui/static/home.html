@@ -128,6 +128,40 @@
  </div>
  <div class="home-warning" hidden="" id="home-ipv6-warning" role="status">
  </div>
+ <section class="ui-card home-resources" aria-labelledby="home-resources-title">
+  <div class="home-card-title">
+   <span class="home-card-icon" data-icon="keenetic" aria-hidden="true"></span>
+   <h2 id="home-resources-title">Ресурсы роутера</h2>
+  </div>
+  <div class="home-resource-grid">
+   <article class="home-resource">
+    <h3><span data-icon="backup" aria-hidden="true"></span>Хранилище Entware</h3>
+    <p class="home-resource-value" id="home-resource-storage">Нет данных</p>
+    <p class="home-resource-detail" id="home-resource-storage-detail" hidden></p>
+    <progress class="home-resource-meter" id="home-resource-storage-meter" max="100" value="0" aria-label="Занято в хранилище" hidden></progress>
+    <div class="home-resource-warning" id="home-resource-storage-warning" hidden>
+     <span class="status-badge status-warning" data-icon="notifications">Мало места</span>
+     <a href="/broray.html#broray-cleanup-title">Проверить очистку</a>
+    </div>
+   </article>
+   <article class="home-resource">
+    <h3><span data-icon="servers" aria-hidden="true"></span>Оперативная память</h3>
+    <p class="home-resource-value" id="home-resource-memory">Нет данных</p>
+    <p class="home-resource-detail" id="home-resource-memory-detail" hidden></p>
+    <progress class="home-resource-meter" id="home-resource-memory-meter" max="100" value="0" aria-label="Занято оперативной памяти" hidden></progress>
+   </article>
+   <article class="home-resource">
+    <h3><span data-icon="status" aria-hidden="true"></span>Процессор</h3>
+    <p class="home-resource-value" id="home-resource-cpu">Нет данных</p>
+    <p class="home-resource-detail" id="home-resource-cpu-detail" hidden></p>
+    <progress class="home-resource-meter" id="home-resource-cpu-meter" max="100" value="0" aria-label="Загрузка процессора" hidden></progress>
+    <details id="home-resource-cores" hidden>
+     <summary>По ядрам</summary>
+     <ul id="home-resource-cores-list"></ul>
+    </details>
+   </article>
+  </div>
+ </section>
  <section aria-label="Модули BROray" class="home-grid">
   <a class="home-module-card ui-card" data-module="servers" href="/servers.html">
    <div class="home-card-heading">

@@ -74,6 +74,25 @@ func TestHomeSummaryNoSnapshots(t *testing.T) {
 	}
 }
 
+func TestR3511HomeSummaryReportsResourcesSeparately(t *testing.T) {
+	testArea(t)
+	r := call(t, "GET", "/api/home/summary.cgi", "", nil)
+	d := data(r)
+	resources, _ := d["resources"].(map[string]any)
+	storage, _ := resources["storage"].(map[string]any)
+	total, _ := storage["totalBytes"].(float64)
+	free, _ := storage["availableBytes"].(float64)
+	if r.Code != 200 || total <= 0 || free < 0 || free > total || storage["checkedAt"] == nil {
+		t.Fatalf("summary must include actual filesystem storage: %+v", resources)
+	}
+	if resources["cpu"] != nil {
+		t.Fatal("first sample only provides a CPU baseline")
+	}
+	if len(d["modules"].([]any)) != 7 {
+		t.Fatal("resource availability must not change VPN module health")
+	}
+}
+
 func TestHomeSummaryFreshnessAndAggregation(t *testing.T) {
 	a := testArea(t)
 	fixed := time.Now()

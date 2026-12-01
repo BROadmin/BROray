@@ -15,11 +15,11 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/BROadmin/broray/areas/servers"
 	"github.com/BROadmin/broray/internal/compat"
+	"github.com/BROadmin/broray/internal/platform"
 	"golang.org/x/sys/unix"
 )
 
@@ -267,11 +267,11 @@ func fileSHA256(path string) string {
 
 // freeKB is `df -k <path>` available KB.
 func freeKB(path string) int64 {
-	var st syscall.Statfs_t
-	if syscall.Statfs(path, &st) != nil {
+	capacity, err := platform.FilesystemCapacity(path)
+	if err != nil {
 		return 0
 	}
-	return int64(st.Bavail) * int64(st.Bsize) / 1024
+	return int64(capacity.AvailableBytes / 1024)
 }
 
 // ---------- validation (broray xray validate) ----------

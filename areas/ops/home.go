@@ -457,5 +457,6 @@ func (a *area) homeSummary() (map[string]any, error) {
 			"lastOperation": nil},
 		"healthy":   severity == "ok",
 		"updatedAt": updatedAt,
+		"resources": a.homeResources(),
 	}, nil
 }

@@ -18,6 +18,7 @@
     var suspended = false;
     var retryDelay = REFRESH_INTERVAL_MS;
     var lastReceivedAt = null;
+    var lastResources = null;
     var refreshButton = byId("refresh-status");
     var refreshFeedback = null;
 
@@ -41,6 +42,48 @@
     function formatPing(quality) {
         if (!quality || quality.ping == null || Number.isNaN(Number(quality.ping))) return "Не проверено";
         return Math.round(Number(quality.ping)) + " мс";
+    }
+
+    function resourceBytes(bytes) {
+        var unit = bytes >= 1024 * 1024 * 1024 ? "ГиБ" : "МиБ";
+        var amount = bytes / (unit === "ГиБ" ? 1024 * 1024 * 1024 : 1024 * 1024);
+        return new Intl.NumberFormat("ru-RU", {maximumFractionDigits: unit === "ГиБ" || amount < 10 ? 1 : 0})
+            .format(amount) + " " + unit;
+    }
+
+    function renderResources(resources, connectionLost) {
+        if (!byId("home-resources-title")) return;
+        resources = resources || {};
+        [["storage", "свободно"], ["memory", "доступно"], ["cpu", "загрузка"]].forEach(function (item) {
+            var name = item[0];
+            var reading = resources[name];
+            var isCPU = name === "cpu";
+            var prefix = "home-resource-" + name;
+            var valid = reading && (isCPU
+                ? Number.isFinite(reading.percent) && reading.percent >= 0 && reading.percent <= 100
+                : reading.totalBytes > 0 && reading.availableBytes >= 0 && reading.availableBytes <= reading.totalBytes);
+            var detail = byId(prefix + "-detail");
+            var meter = byId(prefix + "-meter");
+            setText(prefix, !valid ? "Нет данных" : isCPU ? reading.percent + "%" : resourceBytes(reading.availableBytes));
+            detail.hidden = meter.hidden = !valid;
+            if (!valid) return;
+            var percent = isCPU ? reading.percent : 100 * (1 - reading.availableBytes / reading.totalBytes);
+            meter.value = Math.max(0, Math.min(100, percent));
+            detail.textContent = item[1] + (isCPU ? "" : " из " + resourceBytes(reading.totalBytes)) + " · "
+                + ((connectionLost || reading.stale) ? "Устарело: " : "") + formatDate(reading.checkedAt);
+        });
+        var showWarning = !connectionLost && resources.storageShortfall === true && resources.storage && !resources.storage.stale;
+        byId("home-resource-storage-warning").hidden = !showWarning;
+        byId("home-resource-storage-meter").classList.toggle("is-warning", Boolean(showWarning));
+        var cores = resources.cpu && resources.cpu.cores;
+        var list = byId("home-resource-cores-list");
+        byId("home-resource-cores").hidden = !Array.isArray(cores) || cores.length === 0;
+        list.replaceChildren();
+        if (Array.isArray(cores)) cores.forEach(function (core) {
+            var row = document.createElement("li");
+            row.textContent = "Ядро " + core.core + " · " + core.percent + "%";
+            list.appendChild(row);
+        });
     }
     function healthOf(data) {
         return data && data.health && typeof data.health === "object" ? data.health : null;
@@ -459,6 +502,8 @@
         renderRoutes(data.routes);
         renderKeenetic(data.keenetic);
         renderBroray(data.broray, data.installedRelease);
+        lastResources = data.resources || null;
+        renderResources(lastResources, false);
         setText("home-updated-at", formatDate(data.updatedAt));
     }
 
@@ -558,6 +603,7 @@
             if (showToast && window.BROrayUI) window.BROrayUI.toast("Сводка обновлена.", "success");
         } catch (error) {
             if (error.code !== "INTERRUPTED" && error.code !== "SESSION_REQUIRED" && !stopped) {
+                renderResources(lastResources, true);
                 failed = true;
                 loader.hidden = true;
                 app.hidden = false;

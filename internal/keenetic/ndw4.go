@@ -16,13 +16,13 @@ import (
 	"hash"
 	"io"
 	"net/http"
-	"os"
 	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/BROadmin/broray/internal/platform"
 	"golang.org/x/crypto/argon2"
 )
 
@@ -184,21 +184,11 @@ func memoryAvailableLinux() (uint64, error) {
 	if runtime.GOOS != "linux" {
 		return 0, ErrResource
 	}
-	data, e := os.ReadFile("/proc/meminfo")
-	if e != nil || len(data) > 1<<20 {
+	memory, err := platform.LinuxMemory()
+	if err != nil {
 		return 0, ErrResource
 	}
-	for _, line := range bytes.Split(data, []byte{'\n'}) {
-		p := bytes.Fields(line)
-		if len(p) == 3 && string(p[0]) == "MemAvailable:" && string(p[2]) == "kB" {
-			n, e := strconv.ParseUint(string(p[1]), 10, 64)
-			if e != nil {
-				return 0, ErrResource
-			}
-			return n * 1024, nil
-		}
-	}
-	return 0, ErrResource
+	return memory.AvailableBytes, nil
 }
 func checkNDW4Memory(memcost uint32, available func() (uint64, error)) error {
 	if available == nil {

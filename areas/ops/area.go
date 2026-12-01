@@ -34,8 +34,9 @@ type area struct {
 	page    *pageOps
 	cleanMu sync.Mutex
 
-	collMu   sync.Mutex
-	collLast map[string]collectResult // last collector result per module
+	collMu    sync.Mutex
+	collLast  map[string]collectResult // last collector result per module
+	resources resourceSampler
 
 	// Replaceable steps (tests).
 	uninstall uninstallHooks
