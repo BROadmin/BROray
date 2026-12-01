@@ -115,8 +115,8 @@ func Apply(ctx context.Context, o ApplyOptions) (err error) {
 	if err := os.MkdirAll(tmp, 0o700); err != nil {
 		return err
 	}
-	// tmp and versions/ are usually on the same /opt filesystem: the sizes add up.
-	if err := CheckSpace(artifactSpaceNeeds(o.Root, art)); err != nil {
+	// Check the selected version's staging mount before downloading it.
+	if err := requireSpace(artifactSpaceFilesystems(o.Root, art, rel.Version, o.Reinstall)); err != nil {
 		return err
 	}
 	dir, err := os.MkdirTemp(tmp, "update-")

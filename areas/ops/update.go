@@ -111,13 +111,13 @@ func (a *area) updateCheck(c *cgi.Req) {
 	}
 	r := update.Summarize(chk, app.Version, update.Platform(), a.now())
 	if r.UpdateAvailable {
-		if _, art, err := chk.Manifest.Target(app.Version, r.Latest, r.Platform, false); err == nil {
-			r.UpdateSpace = update.InspectArtifactSpace(a.d.Root, art)
+		if rel, art, err := chk.Manifest.Target(app.Version, r.Latest, r.Platform, false); err == nil {
+			r.UpdateSpace = update.InspectArtifactSpace(a.d.Root, art, rel.Version, false)
 		}
 	}
 	if r.ReinstallAvailable {
-		if _, art, err := chk.Manifest.Target(app.Version, "", r.Platform, true); err == nil {
-			r.ReinstallSpace = update.InspectArtifactSpace(a.d.Root, art)
+		if rel, art, err := chk.Manifest.Target(app.Version, "", r.Platform, true); err == nil {
+			r.ReinstallSpace = update.InspectArtifactSpace(a.d.Root, art, rel.Version, true)
 		}
 	}
 	if err := os.MkdirAll(a.d.Path("state"), 0o700); err != nil {

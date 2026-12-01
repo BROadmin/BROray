@@ -459,8 +459,8 @@ func TestCheckSpace(t *testing.T) {
 func TestR3511UpdateSpacePreviewSharesTheLauncherCalculation(t *testing.T) {
 	root := platform.Root{Dir: t.TempDir()}
 	art := Artifact{Format: "tar.gz", Size: 1024, UnpackedSize: 2048}
-	preview := InspectArtifactSpace(root, art)
-	if len(preview.Filesystems) != 1 || preview.Filesystems[0].RequiredBytes != uint64(SpaceMargin+1024+2*2048) {
+	preview := InspectArtifactSpace(root, art, "3.5.11", false)
+	if len(preview.Filesystems) != 1 || preview.Filesystems[0].RequiredBytes != uint64(SpaceMargin+2*2048) {
 		t.Fatalf("unexpected space calculation: %+v", preview)
 	}
 	if _, err := os.Stat(root.Tmp()); !errors.Is(err, os.ErrNotExist) {
@@ -470,21 +470,57 @@ func TestR3511UpdateSpacePreviewSharesTheLauncherCalculation(t *testing.T) {
 		t.Fatal(err)
 	}
 	large := Artifact{Size: 1 << 60}
-	preview = InspectArtifactSpace(root, large)
+	preview = InspectArtifactSpace(root, large, "3.5.11", false)
 	if preview.Status != "insufficient" || len(preview.Filesystems) != 1 ||
 		preview.Filesystems[0].ShortfallBytes != preview.Filesystems[0].RequiredBytes-preview.Filesystems[0].FreeBytes {
 		t.Fatalf("expected a precise shortfall on the shared volume: %+v", preview)
 	}
-	wantCode(t, CheckSpace(artifactSpaceNeeds(root, large)), ErrSpaceRequired)
+	wantCode(t, requireSpace(artifactSpaceFilesystems(root, large, "3.5.11", false)), ErrSpaceRequired)
 	if err := os.Remove(root.Tmp()); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(root.Tmp(), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if preview := InspectArtifactSpace(root, art); preview.Status != "unknown" || len(preview.Filesystems) != 0 {
+	if preview := InspectArtifactSpace(root, art, "3.5.11", false); preview.Status != "unknown" || len(preview.Filesystems) != 0 {
 		t.Fatalf("invalid staging path produced a confirmed result: %+v", preview)
 	}
+}
+
+func TestR3511UpdateSpaceSeparateReinstallVolume(t *testing.T) {
+	root := platform.Root{Dir: t.TempDir()}
+	const version = "3.5.11"
+	target := filepath.Join(root.Versions(), version)
+	if err := os.MkdirAll(target, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Mount("tmpfs", target, "tmpfs", 0, "size=32m"); err != nil {
+		if errors.Is(err, syscall.EPERM) || errors.Is(err, syscall.ENOSYS) {
+			t.Skipf("separate filesystem is unavailable: %v", err)
+		}
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := syscall.Unmount(target, 0); err != nil {
+			t.Error(err)
+		}
+	})
+	art := Artifact{Format: "tar.gz", Size: 1 << 20, UnpackedSize: 2 << 20}
+	reinstall := InspectArtifactSpace(root, art, version, true)
+	if reinstall.Status != "available" || len(reinstall.Filesystems) != 2 {
+		t.Fatalf("reinstall missed the current version's filesystem: %+v", reinstall)
+	}
+	temp, final := reinstall.Filesystems[0], reinstall.Filesystems[1]
+	if temp.RequiredBytes != SpaceMargin+(3<<20) || final.RequiredBytes != SpaceMargin+(2<<20) ||
+		len(final.Paths) != 1 || final.Paths[0] != target {
+		t.Fatalf("incorrect split filesystem peaks: %+v", reinstall)
+	}
+	update := InspectArtifactSpace(root, art, "3.5.12", false)
+	if len(update.Filesystems) != 1 || update.Filesystems[0].RequiredBytes != SpaceMargin+(4<<20) {
+		t.Fatalf("a new version should stage on the parent filesystem: %+v", update)
+	}
+	art.UnpackedSize = 25 << 20
+	wantCode(t, requireSpace(artifactSpaceFilesystems(root, art, version, true)), ErrSpaceRequired)
 }
 
 func TestVersions(t *testing.T) {

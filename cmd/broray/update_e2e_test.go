@@ -362,6 +362,33 @@ func (e *e2e) state(want string, versions string, running string) {
 
 func TestUpdateEndToEnd(t *testing.T) {
 	e := newE2E(t, v1)
+	protected := map[string]string{
+		e.root.XrayBinary():                                 "existing Xray",
+		filepath.Join(e.root.Runtime(), "fi.dat"):           "existing geo IP data",
+		filepath.Join(e.root.Runtime(), "dlc.dat"):          "existing geo site data",
+		filepath.Join(e.root.Servers(), "saved.json"):       "existing server",
+		filepath.Join(e.root.Subscriptions(), "saved.json"): "existing subscription",
+		filepath.Join(e.root.RouteUser(), "saved.json"):     "existing route set",
+	}
+	for path, content := range protected {
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	config, err := os.ReadFile(e.root.ConfigFile())
+	if err != nil {
+		t.Fatal(err)
+	}
+	protected[e.root.ConfigFile()] = string(config)
+	verifyProtected := func() {
+		t.Helper()
+		for path, want := range protected {
+			got, err := os.ReadFile(path)
+			if err != nil || string(got) != want {
+				t.Errorf("protected file changed: %s (%v)", path, err)
+			}
+		}
+	}
 	e.publish(v1, v2, v3)
 	res, out := e.launch("--version", v2)
 	if !*res.OK || res.State != "committed" {
@@ -373,6 +400,7 @@ func TestUpdateEndToEnd(t *testing.T) {
 		}
 	}
 	e.state(v2, v1+" "+v2, v2)
+	verifyProtected()
 	if j := e.journal(); j.State != installer.JCommitted || j.From != v1 || j.To != v2 || j.Mode != "switch" {
 		t.Fatalf("journal %+v", j)
 	}
@@ -385,6 +413,7 @@ func TestUpdateEndToEnd(t *testing.T) {
 		t.Fatalf("%+v\n%s", res, out)
 	}
 	e.state(v3, v2+" "+v3, v3)
+	verifyProtected()
 	// nothing newer: refused without changes
 	res, _ = e.launch()
 	if *res.OK || res.Code != update.ErrNotAvailable {
@@ -396,6 +425,7 @@ func TestUpdateEndToEnd(t *testing.T) {
 		t.Fatalf("%+v\n%s", res, out)
 	}
 	e.state(v3, v2+" "+v3, v3)
+	verifyProtected()
 	if j := e.journal(); j.Mode != "replace" || j.State != installer.JCommitted {
 		t.Fatalf("%+v", j)
 	}

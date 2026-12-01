@@ -192,7 +192,15 @@ func Apply(o ApplyOptions) (res ApplyResult) {
 	if err != nil {
 		return failed(JFailed, err)
 	}
-	if err := update.CheckSpace(map[string]int64{o.Root.Versions(): st.Size()}); err != nil {
+	stagingFS := o.Root.Versions()
+	if j.Mode == "replace" {
+		if err := validateReplaceTarget(verDir); err != nil {
+			return failed(JFailed, update.Errorf("UPDATE_REPLACE_TARGET_UNOWNED", err,
+				"Каталог текущей версии содержит посторонние или незавершённые файлы; переустановка не начата."))
+		}
+		stagingFS = verDir
+	}
+	if err := update.CheckSpace(map[string]int64{stagingFS: st.Size()}); err != nil {
 		return failed(JFailed, err)
 	}
 	if j.Mode == "switch" {
@@ -201,11 +209,6 @@ func Apply(o ApplyOptions) (res ApplyResult) {
 				"Каталог версии %s уже существует; обновление не начато, содержимое сохранено.", to))
 		}
 		j.CreatedDir = true
-	} else {
-		if err := validateReplaceTarget(verDir); err != nil {
-			return failed(JFailed, update.Errorf("UPDATE_REPLACE_TARGET_UNOWNED", err,
-				"Каталог текущей версии содержит посторонние или незавершённые файлы; переустановка не начата."))
-		}
 	}
 	staged := filepath.Join(verDir, "broray.new")
 	if err := copyFile(o.Self, staged, 0o755); err != nil {

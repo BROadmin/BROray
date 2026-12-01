@@ -12,6 +12,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"syscall"
 
@@ -66,7 +67,9 @@ func (f *Fetcher) Download(ctx context.Context, a Artifact, manifestURL, dir str
 		if err := extractEntry(part, a.Entry, a.UnpackedSize, bin); err != nil {
 			return "", fail(ErrArtifactInvalid, err, "Архив установщика повреждён или не содержит %s.", a.Entry)
 		}
-		_ = os.Remove(part)
+		if err := os.Remove(part); err != nil {
+			return "", fail(ErrDownloadFailed, err, "Не удалось освободить место после распаковки установщика BROray.")
+		}
 	} else if err := os.Rename(part, bin); err != nil {
 		return "", err
 	}
@@ -137,7 +140,7 @@ func extractEntry(archive, entry string, size int64, dst string) error {
 	}
 }
 
-// SpaceMargin is kept free on every filesystem after the download.
+// SpaceMargin reserves room for filesystem overhead and small service writes.
 const SpaceMargin = 8 << 20
 
 type SpaceFilesystem struct {
@@ -152,23 +155,70 @@ type SpaceReport struct {
 	Filesystems []SpaceFilesystem `json:"filesystems,omitempty"`
 }
 
-func artifactSpaceNeeds(root platform.Root, art Artifact) map[string]int64 {
-	temporary := art.Size
-	if art.Format == "tar.gz" {
-		temporary += art.UnpackedSize
+type spaceRequest struct {
+	dir   string
+	bytes [2]uint64 // download and extraction, then installation staging
+}
+
+func artifactSpaceFilesystems(root platform.Root, art Artifact, version string, reinstall bool) ([]SpaceFilesystem, error) {
+	root.Dir = filepath.Clean(root.Dir)
+	stagingDir := root.Versions()
+	if reinstall {
+		if !ValidVersion(version) {
+			return nil, fmt.Errorf("invalid update staging version: %q", version)
+		}
+		stagingDir = filepath.Join(stagingDir, version)
 	}
-	return map[string]int64{root.Tmp(): temporary, root.Dir: art.InstalledSize()}
+	temporary, err := existingSpaceDir(root.Tmp(), root.Dir)
+	if err != nil {
+		return nil, err
+	}
+	destination, err := existingSpaceDir(stagingDir, root.Dir)
+	if err != nil {
+		return nil, err
+	}
+	state, err := existingSpaceDir(root.State(), root.Dir)
+	if err != nil {
+		return nil, err
+	}
+	if art.Size <= 0 || art.InstalledSize() <= 0 {
+		return nil, fmt.Errorf("invalid installer size")
+	}
+	download, installed := uint64(art.Size), uint64(art.InstalledSize())
+	if art.Format == "tar.gz" {
+		download += installed
+	}
+	// The verified archive is removed before the installer stages the second
+	// copy. The previous binary already occupies space at the start.
+	return spaceFilesystems([]spaceRequest{
+		{dir: temporary, bytes: [2]uint64{download, installed}},
+		{dir: destination, bytes: [2]uint64{0, installed}},
+		{dir: root.Dir}, // control files and journal
+		{dir: state},
+	})
+}
+
+// Missing staging directories will be created on their nearest existing
+// parent within the BROray root. Never replace another filesystem's reading
+// with the root's when the actual staging directory exists.
+func existingSpaceDir(dir, root string) (string, error) {
+	for dir != root {
+		_, err := os.Stat(dir)
+		if err == nil {
+			return dir, nil
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
+		dir = filepath.Dir(dir)
+	}
+	return root, nil
 }
 
 // InspectArtifactSpace computes an advisory snapshot without writing files.
 // The launcher checks again before downloading the artifact.
-func InspectArtifactSpace(root platform.Root, art Artifact) *SpaceReport {
-	need := artifactSpaceNeeds(root, art)
-	if _, err := os.Stat(root.Tmp()); errors.Is(err, os.ErrNotExist) {
-		need[root.Dir] += need[root.Tmp()]
-		delete(need, root.Tmp())
-	}
-	filesystems, err := spaceFilesystems(need)
+func InspectArtifactSpace(root platform.Root, art Artifact, version string, reinstall bool) *SpaceReport {
+	filesystems, err := artifactSpaceFilesystems(root, art, version, reinstall)
 	if err != nil {
 		return &SpaceReport{Status: "unknown"}
 	}
@@ -186,7 +236,17 @@ func InspectArtifactSpace(root platform.Root, art Artifact) *SpaceReport {
 // holding one of the directories has room for the bytes requested there
 // plus SpaceMargin. Directories on the same filesystem add up.
 func CheckSpace(need map[string]int64) error {
-	filesystems, err := spaceFilesystems(need)
+	requests := make([]spaceRequest, 0, len(need))
+	for dir, bytes := range need {
+		if bytes < 0 {
+			return fmt.Errorf("invalid update staging size: %s", dir)
+		}
+		requests = append(requests, spaceRequest{dir: dir, bytes: [2]uint64{uint64(bytes), 0}})
+	}
+	return requireSpace(spaceFilesystems(requests))
+}
+
+func requireSpace(filesystems []SpaceFilesystem, err error) error {
 	if err != nil {
 		return err
 	}
@@ -199,36 +259,46 @@ func CheckSpace(need map[string]int64) error {
 	return nil
 }
 
-func spaceFilesystems(need map[string]int64) ([]SpaceFilesystem, error) {
-	byDev := map[uint64]*SpaceFilesystem{}
-	for dir, n := range need {
+func spaceFilesystems(requests []spaceRequest) ([]SpaceFilesystem, error) {
+	type usage struct {
+		SpaceFilesystem
+		phases [2]uint64
+	}
+	byDev := map[uint64]*usage{}
+	for _, request := range requests {
+		dir := request.dir
 		var st syscall.Stat_t
 		if err := syscall.Stat(dir, &st); err != nil {
 			return nil, err
 		}
-		if st.Mode&syscall.S_IFMT != syscall.S_IFDIR || n < 0 {
-			return nil, fmt.Errorf("invalid update staging directory or size: %s", dir)
-		}
-		var sf syscall.Statfs_t
-		if err := syscall.Statfs(dir, &sf); err != nil {
-			return nil, err
+		if st.Mode&syscall.S_IFMT != syscall.S_IFDIR {
+			return nil, fmt.Errorf("invalid update staging directory: %s", dir)
 		}
 		dev := uint64(st.Dev)
 		e := byDev[dev]
 		if e == nil {
-			e = &SpaceFilesystem{FreeBytes: uint64(sf.Bavail) * uint64(sf.Bsize), RequiredBytes: SpaceMargin}
+			var sf syscall.Statfs_t
+			if err := syscall.Statfs(dir, &sf); err != nil {
+				return nil, err
+			}
+			e = &usage{SpaceFilesystem: SpaceFilesystem{FreeBytes: uint64(sf.Bavail) * uint64(sf.Bsize)}}
 			byDev[dev] = e
 		}
-		e.Paths = append(e.Paths, dir)
-		e.RequiredBytes += uint64(n)
+		if !slices.Contains(e.Paths, dir) {
+			e.Paths = append(e.Paths, dir)
+		}
+		for i, bytes := range request.bytes {
+			e.phases[i] += bytes
+		}
 	}
 	var result []SpaceFilesystem
 	for _, e := range byDev {
+		e.RequiredBytes = max(e.phases[0], e.phases[1]) + SpaceMargin
 		if e.FreeBytes < e.RequiredBytes {
 			e.ShortfallBytes = e.RequiredBytes - e.FreeBytes
 		}
 		sort.Strings(e.Paths)
-		result = append(result, *e)
+		result = append(result, e.SpaceFilesystem)
 	}
 	sort.Slice(result, func(i, j int) bool { return result[i].Paths[0] < result[j].Paths[0] })
 	return result, nil
