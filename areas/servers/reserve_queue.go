@@ -54,6 +54,9 @@ func (s *svc) reserveSelectStep(t *compat.Task) error {
 		return s.reserveQueueError(t, err)
 	}
 	s.resetReserveMonitor()
+	if t.Op != nil && ActiveID(s.d) == request.server {
+		t.Op.RecordReserveEvent("manual", "selected", "", request.server)
+	}
 	switch request.mode {
 	case "promote":
 		t.Result("Основной сервер изменён и подключён.", "")
@@ -240,9 +243,24 @@ func (s *svc) reserveMonitorStep(t *compat.Task) error {
 	result, err := s.monitorReserve(t.Ctx, s.reserveMon)
 	if err == nil && result.Intent != nil {
 		err = s.switchReserve(t.Ctx, s.reserveMon, result)
+		if t.Op != nil {
+			intent := result.Intent
+			switch {
+			case err == nil:
+				t.Op.RecordReserveEvent("automatic", "switched", intent.Reason, intent.To)
+			case errors.Is(err, errReserveRollbackVPNVerified):
+				t.Op.RecordReserveEvent("automatic", "restored", intent.Reason, intent.From)
+			case errors.Is(err, errReserveSwitchRolledBack):
+				t.Op.RecordReserveEvent("automatic", "configuration-restored", intent.Reason, intent.From)
+			}
+		}
 		if err != nil && !errors.Is(err, errReserveTransactionPending) && !errors.Is(err, errReserveSwitchRolledBack) {
 			s.resetReserveMonitor()
 		}
+	} else if err == nil && result.WANPaused && t.Op != nil {
+		t.Op.RecordReserveEvent("wan", "paused", "wan-unavailable", result.Sample.ServerID)
+	} else if err == nil && result.WaitingServer != "" && t.Op != nil {
+		t.Op.RecordReserveEvent("deferred", "waiting", "no-ready-backup", result.WaitingServer)
 	}
 	if err != nil {
 		m := s.reserveMon
@@ -323,6 +341,9 @@ func (s *svc) reserveStatus() (any, error) {
 		"transactionRecoveryAvailable": switchPending,
 		"recoveryAction":               owner.Action, "recoveryReason": "", "recoveryNextStep": "",
 		"autoSwitchEnabled": s.reserveStatusAutoSwitch(), "checking": true, "state": nil}
+	if event := s.d.Queue.Journal().LastReserveEvent(); event != nil {
+		status["lastEvent"] = event
+	}
 	if s.d.Lock.Ambiguous() {
 		status["recoveryReason"] = "RESERVE_RECOVERY_OWNER_UNCONFIRMED"
 		status["recoveryNextStep"] = "Владелец операции не подтверждён. Сохраните диагностику; изменения заблокированы до штатного восстановления."

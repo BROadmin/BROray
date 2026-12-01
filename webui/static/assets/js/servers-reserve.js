@@ -110,12 +110,41 @@
         }
         return "Текущий сервер: " + name(id) + " · " + role;
     }
+    function renderLastEvent() {
+        var elementLast = element("reserve-last-event");
+        if (!elementLast) return;
+        var event = !unknown && !receiptError && latest && latest.lastEvent;
+        var label = event && ({
+            switched: "Сервер переключён автоматически",
+            restored: "После неудачного переключения VPN восстановлен",
+            "configuration-restored": "Настройки восстановлены, работа VPN ещё не подтверждена",
+            paused: "Переключение приостановлено",
+            waiting: "Переключение отложено",
+            selected: "Сервер выбран вручную",
+            completed: "Восстановление завершено"
+        })[event.outcome];
+        var time = event && Date.parse(event.at);
+        elementLast.hidden = !label || !Number.isFinite(time);
+        if (elementLast.hidden) return;
+        var reason = ({
+            "active-failed": "активный сервер не прошёл проверки",
+            "auto-choice": "серверы из состава не прошли проверки",
+            "roster-recovered": "сервер из состава снова доступен",
+            "primary-recovered": "основной сервер снова доступен",
+            "wan-unavailable": "сбой интернет-подключения роутера",
+            "no-ready-backup": "нет подтверждённого резерва"
+        })[event.reason];
+        if (event.serverId && event.outcome !== "paused" && event.outcome !== "waiting") label += " · " + name(event.serverId);
+        if (reason) label += " · " + reason;
+        elementLast.textContent = new Date(time).toLocaleString("ru-RU") + " · " + label;
+    }
     function render() {
         var diagnostics = element("reserve-diagnostics-link");
         if (diagnostics) diagnostics.hidden = !(latest && latest.recoveryRequired);
         var operator = element("reserve-operator-recovery");
         if (operator) operator.hidden = !(latest && latest.recoveryRequired && !repairBusy &&
             (!transactionRecoveryAvailable() || offerOperatorRecovery));
+        renderLastEvent();
         if (!ready) return;
         var enabled = !!(latest && latest.settings.enabled), disabled = blocked(), needsRepair = repairRequired();
         element("server-reserve-section").setAttribute("aria-busy", busy ? "true" : "false");

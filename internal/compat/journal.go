@@ -22,12 +22,13 @@ import (
 // events.cgi reports complete:false + errors:["JOURNAL_GAP"] while the gap
 // lies inside the returned window.
 type Journal struct {
-	mu    sync.Mutex
-	dir   string
-	seq   int64
-	total int64
-	gap   int64            // latest missing sequence, 0 = none
-	tail  []map[string]any // last 500 stored records
+	mu          sync.Mutex
+	dir         string
+	seq         int64
+	total       int64
+	gap         int64            // latest missing sequence, 0 = none
+	tail        []map[string]any // last 500 stored records
+	lastReserve map[string]any
 }
 
 const (
@@ -86,6 +87,9 @@ func (j *Journal) push(ev map[string]any) {
 	if len(j.tail) > journalKeep {
 		j.tail = j.tail[len(j.tail)-journalKeep:]
 	}
+	if ev["event"] == reserveObservation && asInt64(ev["sequence"]) > asInt64(j.lastReserve["sequence"]) {
+		j.lastReserve = ev
+	}
 }
 
 // markGapLocked records a missing sequence. Only the latest gap matters:
@@ -101,6 +105,10 @@ func (j *Journal) markGapLocked(seq int64, persist bool) {
 
 // Append records an event for an operation. result: success|failure|cancelled|pending.
 func (j *Journal) Append(o *Operation, event, result, message string) {
+	j.append(o, event, result, message, nil)
+}
+
+func (j *Journal) append(o *Operation, event, result, message string, reserve *ReserveEvent) {
 	o.mu.Lock()
 	var ec any
 	if enumHas(o.ErrorCode, publicErrorCodes...) {
@@ -108,6 +116,9 @@ func (j *Journal) Append(o *Operation, event, result, message string) {
 	}
 	ev := map[string]any{"eventId": nil, "timestamp": StampUTC(time.Now()), "operationId": o.ID, "operationType": o.Type,
 		"source": o.Source, "event": event, "pid": os.Getpid(), "result": result, "errorCode": ec, "message": message}
+	if reserve != nil {
+		ev["reserve"] = map[string]any{"kind": reserve.Kind, "outcome": reserve.Outcome, "reason": reserve.Reason, "serverId": reserve.ServerID}
+	}
 	if event == "failed" {
 		ev["operationAction"] = diagnosticAction(o.ActionName)
 		ev["failureCode"] = o.failureCode
@@ -214,7 +225,7 @@ var (
 	reTimestamp = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$`)
 	eventNames  = []string{"started", "lock_acquired", "lock_conflict", "phase_changed", "owner_transferred", "cancel_requested",
 		"completed", "failed", "aborted", "recovered", "ambiguous_owner", "heartbeat_problem", "term", "kill",
-		"geodata_xray_apply", "geodata_vpn_check", "subscription_xray_apply", "subscription_vpn_check"}
+		"geodata_xray_apply", "geodata_vpn_check", "subscription_xray_apply", "subscription_vpn_check", reserveObservation}
 	eventMessages = map[string]string{
 		"started":                 "Операция запущена",
 		"lock_acquired":           "Ресурсы зарезервированы",
@@ -234,6 +245,7 @@ var (
 		"geodata_vpn_check":       "Проверка VPN после применения геоданных",
 		"subscription_xray_apply": "Запрошено применение параметров активного сервера из подписки",
 		"subscription_vpn_check":  "Проверка VPN после применения параметров подписки",
+		reserveObservation:        "Подтверждённое событие резервирования",
 	}
 )
 
@@ -272,6 +284,10 @@ func EventPublic(ev map[string]any) map[string]any {
 		"result":    enumOr(str("result"), "unknown", "success", "failure", "cancelled", "pending", "unknown"),
 		"errorCode": ec, "message": msg}
 	switch name {
+	case reserveObservation:
+		if e := readReserveEvent(ev); e != nil {
+			out["reserve"] = e
+		}
 	case "geodata_xray_apply":
 		out["restartReason"] = "geodata-update"
 	case "subscription_xray_apply":

@@ -160,9 +160,17 @@ func TestReserveOnlineRecoveryPreservesTCPAndResumesQueue(t *testing.T) {
 				if err := f.e.s.recoverReserveSwitch(f.ctx, false, ""); err == nil || !f.e.d.Lock.Busy() || !echo("after safe refusal") {
 					t.Fatal("foreign receipt lost the fence or interrupted TCP", err)
 				}
+				if got := f.e.d.Queue.Journal().LastReserveEvent(); got != nil {
+					t.Fatalf("refused recovery published an outcome: %+v", got)
+				}
 				return
 			}
 			checkReserveQueueRecovery(t, f, mode)
+			last := f.e.d.Queue.Journal().LastReserveEvent()
+			if last == nil || last.Kind != "recovery" || last.Outcome != "completed" ||
+				last.Reason != "" || last.ServerID != "" {
+				t.Fatalf("recovery invented a switch or lost its own outcome: %+v", last)
+			}
 			after, err := os.ReadFile(f.e.d.Root.XrayConfig())
 			if err != nil || !bytes.Equal(f.plan.config, after) || before != f.process.RuntimeSnapshot() || !echo("after recovery") {
 				t.Fatal("recovery changed the active configuration, child, or original TCP stream", err)

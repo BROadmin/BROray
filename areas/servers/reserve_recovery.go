@@ -77,6 +77,9 @@ func (s *svc) recoverReserveSwitch(ctx context.Context, automatic bool, confirme
 	if automatic {
 		source = "RESERVE_MONITOR"
 	}
+	op := s.d.Queue.StartOperation("", "server_operation", "servers:reserve-recovery", source, "protected", "")
+	op.RecordReserveEvent("recovery", "completed", "", "")
+	op.Finish(nil)
 	s.logf("RESERVE_ONLINE_RECOVERY=COMPLETED source=%s", source)
 	return nil
 }

@@ -482,6 +482,11 @@ func TestReserveModeQueuedMonitorSwitchesUnderSameFence(t *testing.T) {
 	if pending != nil || reason != "switched" {
 		t.Fatal("policy did not acknowledge durable switch", reason)
 	}
+	last := f.e.d.Queue.Journal().LastReserveEvent()
+	if last == nil || last.Kind != "automatic" || last.Outcome != "switched" ||
+		last.ServerID != f.backup || last.Reason != "active-failed" {
+		t.Fatalf("journal lost the verified cause or selected backup: %+v", last)
+	}
 }
 
 func TestReserveModeEnableOutsideRosterSelectsPrimary(t *testing.T) {

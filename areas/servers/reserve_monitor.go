@@ -65,6 +65,8 @@ func (s *svc) activeReserveStatus(id string) (string, bool) {
 
 type reserveMonitorResult struct {
 	Probed        bool
+	WANPaused     bool
+	WaitingServer string
 	Sample        reserve.Sample
 	Intent        *reserve.Intent
 	Guard         reserveActiveBinding
@@ -218,6 +220,8 @@ func (s *svc) monitorReserveWith(ctx context.Context, m *reserveMonitor, probe f
 		observed.WANUnavailable = false
 	}
 	var intents []reserve.Intent
+	alreadyPaused := m.state.Reason == "wan-unavailable" && m.state.Samples[active].Identity == observed.Identity
+	alreadyWaiting := m.state.Reason == "no-ready-backup"
 	m.state, intents = m.scheduler.Complete(lease, m.state, observed, time.Now(), reserve.DefaultPolicy(), true)
 	result.Sample = observed
 	if !valid {
@@ -227,6 +231,8 @@ func (s *svc) monitorReserveWith(ctx context.Context, m *reserveMonitor, probe f
 	if err != nil {
 		return result, err
 	}
+	result.WANPaused = !alreadyPaused && observed.Verified && observed.WANUnavailable && observed.ServerID == active &&
+		m.state.Reason == "wan-unavailable" && m.state.Samples[active] == observed
 	if lease.Node.ID == active {
 		if observed.Verdict != "healthy" && len(activeProbe.Controls) > 0 {
 			s.logf("RESERVE_ACTIVE_CONTROLS=%+v WAN_UNAVAILABLE=%t", activeProbe.Controls, observed.WANUnavailable)
@@ -272,6 +278,8 @@ func (s *svc) monitorReserveWith(ctx context.Context, m *reserveMonitor, probe f
 		}
 		result.Intent = &intent
 		result.Guard = guard
+	} else if !alreadyWaiting && m.state.Reason == "no-ready-backup" {
+		result.WaitingServer = active
 	}
 	return result, nil
 }

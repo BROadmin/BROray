@@ -285,6 +285,11 @@ func TestReserveManualSelectionCommitsThroughProtectedQueue(t *testing.T) {
 		!f.process.RuntimeSnapshot().Running || before == f.process.RuntimeSnapshot() || *desc != "BROray - mix-auto" || f.e.d.Lock.Busy() {
 		t.Fatal("manual selection did not retain the reserve identity and roster", err)
 	}
+	last := f.e.d.Queue.Journal().LastReserveEvent()
+	if last == nil || last.Kind != "manual" || last.Outcome != "selected" ||
+		last.ServerID != f.backup || last.Reason != "" {
+		t.Fatalf("manual event inherited an automatic reason: %+v", last)
+	}
 }
 
 func TestReserveManualRepairSelectsFirstVerifiedMember(t *testing.T) {

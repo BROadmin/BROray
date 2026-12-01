@@ -179,6 +179,11 @@ func TestReserveSwitchLiveRollbackQueueRetainsConfirmedState(t *testing.T) {
 	if f.e.d.Lock.Busy() || ActiveID(f.e.d) != f.plan.node.ID {
 		t.Fatal("confirmed rollback retained fence or wrong selection")
 	}
+	last := f.e.d.Queue.Journal().LastReserveEvent()
+	if last == nil || last.Kind != "automatic" || last.Reason != "active-failed" ||
+		last.ServerID != f.plan.node.ID || (last.Outcome != "restored" && last.Outcome != "configuration-restored") {
+		t.Fatalf("failed switch journal does not identify the preserved server: %+v", last)
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.state.Reason != "switch-failed-confirmed" || m.state.Pending != nil || m.binding == nil || m.binding.plan.node.ID != f.plan.node.ID || !m.state.LastSwitchAt.Equal(lastSwitch) {

@@ -105,7 +105,7 @@ func TestReserveMonitorHoldsVerifiedWANOutage(t *testing.T) {
 	checks := 0
 	f.e.s.readWANOutage = func(context.Context) bool { checks++; return true }
 	r, err := f.e.s.monitorReserve(f.ctx, m)
-	if err != nil || r.Intent != nil || !r.Sample.Verified || !r.Sample.WANUnavailable ||
+	if err != nil || r.Intent != nil || !r.WANPaused || !r.Sample.Verified || !r.Sample.WANUnavailable ||
 		r.Sample.Verdict != "unknown" || m.state.ActiveFailures != 0 || checks != 1 {
 		t.Fatalf("outage result: %+v %v", r, err)
 	}
@@ -113,7 +113,7 @@ func TestReserveMonitorHoldsVerifiedWANOutage(t *testing.T) {
 		t.Fatal("WAN outage changed active binding")
 	}
 	r, err = f.e.s.monitorReserveWith(f.ctx, m, reserveVerifiedOutcome)
-	if err != nil || r.Probed {
+	if err != nil || r.Probed || r.WANPaused {
 		t.Fatalf("standby probe ran during hold: %+v %v", r, err)
 	}
 }
