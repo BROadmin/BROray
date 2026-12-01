@@ -13,6 +13,7 @@ import (
 	"github.com/BROadmin/broray/internal/compat"
 	"github.com/BROadmin/broray/internal/installer"
 	"github.com/BROadmin/broray/internal/platform"
+	"github.com/BROadmin/broray/internal/update"
 	"github.com/BROadmin/broray/webui"
 )
 
@@ -179,8 +180,10 @@ func (a *area) info(ctx context.Context, enrich bool) map[string]any {
 	// Update facts come from the last signed-channel check (update.go).
 	chk, checked, checkFresh := a.checkCache()
 	var manifestSHA256 string
+	var updateSpace, reinstallSpace *update.SpaceReport
 	if checkFresh {
 		manifestSHA256 = chk.ManifestSHA256
+		updateSpace, reinstallSpace = chk.UpdateSpace, chk.ReinstallSpace
 	}
 	updateAvailable := checkFresh && chk.UpdateAvailable && registered
 	reinstallSupported := checkFresh && chk.ReinstallAvailable && registered
@@ -249,6 +252,7 @@ func (a *area) info(ctx context.Context, enrich bool) map[string]any {
 		"webUIBuild": webUIBuild, "architecture": architecture(),
 		"updateChannel": channel, "packageTrack": "single-binary",
 		"updateAvailable": updateAvailable, "updateCheckFresh": checkFresh, "manifestSha256": manifestSHA256,
+		"updateSpace": updateSpace, "reinstallSpace": reinstallSpace,
 		"availableVersion": availableVersion, "availablePackageVersion": availableVersion, "availableCandidateId": availableVersion,
 		"releaseRelation": relation, "candidateRelation": relation, "lastCheckedAt": lastCheckedAt,
 		"lastBackup": nil, "backupValid": false, "backupProblem": nil,

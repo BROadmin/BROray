@@ -115,12 +115,8 @@ func Apply(ctx context.Context, o ApplyOptions) (err error) {
 	if err := os.MkdirAll(tmp, 0o700); err != nil {
 		return err
 	}
-	tmpNeed := art.Size
-	if art.Format == "tar.gz" {
-		tmpNeed += art.UnpackedSize
-	}
 	// tmp and versions/ are usually on the same /opt filesystem: the sizes add up.
-	if err := CheckSpace(map[string]int64{tmp: tmpNeed, o.Root.Dir: art.InstalledSize()}); err != nil {
+	if err := CheckSpace(artifactSpaceNeeds(o.Root, art)); err != nil {
 		return err
 	}
 	dir, err := os.MkdirTemp(tmp, "update-")

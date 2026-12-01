@@ -12,7 +12,10 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"sort"
 	"syscall"
+
+	"github.com/BROadmin/broray/internal/platform"
 )
 
 // Download fetches artifact a (URL relative to manifestURL) into dir,
@@ -137,40 +140,96 @@ func extractEntry(archive, entry string, size int64, dst string) error {
 // SpaceMargin is kept free on every filesystem after the download.
 const SpaceMargin = 8 << 20
 
+type SpaceFilesystem struct {
+	Paths          []string `json:"paths"`
+	FreeBytes      uint64   `json:"freeBytes"`
+	RequiredBytes  uint64   `json:"requiredBytes"`
+	ShortfallBytes uint64   `json:"shortfallBytes"`
+}
+
+type SpaceReport struct {
+	Status      string            `json:"status"`
+	Filesystems []SpaceFilesystem `json:"filesystems,omitempty"`
+}
+
+func artifactSpaceNeeds(root platform.Root, art Artifact) map[string]int64 {
+	temporary := art.Size
+	if art.Format == "tar.gz" {
+		temporary += art.UnpackedSize
+	}
+	return map[string]int64{root.Tmp(): temporary, root.Dir: art.InstalledSize()}
+}
+
+// InspectArtifactSpace computes an advisory snapshot without writing files.
+// The launcher checks again before downloading the artifact.
+func InspectArtifactSpace(root platform.Root, art Artifact) *SpaceReport {
+	need := artifactSpaceNeeds(root, art)
+	if _, err := os.Stat(root.Tmp()); errors.Is(err, os.ErrNotExist) {
+		need[root.Dir] += need[root.Tmp()]
+		delete(need, root.Tmp())
+	}
+	filesystems, err := spaceFilesystems(need)
+	if err != nil {
+		return &SpaceReport{Status: "unknown"}
+	}
+	report := &SpaceReport{Status: "available", Filesystems: filesystems}
+	for _, fs := range filesystems {
+		if fs.ShortfallBytes > 0 {
+			report.Status = "insufficient"
+			break
+		}
+	}
+	return report
+}
+
 // CheckSpace verifies, before anything is written, that each filesystem
 // holding one of the directories has room for the bytes requested there
 // plus SpaceMargin. Directories on the same filesystem add up.
 func CheckSpace(need map[string]int64) error {
-	type fsNeed struct {
-		dirs  []string
-		bytes int64
-		free  uint64
+	filesystems, err := spaceFilesystems(need)
+	if err != nil {
+		return err
 	}
-	byDev := map[uint64]*fsNeed{}
+	for _, fs := range filesystems {
+		if fs.ShortfallBytes > 0 {
+			return fail(ErrSpaceRequired, nil, "Недостаточно места для обновления в %s: свободно %d МБ, нужно %d МБ. Освободите место (например, «Безопасная очистка») и повторите.",
+				fs.Paths[0], fs.FreeBytes>>20, (fs.RequiredBytes+(1<<20)-1)>>20)
+		}
+	}
+	return nil
+}
+
+func spaceFilesystems(need map[string]int64) ([]SpaceFilesystem, error) {
+	byDev := map[uint64]*SpaceFilesystem{}
 	for dir, n := range need {
 		var st syscall.Stat_t
 		if err := syscall.Stat(dir, &st); err != nil {
-			return err
+			return nil, err
+		}
+		if st.Mode&syscall.S_IFMT != syscall.S_IFDIR || n < 0 {
+			return nil, fmt.Errorf("invalid update staging directory or size: %s", dir)
 		}
 		var sf syscall.Statfs_t
 		if err := syscall.Statfs(dir, &sf); err != nil {
-			return err
+			return nil, err
 		}
 		dev := uint64(st.Dev)
 		e := byDev[dev]
 		if e == nil {
-			e = &fsNeed{free: uint64(sf.Bavail) * uint64(sf.Bsize)}
+			e = &SpaceFilesystem{FreeBytes: uint64(sf.Bavail) * uint64(sf.Bsize), RequiredBytes: SpaceMargin}
 			byDev[dev] = e
 		}
-		e.dirs = append(e.dirs, dir)
-		e.bytes += n
+		e.Paths = append(e.Paths, dir)
+		e.RequiredBytes += uint64(n)
 	}
+	var result []SpaceFilesystem
 	for _, e := range byDev {
-		want := uint64(e.bytes) + SpaceMargin
-		if e.free < want {
-			return fail(ErrSpaceRequired, nil, "Недостаточно места для обновления в %s: свободно %d МБ, нужно %d МБ. Освободите место (например, «Безопасная очистка») и повторите.",
-				e.dirs[0], e.free>>20, (want+(1<<20)-1)>>20)
+		if e.FreeBytes < e.RequiredBytes {
+			e.ShortfallBytes = e.RequiredBytes - e.FreeBytes
 		}
+		sort.Strings(e.Paths)
+		result = append(result, *e)
 	}
-	return nil
+	sort.Slice(result, func(i, j int) bool { return result[i].Paths[0] < result[j].Paths[0] })
+	return result, nil
 }

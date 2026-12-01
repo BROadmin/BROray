@@ -5,22 +5,24 @@ import "time"
 // CheckResult summarises a verified manifest for the running version
 // (update-check.cgi and its cache state/update-check.json).
 type CheckResult struct {
-	Channel            string    `json:"channel"`
-	URL                string    `json:"url"`
-	CheckedAt          time.Time `json:"checkedAt"`
-	Current            string    `json:"current"`
-	Platform           string    `json:"platform"`
-	Latest             string    `json:"latest,omitempty"`   // newest non-revoked release
-	Relation           string    `json:"relation"`           // newer | same | older | none
-	UpdateAvailable    bool      `json:"updateAvailable"`    // Latest can be installed over Current
-	ReinstallAvailable bool      `json:"reinstallAvailable"` // Current is published for this platform
-	CurrentRevoked     bool      `json:"currentRevoked"`
-	Notes              string    `json:"notes,omitempty"`
-	ProblemCode        string    `json:"problemCode,omitempty"` // why a newer release cannot be installed
-	ProblemMessage     string    `json:"problemMessage,omitempty"`
-	ManifestSHA256     string    `json:"manifestSha256"`
-	KeyID              string    `json:"keyId"`
-	ExpiresAt          time.Time `json:"expiresAt"`
+	Channel            string       `json:"channel"`
+	URL                string       `json:"url"`
+	CheckedAt          time.Time    `json:"checkedAt"`
+	Current            string       `json:"current"`
+	Platform           string       `json:"platform"`
+	Latest             string       `json:"latest,omitempty"`   // newest non-revoked release
+	Relation           string       `json:"relation"`           // newer | same | older | none
+	UpdateAvailable    bool         `json:"updateAvailable"`    // Latest can be installed over Current
+	ReinstallAvailable bool         `json:"reinstallAvailable"` // Current is published for this platform
+	CurrentRevoked     bool         `json:"currentRevoked"`
+	Notes              string       `json:"notes,omitempty"`
+	ProblemCode        string       `json:"problemCode,omitempty"` // why a newer release cannot be installed
+	ProblemMessage     string       `json:"problemMessage,omitempty"`
+	ManifestSHA256     string       `json:"manifestSha256"`
+	KeyID              string       `json:"keyId"`
+	ExpiresAt          time.Time    `json:"expiresAt"`
+	UpdateSpace        *SpaceReport `json:"updateSpace,omitempty"`
+	ReinstallSpace     *SpaceReport `json:"reinstallSpace,omitempty"`
 }
 
 func Summarize(chk *Checked, current, platformKey string, now time.Time) CheckResult {

@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -453,6 +454,37 @@ func TestCheckSpace(t *testing.T) {
 	sub := filepath.Join(dir, "sub")
 	_ = os.Mkdir(sub, 0o700)
 	wantCode(t, CheckSpace(map[string]int64{dir: half, sub: half}), ErrSpaceRequired)
+}
+
+func TestR3511UpdateSpacePreviewSharesTheLauncherCalculation(t *testing.T) {
+	root := platform.Root{Dir: t.TempDir()}
+	art := Artifact{Format: "tar.gz", Size: 1024, UnpackedSize: 2048}
+	preview := InspectArtifactSpace(root, art)
+	if len(preview.Filesystems) != 1 || preview.Filesystems[0].RequiredBytes != uint64(SpaceMargin+1024+2*2048) {
+		t.Fatalf("unexpected space calculation: %+v", preview)
+	}
+	if _, err := os.Stat(root.Tmp()); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("preview created staging storage")
+	}
+	if err := os.Mkdir(root.Tmp(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	large := Artifact{Size: 1 << 60}
+	preview = InspectArtifactSpace(root, large)
+	if preview.Status != "insufficient" || len(preview.Filesystems) != 1 ||
+		preview.Filesystems[0].ShortfallBytes != preview.Filesystems[0].RequiredBytes-preview.Filesystems[0].FreeBytes {
+		t.Fatalf("expected a precise shortfall on the shared volume: %+v", preview)
+	}
+	wantCode(t, CheckSpace(artifactSpaceNeeds(root, large)), ErrSpaceRequired)
+	if err := os.Remove(root.Tmp()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(root.Tmp(), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if preview := InspectArtifactSpace(root, art); preview.Status != "unknown" || len(preview.Filesystems) != 0 {
+		t.Fatalf("invalid staging path produced a confirmed result: %+v", preview)
+	}
 }
 
 func TestVersions(t *testing.T) {

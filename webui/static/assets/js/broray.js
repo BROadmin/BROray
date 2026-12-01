@@ -423,10 +423,41 @@
         renderComponents(info.components);
         renderProtocols(info.protocols);
         renderCapabilities(info.capabilities);
+        renderUpdateSpace(info);
         applyLink("project-link", info.links && info.links.project);
         applyLink("github-link", info.links && info.links.github);
         applyLink("donate-link", info.links && info.links.donate);
         applyControlState();
+    }
+
+    function renderUpdateSpace(info) {
+        var panel = byId("broray-update-space");
+        if (!panel) return;
+        var reports = [
+            [info.updateSpace, "broray-update-space-install", "Для обновления"],
+            [info.reinstallSpace, "broray-update-space-reinstall", "Для переустановки"]
+        ];
+        var visible = false;
+        var cleanupSuggested = false;
+        reports.forEach(function (item) {
+            var report = item[0];
+            var row = byId(item[1]);
+            row.hidden = info.updateCheckFresh !== true || !report;
+            if (row.hidden) return;
+            visible = true;
+            if (report.status === "unknown" || !Array.isArray(report.filesystems)) {
+                row.textContent = item[2] + " не удалось проверить свободное место.";
+                return;
+            }
+            cleanupSuggested = cleanupSuggested || report.status === "insufficient";
+            row.textContent = item[2] + " · " + report.filesystems.map(function (fs) {
+                return fs.paths.join(" и ") + " · свободно " + formatBytes(fs.freeBytes)
+                    + ", требуется " + formatBytes(fs.requiredBytes)
+                    + (fs.shortfallBytes > 0 ? ", не хватает " + formatBytes(fs.shortfallBytes) : "");
+            }).join(" · ");
+        });
+        panel.hidden = !visible;
+        byId("broray-update-space-cleanup").hidden = !cleanupSuggested;
     }
 
     function closestCard(element) {
@@ -719,6 +750,8 @@
                 lastCheckedAt: result.checkedAt || new Date().toISOString(),
                 updateCheckFresh: true,
                 manifestSha256: result.manifestSha256 || "",
+                updateSpace: result.updateSpace,
+                reinstallSpace: result.reinstallSpace,
                 reinstallSupported: result.reinstallAvailable === true && state.info.opkgRegistrationHealthy === true
             });
             renderInfo(state.info);

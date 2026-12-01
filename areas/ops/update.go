@@ -110,6 +110,16 @@ func (a *area) updateCheck(c *cgi.Req) {
 		return
 	}
 	r := update.Summarize(chk, app.Version, update.Platform(), a.now())
+	if r.UpdateAvailable {
+		if _, art, err := chk.Manifest.Target(app.Version, r.Latest, r.Platform, false); err == nil {
+			r.UpdateSpace = update.InspectArtifactSpace(a.d.Root, art)
+		}
+	}
+	if r.ReinstallAvailable {
+		if _, art, err := chk.Manifest.Target(app.Version, "", r.Platform, true); err == nil {
+			r.ReinstallSpace = update.InspectArtifactSpace(a.d.Root, art)
+		}
+	}
 	if err := os.MkdirAll(a.d.Path("state"), 0o700); err != nil {
 		writeC(c.W, 503, cError("UPDATE_CHECK_SAVE_FAILED", "Не удалось сохранить результат проверки обновлений."))
 		return
@@ -131,7 +141,8 @@ func (a *area) updateCheck(c *cgi.Req) {
 		"availableVersion": avail, "availablePackageVersion": avail, "candidateId": avail,
 		"releaseRelation": relation3x(r.Relation), "candidateRelation": relation3x(r.Relation),
 		"checkedAt": compat.StampUTC(r.CheckedAt), "engine": updateEngine, "manifestSha256": r.ManifestSHA256,
-		"channel": r.Channel, "reinstallAvailable": r.ReinstallAvailable, "currentRevoked": r.CurrentRevoked, "notes": r.Notes})
+		"channel": r.Channel, "reinstallAvailable": r.ReinstallAvailable, "currentRevoked": r.CurrentRevoked, "notes": r.Notes,
+		"updateSpace": r.UpdateSpace, "reinstallSpace": r.ReinstallSpace})
 }
 
 // updateStart is update-start.cgi / reinstall.cgi: conflicts first (409

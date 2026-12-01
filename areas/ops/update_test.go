@@ -131,6 +131,38 @@ func ev(e update.Event) string {
 
 const newer = "9.9.9"
 
+func TestR3511UpdateCheckReportsSpaceBeforeStarting(t *testing.T) {
+	a := testArea(t)
+	installLayout(t, a, app.Version)
+	channel := newTestChannel(t, a)
+	channel.publish(nil, app.Version, newer)
+	spawn := &fakeSpawn{}
+	a.updater.spawn = spawn.spawn
+	r := call(t, "POST", "/api/broray/update-check.cgi", "{}", brorayHdr)
+	updateSpace, _ := r.Body["updateSpace"].(map[string]any)
+	reinstallSpace, _ := r.Body["reinstallSpace"].(map[string]any)
+	if r.Code != 200 || updateSpace["status"] != "available" || reinstallSpace["status"] != "available" || len(spawn.args) != 0 {
+		t.Fatalf("signed check should report both operations without starting either: %s", r.Raw)
+	}
+	filesystems, _ := updateSpace["filesystems"].([]any)
+	if len(filesystems) != 1 {
+		t.Fatalf("root and temporary directory share one filesystem: %s", r.Raw)
+	}
+	fs := filesystems[0].(map[string]any)
+	if fs["requiredBytes"] != float64(update.SpaceMargin+6) || fs["shortfallBytes"] != float64(0) {
+		t.Fatalf("incorrect aggregate: %+v", fs)
+	}
+	info := call(t, "GET", "/api/broray/info.cgi", "", nil)
+	if cached, _ := info.Body["updateSpace"].(map[string]any); cached["status"] != "available" {
+		t.Fatalf("page reload lost the latest check: %s", info.Raw)
+	}
+	a.now = func() time.Time { return time.Now().Add(2 * time.Hour) }
+	info = call(t, "GET", "/api/broray/info.cgi", "", nil)
+	if info.Body["updateSpace"] != nil {
+		t.Fatalf("page reload exposed an expired space result: %s", info.Raw)
+	}
+}
+
 func TestR3511UpdateConfirmationBelongsToEachTab(t *testing.T) {
 	for _, path := range []string{"/api/broray/update-start.cgi", "/api/broray/reinstall.cgi"} {
 		t.Run(filepath.Base(path), func(t *testing.T) {
