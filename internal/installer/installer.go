@@ -20,6 +20,7 @@ import (
 	"github.com/BROadmin/broray/internal/installstats"
 	"github.com/BROadmin/broray/internal/keenetic"
 	"github.com/BROadmin/broray/internal/platform"
+	"github.com/BROadmin/broray/internal/queuereceipts"
 	"github.com/BROadmin/broray/internal/update"
 	"github.com/BROadmin/broray/modules/routes"
 	"github.com/BROadmin/broray/modules/xray"
@@ -331,9 +332,20 @@ func install(root platform.Root, version string, start, firstOnly bool) (Report,
 	}
 	_, currentErr := os.Lstat(root.Current())
 	freshInstall := errors.Is(currentErr, os.ErrNotExist)
+	if !freshInstall {
+		proof, proofErr := queuereceipts.Inspect(root)
+		if proofErr != nil || !proof.Exists {
+			return rep, errors.New("INSTALL_RECEIPTS_UNCONFIRMED: use the transaction installer apply; missing request proof must not be recreated")
+		}
+	}
 	newConfig := false
 	if err := root.EnsureDirs(); err != nil {
 		return rep, err
+	}
+	if freshInstall {
+		if err := queuereceipts.InitializeFresh(root); err != nil {
+			return rep, err
+		}
 	}
 	verDir := filepath.Join(root.Versions(), version)
 	if err := os.Mkdir(verDir, 0o755); err != nil {

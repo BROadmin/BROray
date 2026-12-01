@@ -30,6 +30,10 @@ func (j *TransactionJournal) Close() error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	var err error
+	if j.recoveryEntry != nil {
+		err = errors.Join(err, j.recoveryEntry.Close())
+		j.recoveryEntry = nil
+	}
 	for _, dir := range j.dirs {
 		err = errors.Join(err, dir.Close())
 	}
@@ -243,6 +247,42 @@ func (j *TransactionJournal) Rollback(ctx context.Context, id string, restore fu
 	return j.rollback(ctx, id, nil, restore)
 }
 
+// FinishOnlineSwitch never installs either image. The caller has proved the
+// live Xray generation and Keenetic interface for the chosen exact image.
+func (j *TransactionJournal) FinishOnlineSwitch(ctx context.Context, expected TransactionRecord, forward bool) error {
+	return j.locked(ctx, func() error {
+		r, owner, err := j.loadID(expected.ID)
+		if err != nil {
+			return err
+		}
+		if r.Intent.Action != "switch" || !reflect.DeepEqual(r, expected) || (!forward && r.Phase != "prepared") {
+			return ErrTransactionUnconfirmed
+		}
+		want := r.Previous
+		if forward {
+			want = r.Next
+		}
+		if err := j.current(want); err != nil {
+			return err
+		}
+		receipt, err := readTransactionImage(j.dirs[transactionMetadataDir(j.root)], "interface.json", maxTransactionReceiptBytes)
+		if err != nil || !receipt.equal(r.Receipt) || !receipt.Exists || receipt.SHA256 != r.Intent.ReceiptSHA256 {
+			return ErrTransactionUnconfirmed
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if forward && r.Phase == "prepared" {
+			r.Phase = "committed"
+			owner, err = j.persist(r, owner)
+			if err != nil {
+				return err
+			}
+		}
+		return j.clear(owner)
+	})
+}
+
 // RollbackPrepared is for a live operation retaining an exact prepared record.
 // Unlike cold recovery, it must not clean a later committed decision or accept
 // a missing journal without invoking the old runtime verifier.
@@ -297,6 +337,22 @@ func (j *TransactionJournal) rollback(ctx context.Context, id string, expected *
 }
 
 func (j *TransactionJournal) checkRoots() error {
+	if j.recoveryEnforced {
+		parent := j.dirs[j.root.Config()]
+		if j.recoveryCleared {
+			if err := sameTransactionEntry(parent, TransactionJournalFile, nil); err != nil {
+				return err
+			}
+		} else {
+			if err := sameTransactionEntry(parent, TransactionJournalFile, j.recoveryEntry); err != nil {
+				return err
+			}
+			now, err := readTransactionImage(parent, TransactionJournalFile, maxTransactionJournalBytes)
+			if err != nil || !now.equal(j.recoveryImage) {
+				return ErrTransactionUnconfirmed
+			}
+		}
+	}
 	if j.recoveryCheck != nil {
 		if err := j.recoveryCheck(); err != nil {
 			return err
@@ -466,6 +522,9 @@ func (j *TransactionJournal) clear(owner TransactionImage) error {
 	}
 	if err := replaceTransactionImage(j.dirs[j.root.Config()], TransactionJournalFile, TransactionImage{}, owner, maxTransactionJournalBytes); err != nil {
 		return err
+	}
+	if j.recoveryEnforced {
+		j.recoveryCleared = true
 	}
 	after, err := readTransactionImage(j.dirs[j.root.Config()], TransactionJournalFile, maxTransactionJournalBytes)
 	if err != nil {

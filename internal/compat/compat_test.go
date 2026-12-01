@@ -9,11 +9,15 @@ import (
 	"time"
 
 	"github.com/BROadmin/broray/internal/platform"
+	"github.com/BROadmin/broray/internal/queuereceipts"
 )
 
 func testDeps(t *testing.T) *Deps {
 	root := platform.Root{Dir: t.TempDir()}
 	if err := root.EnsureDirs(); err != nil {
+		t.Fatal(err)
+	}
+	if err := queuereceipts.InitializeFresh(root); err != nil {
 		t.Fatal(err)
 	}
 	d := &Deps{Root: root, Log: log.New(io.Discard, "", 0), Ctx: context.Background(), Svc: &Services{}}

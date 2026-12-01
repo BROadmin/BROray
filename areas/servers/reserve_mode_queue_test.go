@@ -97,6 +97,7 @@ func reserveModeQueueFromRuntime(t *testing.T, f reserveRuntimeFixture) (reserve
 	if err := f.e.d.Lock.ReconcileDaemonReserve(f.e.d.Root, guard, false, nil); err != nil {
 		t.Fatal(err)
 	}
+	f.e.d.DaemonGuard = guard
 	return f, &description
 }
 
@@ -424,6 +425,7 @@ func reserveQueueAuthority(t *testing.T, f reserveRuntimeFixture) {
 	if err := f.e.d.Lock.ReconcileDaemonReserve(f.e.d.Root, guard, false, nil); err != nil {
 		t.Fatal(err)
 	}
+	f.e.d.DaemonGuard = guard
 }
 
 func TestReserveModeQueuedMonitorUsesOwnedProbe(t *testing.T) {

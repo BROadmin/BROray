@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/BROadmin/broray/internal/queuereceipts"
 )
 
 // Coordinator is the 3.x background-operations coordinator
@@ -26,9 +28,10 @@ type Coordinator struct {
 	spec map[string]ActionSpec
 	seq  int64
 
-	live     []*Request          // queued + running, in submit order
-	byNonce  map[string]*Request // nonce → request (live or receipt)
-	receipts []*Request          // finished, newest last, ≤128
+	live            []*Request          // queued + running, in submit order
+	byNonce         map[string]*Request // nonce → request (live or receipt)
+	receipts        []*Request          // finished, newest last, ≤128
+	reserveReceipts *reserveReceiptStore
 
 	ops    []*Operation // running + finished (≤128 finished kept)
 	paused bool
@@ -84,24 +87,7 @@ func (t *Task) Result(message, errorCode string) {
 }
 
 // Request is one queue item / receipt.
-type Request struct {
-	RequestID   string
-	Nonce       string
-	Action      string
-	Target      string
-	Source      string
-	Context     string
-	InputHash   string
-	Priority    int
-	Seq         int64
-	State       string // queued|running|completed|failed|cancelled
-	Stage       string
-	OperationID string
-	Message     string
-	ErrorCode   string
-	SubmittedAt time.Time
-	FinishedAt  time.Time
-}
+type Request queuereceipts.RequestRecord
 
 // QueueError carries a coordinator error code (D-shape {"ok":false,"errorCode":…}).
 type QueueError struct{ Code string }
@@ -129,6 +115,18 @@ var nonceRe = regexp.MustCompile(`^[0-9a-f]{32}$`)
 func NewCoordinator(d *Deps) *Coordinator {
 	c := &Coordinator{d: d, spec: map[string]ActionSpec{}, byNonce: map[string]*Request{}, wake: make(chan struct{}, 1)}
 	c.journal = NewJournal(d.Path("state", "operation-events"))
+	c.reserveReceipts = newReserveReceiptStore(d.Root)
+	if c.reserveReceipts.err == nil {
+		for _, r := range c.reserveReceipts.rows {
+			c.receipts = append(c.receipts, r)
+			if r.Seq > c.seq {
+				c.seq = r.Seq
+			}
+		}
+		for nonce, r := range c.reserveReceipts.aliases {
+			c.byNonce[nonce] = r
+		}
+	}
 	var a struct {
 		Paused *bool `json:"paused"`
 	}
@@ -162,7 +160,11 @@ func (s ActionSpec) priority(source string) int {
 
 // Receipt is the public queue receipt (operation-scheduling.sh:115-126).
 func (r *Request) Receipt(coalesced bool) map[string]any {
-	return map[string]any{"ok": true, "requestId": r.RequestID, "state": r.State, "priority": r.Priority, "coalesced": coalesced}
+	out := map[string]any{"ok": true, "requestId": r.RequestID, "state": r.State, "priority": r.Priority, "coalesced": coalesced}
+	if r.ErrorCode == reserveOutcomeUnknown {
+		out["reason"], out["message"], out["errorCode"] = "request_outcome_unconfirmed", r.Message, r.ErrorCode
+	}
+	return out
 }
 
 // Submit enqueues a request (queue-submit). nonce: 32 lowercase hex.
@@ -184,8 +186,28 @@ func (c *Coordinator) Submit(action, target, source, context, nonce string) (*Re
 		cp := *r // a copy: the worker mutates the live request
 		return &cp, r.Nonce != nonce, nil
 	}
+	if c.reserveReceipts.err == nil {
+		if r := c.reserveReceipts.aliases[nonce]; r != nil {
+			if r.InputHash != hash {
+				return nil, false, &QueueError{"REQUEST_MISMATCH"}
+			}
+			cp := *r
+			return &cp, r.Nonce != nonce, nil
+		}
+	}
+	if source == "USER" && reserveQueueAction(action) && c.reserveReceipts.err != nil {
+		return nil, false, &QueueError{"STATE_UNAVAILABLE"}
+	}
+	if source == "USER" && reserveQueueAction(action) {
+		c.resolveReceiptRetentionLocked()
+	}
 	for _, r := range c.live {
 		if r.InputHash == hash {
+			if durableReserveRequest(r) {
+				if err := c.reserveReceipts.remember(r, nonce); err != nil {
+					return nil, false, &QueueError{"STATE_UNAVAILABLE"}
+				}
+			}
 			c.byNonce[nonce] = r
 			cp := *r // a copy: the worker mutates the live request
 			return &cp, true, nil
@@ -206,6 +228,11 @@ func (c *Coordinator) Submit(action, target, source, context, nonce string) (*Re
 	if len(s.Stages) > 0 {
 		r.Stage = s.Stages[0].Name
 	}
+	if durableReserveRequest(r) {
+		if err := c.reserveReceipts.remember(r, nonce); err != nil {
+			return nil, false, &QueueError{"STATE_UNAVAILABLE"}
+		}
+	}
 	c.live = append(c.live, r)
 	c.byNonce[nonce] = r
 	c.kick()
@@ -225,6 +252,10 @@ func (c *Coordinator) Lookup(nonce string) (*Request, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	r, ok := c.byNonce[nonce]
+	if !ok && c.reserveReceipts.err == nil {
+		r = c.reserveReceipts.aliases[nonce]
+		ok = r != nil
+	}
 	if !ok {
 		return nil, false
 	}
@@ -291,6 +322,10 @@ func (c *Coordinator) CancelRequest(id string) (*Request, error) {
 }
 
 func (c *Coordinator) addReceiptLocked(r *Request) {
+	if durableReserveRequest(r) {
+		c.resolveReceiptRetentionLocked()
+		_ = c.reserveReceipts.remember(r, r.Nonce)
+	}
 	c.receipts = append(c.receipts, r)
 	if len(c.receipts) > receiptLimit {
 		drop := c.receipts[0]
@@ -324,6 +359,12 @@ func (c *Coordinator) kick() {
 
 // reasonLocked implements operation-scheduling.sh:208-223.
 func (c *Coordinator) reasonLocked(r *Request) any {
+	if r.ErrorCode == reserveOutcomeUnknown {
+		return "request_outcome_unconfirmed"
+	}
+	if r.WaitReason != "" {
+		return r.WaitReason
+	}
 	if r.State != "queued" {
 		return nil
 	}
@@ -500,8 +541,12 @@ func (c *Coordinator) execute(ctx context.Context, r *Request, s ActionSpec, op 
 			break
 		}
 		c.mu.Lock()
+		err = c.checkReserveReceiptLocked(r)
 		r.Stage = st.Name
 		c.mu.Unlock()
+		if err != nil {
+			break
+		}
 		op.SetCancelability(map[bool]string{true: "protected", false: "cooperative"}[st.Protected])
 		// A cancellation accepted after operation registration but before this
 		// stage began must not be lost or allow the next stage to start.
@@ -523,7 +568,7 @@ func (c *Coordinator) execute(ctx context.Context, r *Request, s ActionSpec, op 
 			if isReserve {
 				target = ReserveOperationTarget
 			}
-			release, err = c.d.Lock.Acquire(sctx, "operations", r.Action, target)
+			release, err = c.acquireWithReserveObservations(sctx, t, target)
 			if err == nil && st.Phase != "" {
 				op.Phase(st.Phase)
 			}

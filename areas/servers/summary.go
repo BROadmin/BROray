@@ -204,7 +204,20 @@ func (s *svc) summary(ctx context.Context) (map[string]any, error) {
 		state = "error"
 	}
 
+	reserveRecovery := map[string]any{"required": false}
+	if raw, err := s.reserveStatus(); err == nil {
+		status := raw.(map[string]any)
+		reserveRecovery = map[string]any{"required": status["recoveryRequired"], "action": status["recoveryAction"], "reason": status["recoveryReason"], "nextStep": status["recoveryNextStep"], "available": status["transactionRecoveryAvailable"]}
+	}
 	reasons := []any{}
+	if reserveRecovery["required"] == true {
+		message, _ := reserveRecovery["nextStep"].(string)
+		if message == "" {
+			message = "Осталась незавершённая операция резервирования. Откройте резервирование или диагностику."
+		}
+		reasons = append(reasons, reason("RESERVE_TRANSACTION_RECOVERY_REQUIRED", message))
+		consistent = false
+	}
 	add := func(cond bool, code, msg string) {
 		if !cond {
 			reasons = append(reasons, reason(code, msg))
@@ -252,7 +265,7 @@ func (s *svc) summary(ctx context.Context) (map[string]any, error) {
 		"activeServer":     activeRow, "servers": rows, "autoSwitch": autoSwitch,
 		"qualityPolicy": map[string]any{"method": "https-proxy+icmp", "throughputMeasured": false, "listLoadProbes": false,
 			"automaticProbe": "on-active-failure"},
-		"health": health, "updatedAt": updatedAt,
+		"health": health, "updatedAt": updatedAt, "reserveRecovery": reserveRecovery,
 	}, nil
 }
 

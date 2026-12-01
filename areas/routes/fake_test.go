@@ -22,6 +22,7 @@ import (
 	"github.com/BROadmin/broray/internal/compat"
 	"github.com/BROadmin/broray/internal/keenetic"
 	"github.com/BROadmin/broray/internal/platform"
+	"github.com/BROadmin/broray/internal/queuereceipts"
 )
 
 const cloneDir = "/home/claude/rockblack-vpn/ip-address"
@@ -229,6 +230,9 @@ func newEnv(t *testing.T) *testEnv {
 	nowFn = time.Now
 	root := platform.Root{Dir: t.TempDir()}
 	if err := root.EnsureDirs(); err != nil {
+		t.Fatal(err)
+	}
+	if err := queuereceipts.InitializeFresh(root); err != nil {
 		t.Fatal(err)
 	}
 	r := newFakeRouter()

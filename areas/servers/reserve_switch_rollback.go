@@ -13,12 +13,12 @@ import (
 // A successful replacement supplies the only authority to stop the new child.
 // Never infer that authority from a later observed PID, manual stop or restart.
 // Failed installations and committed/foreign journals retain cold recovery.
-func (s *svc) rollbackReserveSwitch(ctx context.Context, j *reserve.TransactionJournal, record reserve.TransactionRecord, previous reserveActiveBinding, replacement xray.RuntimeSnapshot, target compat.OwnedInterfaceTarget, hot bool, inputs func() bool) (reserveActiveBinding, error) {
+func (s *svc) rollbackReserveSwitch(ctx context.Context, j *reserve.TransactionJournal, record reserve.TransactionRecord, previous reserveActiveBinding, replacement xray.RuntimeSnapshot, target compat.OwnedInterfaceTarget, hot bool, inputs func(context.Context) bool) (reserveActiveBinding, error) {
 	var restored reserveActiveBinding
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
 	defer cancel()
 	validInputs := func() bool {
-		return inputs != nil && inputs() && previous.process != nil && s.d.App != nil && s.d.App.Xray == previous.process &&
+		return inputs != nil && inputs(ctx) && previous.process != nil && s.d.App != nil && s.d.App.Xray == previous.process &&
 			s.reserveCoreMatches(previous.target.Process) && record.ID != "" && record.Phase == "prepared" && record.Intent.Action == "switch" &&
 			record.Previous.Config.SHA256 == previous.plan.configSHA && record.Intent.InterfaceName == target.Name && record.Intent.Upstream == target.Upstream.String() &&
 			record.Intent.PreviousDescription == "BROray - mix-auto" && record.Intent.NextDescription == "BROray - mix-auto"

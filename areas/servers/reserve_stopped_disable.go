@@ -41,7 +41,7 @@ func (s *svc) disableReserveStopped(ctx context.Context, plan reserveRuntimePlan
 			return errReserveRuntime
 		}
 	}
-	coldValid := func() bool { return cold == nil || cold.Check(ctx, s.d.Root) == nil }
+	coldValid := func() bool { return cold == nil || cold.Check(context.WithoutCancel(ctx), s.d.Root) == nil }
 	if pending, err := reserve.TransactionPending(ctx, s.d.Root); err != nil || pending {
 		return errors.Join(errReserveTransactionPending, err)
 	}
@@ -123,6 +123,7 @@ func (s *svc) disableReserveStopped(ctx context.Context, plan reserveRuntimePlan
 		return err
 	}
 	after.revision = reservePreferencesRevision(nextBytes, true)
+	rollbackOwner, _ := s.d.Lock.Current()
 	j, err := reserve.OpenTransactionJournal(s.d.Root)
 	if err != nil {
 		return err
@@ -141,13 +142,18 @@ func (s *svc) disableReserveStopped(ctx context.Context, plan reserveRuntimePlan
 				return
 			}
 			if rollbackRecord.ID != "" {
-				rollbackErr := s.rollbackReserveMetadata(ctx, j, rollbackRecord, plan, runtimeCurrent, func(ctx context.Context) error {
-					target, err := s.d.Svc.VerifyOwnedInterfaceConfiguration(ctx, "BROray - mix-auto")
-					if err != nil || target.Name != before.Name || target.Upstream != before.Upstream {
-						return errReserveRuntime
+				rollbackErr := s.runReserveRollback(ctx, j, rollbackOwner, func(rollbackCtx context.Context) error {
+					if err := j.RequirePreparedRecovery(context.WithoutCancel(rollbackCtx)); err != nil {
+						return err
 					}
-					return nil
-				}, restoreConfig)
+					return s.rollbackReserveMetadata(rollbackCtx, j, rollbackRecord, plan, runtimeCurrent, func(ctx context.Context) error {
+						target, err := s.d.Svc.VerifyOwnedInterfaceConfiguration(ctx, "BROray - mix-auto")
+						if err != nil || target.Name != before.Name || target.Upstream != before.Upstream {
+							return errReserveRuntime
+						}
+						return nil
+					}, restoreConfig)
+				}, cold)
 				if rollbackErr == nil {
 					retErr = errors.Join(errReserveModeRolledBack, retErr)
 					return
@@ -164,6 +170,9 @@ func (s *svc) disableReserveStopped(ctx context.Context, plan reserveRuntimePlan
 	if err != nil || !bytes.Equal(r.Previous.Config.Data, plan.config) || !bytes.Equal(r.Previous.Preferences.Data, prefBytes) ||
 		!bytes.Equal(r.Previous.Active.Data, active) || !unchanged() {
 		return errors.Join(errReserveRuntime, err)
+	}
+	if err := j.CapturePreparedRecovery(ctx, r); err != nil {
+		return err
 	}
 	if hot {
 		if err := installStopped(ctx, func() error {

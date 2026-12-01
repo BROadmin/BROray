@@ -12,19 +12,19 @@ import (
 )
 
 type reserveEnableRollback struct {
-	record               reserve.TransactionRecord
-	process              *xray.Process
-	snapshot             xray.RuntimeSnapshot
-	identity             reserve.ProcessIdentity
-	plans                map[string]reserveRuntimePlan
-	previousRecord       []byte
-	authorized, replaced bool
+	record                         reserve.TransactionRecord
+	process                        *xray.Process
+	snapshot                       xray.RuntimeSnapshot
+	identity                       reserve.ProcessIdentity
+	plans                          map[string]reserveRuntimePlan
+	previousRecord                 []byte
+	authorized, replaced, restored bool
 }
 
 // Restore the ordinary runtime captured before enabling. That runtime need not
 // belong to the roster or expose a diagnostic endpoint. A successful guarded
 // replacement is the sole authority for replacing the new child on failure.
-func (s *svc) rollbackReserveEnable(ctx context.Context, j *reserve.TransactionJournal, state reserveEnableRollback) error {
+func (s *svc) rollbackReserveEnable(ctx context.Context, j *reserve.TransactionJournal, state *reserveEnableRollback) error {
 	r := state.record
 	if !state.authorized || state.process == nil || r.ID == "" || r.Phase != "prepared" ||
 		(r.Intent.Action != "enable" && r.Intent.Action != "exit-switch") ||
@@ -40,7 +40,7 @@ func (s *svc) rollbackReserveEnable(ctx context.Context, j *reserve.TransactionJ
 			rollbackTimeout = 24 * time.Second
 		}
 	}
-	ctx, cancel := context.WithTimeout(ctx, rollbackTimeout)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), rollbackTimeout)
 	defer cancel()
 	oldID := strings.TrimSpace(string(r.Previous.Active.Data))
 	if !ValidID(oldID) {
@@ -111,7 +111,7 @@ func (s *svc) rollbackReserveEnable(ctx context.Context, j *reserve.TransactionJ
 	if err != nil || again != target || !childCurrent() || !same(receiptPath, receipt, 64<<10) {
 		return errReserveRuntime
 	}
-	if state.replaced {
+	if state.replaced && !state.restored {
 		if err := s.d.Svc.ValidateXrayConfig(ctx, r.Previous.Config.Data); err != nil {
 			return err
 		}
@@ -127,6 +127,7 @@ func (s *svc) rollbackReserveEnable(ctx context.Context, j *reserve.TransactionJ
 		if err != nil {
 			return err
 		}
+		state.restored = true
 	} else if !same(s.d.Root.XrayConfig(), r.Previous.Config.Data, 2<<20) {
 		return errReserveRuntime
 	}

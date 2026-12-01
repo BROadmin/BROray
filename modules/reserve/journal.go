@@ -46,8 +46,11 @@ type TransactionFiles struct{ Config, Preferences, Active []byte }
 // The caller must retain the application mutation fence as well as this
 // journal. Lifecycle/router proof belongs to the caller's guarded callbacks.
 type TransactionJournal struct {
-	root          platform.Root
-	dirs          map[string]*os.File
-	mu            sync.Mutex
-	recoveryCheck func() error
+	root                              platform.Root
+	dirs                              map[string]*os.File
+	mu                                sync.Mutex
+	recoveryCheck                     func() error
+	recoveryEntry                     *os.File
+	recoveryImage                     TransactionImage
+	recoveryEnforced, recoveryCleared bool
 }

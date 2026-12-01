@@ -40,9 +40,11 @@ type reservePreferencesSnapshot struct {
 var errReservePreferences = errors.New("RESERVE_SETTINGS_INVALID")
 
 func reservePreferencesRevision(data []byte, exists bool) string {
-	prefix := "reserve-absent\x00"
+	// An r16 request has no durable admission receipt. Invalidate its opaque
+	// HTTP revision after upgrading, without rewriting the user's settings.
+	prefix := "reserve-r17-absent\x00"
 	if exists {
-		prefix = "reserve-file\x00"
+		prefix = "reserve-r17-file\x00"
 	}
 	sum := sha256.Sum256(append([]byte(prefix), data...))
 	return hex.EncodeToString(sum[:])

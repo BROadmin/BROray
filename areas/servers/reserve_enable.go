@@ -303,11 +303,17 @@ func (s *svc) applyReserveSelection(ctx context.Context, revision string, reques
 	if selected != previousID || !prefs.Enabled {
 		nextActive = []byte(selected + "\n")
 	}
+	rollbackOwner, _ := s.d.Lock.Current()
 	j, err := reserve.OpenTransactionJournal(s.d.Root)
 	if err != nil {
 		return err
 	}
-	defer j.Close()
+	retained := false
+	defer func() {
+		if !retained {
+			_ = j.Close()
+		}
+	}()
 	id, err := j.Begin(ctx, reserve.TransactionFiles{Config: next.config, Preferences: nextBytes, Active: nextActive}, reserve.TransactionIntent{
 		Action: action, Authority: compat.SHA256Hex([]byte(revision + compat.SHA256Hex(previousConfig))), InterfaceName: before.Name, Upstream: before.Upstream.String(), PreviousDescription: description, PreviousDescriptionLine: before.DescriptionLine, NextDescription: nextDescription, ReceiptSHA256: compat.SHA256Hex(receipt),
 	})
@@ -319,7 +325,12 @@ func (s *svc) applyReserveSelection(ctx context.Context, revision string, reques
 				return
 			}
 			if rollback.authorized {
-				rollbackErr := s.rollbackReserveEnable(ctx, j, rollback)
+				rollbackErr := s.runReserveRollback(ctx, j, rollbackOwner, func(rollbackCtx context.Context) error {
+					if err := j.RequirePreparedRecovery(context.WithoutCancel(rollbackCtx)); err != nil {
+						return err
+					}
+					return s.rollbackReserveEnable(rollbackCtx, j, &rollback)
+				})
 				if rollbackErr == nil {
 					s.logf("RESERVE_SELECTION_ROLLBACK=CONFIRMED stage=%s", stage)
 					retErr = errors.Join(errReserveModeRolledBack, retErr)
@@ -329,6 +340,7 @@ func (s *svc) applyReserveSelection(ctx context.Context, revision string, reques
 					return
 				}
 				retErr = errors.Join(retErr, errReserveRollbackUnconfirmed, rollbackErr)
+				retained = s.retainReserveSelection(j, &rollback)
 			}
 			s.logf("RESERVE_SELECTION_RECOVERY=REQUIRED stage=%s", stage)
 			retErr = errors.Join(errReserveTransactionPending, retErr)
@@ -340,6 +352,9 @@ func (s *svc) applyReserveSelection(ctx context.Context, revision string, reques
 	r, err := j.Read(ctx)
 	if err != nil || !bytes.Equal(r.Previous.Config.Data, previousConfig) || !bytes.Equal(r.Previous.Active.Data, active) || !bytes.Equal(r.Previous.Preferences.Data, prefBytes) || !current() || !ready() {
 		return errReserveRuntime
+	}
+	if err := j.CapturePreparedRecovery(ctx, r); err != nil {
+		return err
 	}
 	rollback = reserveEnableRollback{record: r, process: p, snapshot: snapshot, identity: identity, plans: plans, previousRecord: previousRecord, authorized: true}
 	stage = "replace_xray"

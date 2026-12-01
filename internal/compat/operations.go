@@ -247,6 +247,7 @@ func (o *Operation) Public() map[string]any {
 var (
 	publicPhases     = []string{"starting", "working", "checking", "fetching", "parsing", "committing", "switching", "waiting", "recovering", "finished"}
 	publicErrorCodes = []string{"CANCELLED", "OPERATION_FAILED", "OWNER_DISAPPEARED", "OWNER_CHANGED", "OPERATION_BUSY", "DOMAIN_OPERATION_BUSY",
+		"REQUEST_OUTCOME_UNCONFIRMED", "RESERVE_RECEIPTS_UNCONFIRMED",
 		"STATE_UNAVAILABLE", "AUTOMATION_PAUSED", "CHILDREN_UNCONFIRMED", "CANCEL_NOT_SUPPORTED", "OWNER_UNCONFIRMED", "OWNER_PUBLICATION_FAILED"}
 	publicTypes   = []string{"subscription_update", "server_operation", "auto_switch", "xray_maintenance", "dns_operation", "router_operation", "route_operation", "updater_maintenance"}
 	publicSources = []string{"USER", "SCHEDULER", "SUBSCRIPTION_AUTO", "SERVER_CHECK_AUTO", "AUTO_SWITCH", "UPDATER", "SYSTEM_RECOVERY"}
@@ -410,6 +411,9 @@ func (c *Coordinator) Snapshot() map[string]any {
 	if fence == "ambiguous" {
 		errs = append(errs, "OWNER_UNCONFIRMED")
 	}
+	if c.ReserveReceiptsRecoveryRequired() {
+		errs = append(errs, "RESERVE_RECEIPTS_UNCONFIRMED")
+	}
 	ok := len(errs) == 0
 	return map[string]any{"ok": ok, "complete": ok, "capturedAt": StampUTC(time.Now()), "operations": c.Operations(),
 		"queue": c.QueueRows(), "errors": errs, "automationPaused": c.Paused(), "globalFence": fence}
@@ -475,6 +479,9 @@ func (c *Coordinator) EmergencyRecover(pending func() string) (map[string]any, e
 		if r := pending(); r != "" {
 			result, blocked = r, true
 		}
+	}
+	if !blocked && c.ReserveReceiptsRecoveryRequired() {
+		result, blocked = "reserve_receipts_unconfirmed", true
 	}
 	out := map[string]any{"ok": !blocked, "result": result, "automationPaused": true, "operations": stopped["operations"],
 		"retryable": retryable, "errorCode": nil}

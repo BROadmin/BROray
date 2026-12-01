@@ -144,7 +144,7 @@ func runDaemon(root platform.Root) int {
 		reserveErr = deps.Lock.ReconcileDaemonReserve(root, lock, pendingReserve, func() error {
 			recoveryCtx, cancel := context.WithTimeout(compat.WithFence(ctx), 60*time.Second)
 			defer cancel()
-			return reserve.RecoverTransaction(recoveryCtx, root, lock, restoreReserve)
+			return reserve.RecoverRequiredTransaction(recoveryCtx, root, lock, restoreReserve)
 		})
 	}
 	if reserveErr == nil {

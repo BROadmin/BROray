@@ -82,3 +82,20 @@ test('reserve UI is included on Servers before its summary producer and keeps bu
  assert.ok(html.indexOf('/assets/js/servers-reserve.js')<html.indexOf('/assets/js/servers.js') && html.includes('/assets/js/servers-reserve.js'),'reserve summary consumer must load first');
  assert.ok(html.includes('delete-other-servers') || html.includes('delete-inactive-servers'),'bulk deletion control must remain');
 });
+
+
+test('r17 unknown durable outcome uses explicit queue label',()=>{
+ const f=fixture(),message='Результат исходного запроса не подтверждён; сохраните диагностику.';
+ assert.equal(f.api.queueLabel({state:'failed',errorCode:'REQUEST_OUTCOME_UNCONFIRMED',message}),message);
+ assert.match(f.api.queueLabel({state:'failed',reason:'request_outcome_unconfirmed'}),/не подтверждён/);
+ assert.equal(f.api.queueLabel({state:'failed'}),'Ошибка');
+});
+
+
+test('r17 reserve fence label applies to running and queued observers',()=>{
+ const f=fixture();for(const state of ['running','queued']){
+  const row={state,reason:'reserve_recovery_required',message:'Изменения ожидают восстановления незавершённой операции.'};
+  assert.equal(f.api.queueLabel(row),row.message);
+  assert.match(f.api.queueLabel({state,reason:'reserve_recovery_required'}),/Ожидает восстановления/);
+ }
+});

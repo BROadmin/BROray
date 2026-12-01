@@ -41,6 +41,10 @@ func TestReserveAlreadyRolledBackRepairClearsBeforeDaemonStartup(t *testing.T) {
 	testReserveDaemonRecovery(t, "repair-rolled-back")
 }
 
+func TestR17ReserveDaemonMissingJournalRetainsOwner(t *testing.T) {
+	testReserveDaemonRecovery(t, "missing-journal")
+}
+
 func TestSourceDaemonRecoversBeforeAreaStartup(t *testing.T) {
 	for _, action := range []string{"source-replace", "source-withdraw"} {
 		t.Run(action, func(t *testing.T) { testReserveDaemonRecovery(t, action) })
@@ -171,6 +175,7 @@ func testReserveDaemonRecovery(t *testing.T, action string, ownerOverride ...str
 		}
 	}
 	alreadyRolledBack := action == "repair-rolled-back"
+	journalAbsent := action == "missing-journal"
 	if alreadyRolledBack {
 		oldPrefs, nextActive = nextPrefs, []byte("old\n")
 		oldDescription = nextDescription
@@ -220,7 +225,7 @@ func testReserveDaemonRecovery(t *testing.T, action string, ownerOverride ...str
 	if action == "source-reconfigure" {
 		intentAction = "source-replace"
 	}
-	if action == "orphan" || action == "source-orphan" || alreadyRolledBack {
+	if action == "orphan" || action == "source-orphan" || alreadyRolledBack || journalAbsent {
 		intentAction = "enable"
 	}
 	if compound {
@@ -259,6 +264,11 @@ func testReserveDaemonRecovery(t *testing.T, action string, ownerOverride ...str
 	if err := j.Close(); err != nil {
 		t.Fatal(err)
 	}
+	if journalAbsent {
+		if err := os.Rename(filepath.Join(root.Config(), reserve.TransactionJournalFile), filepath.Join(root.Config(), reserve.TransactionJournalFile)+".retained-evidence"); err != nil {
+			t.Fatal(err)
+		}
+	}
 	now := time.Now()
 	global := filepath.Join(root.Run(), "global-operation.json")
 	ownerAction := compat.ReserveModeAction
@@ -268,7 +278,7 @@ func testReserveDaemonRecovery(t *testing.T, action string, ownerOverride ...str
 	if len(ownerOverride) == 1 {
 		ownerAction = ownerOverride[0]
 	}
-	if err := platform.WriteJSONAtomic(global, compat.Holder{Scope: "operations", Action: ownerAction, BundleID: compat.ReserveOperationTarget, StartedAt: now, UpdatedAt: now, Pending: alreadyRolledBack, DaemonOwnedReserve: true}, 0600); err != nil {
+	if err := platform.WriteJSONAtomic(global, compat.Holder{Scope: "operations", Action: ownerAction, BundleID: compat.ReserveOperationTarget, StartedAt: now, UpdatedAt: now, Pending: alreadyRolledBack || journalAbsent, DaemonOwnedReserve: true}, 0600); err != nil {
 		t.Fatal(err)
 	}
 	oldOwner, _ := os.ReadFile(global)
@@ -394,7 +404,7 @@ func testReserveDaemonRecovery(t *testing.T, action string, ownerOverride ...str
 		}
 	}()
 	ready := false
-	if action == "orphan" || action == "source-orphan" || compoundForeign {
+	if action == "orphan" || action == "source-orphan" || compoundForeign || journalAbsent {
 		if compound {
 			orphan = sourceWork
 		}
@@ -410,8 +420,18 @@ func testReserveDaemonRecovery(t *testing.T, action string, ownerOverride ...str
 		if _, err := os.Lstat(root.DaemonSocket()); !os.IsNotExist(err) {
 			t.Fatal("orphan startup opened socket", err)
 		}
-		if _, err := os.Stat(orphan); err != nil {
-			t.Fatal("orphan deleted", err)
+		if !journalAbsent {
+			if _, err := os.Stat(orphan); err != nil {
+				t.Fatal("orphan deleted", err)
+			}
+		} else {
+			p := filepath.Join(root.Config(), reserve.TransactionJournalFile)
+			if _, err := os.Lstat(p); !os.IsNotExist(err) {
+				t.Fatal("journal recreated", err)
+			}
+			if _, err := os.Lstat(p + ".retained-evidence"); err != nil {
+				t.Fatal("saved evidence changed", err)
+			}
 		}
 		got, err := os.ReadFile(global)
 		if err != nil || !bytes.Equal(got, oldOwner) {
@@ -489,8 +509,9 @@ func testReserveDaemonRecovery(t *testing.T, action string, ownerOverride ...str
 		t.Fatal("recovered journal retained", err)
 	}
 	if alreadyRolledBack {
-		if _, err := os.Lstat(global); !os.IsNotExist(err) {
-			t.Fatal("recovered transaction retained its fence", err)
+		got, err := os.ReadFile(global)
+		if (err == nil && bytes.Equal(got, oldOwner)) || (err != nil && !os.IsNotExist(err)) {
+			t.Fatalf("recovered transaction retained its original fence: %v %s", err, got)
 		}
 	}
 	if compound {

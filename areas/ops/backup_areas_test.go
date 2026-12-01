@@ -20,6 +20,7 @@ import (
 	"github.com/BROadmin/broray/internal/cgi"
 	"github.com/BROadmin/broray/internal/compat"
 	"github.com/BROadmin/broray/internal/platform"
+	"github.com/BROadmin/broray/internal/queuereceipts"
 
 	_ "github.com/BROadmin/broray/areas/dns"
 	_ "github.com/BROadmin/broray/areas/ops"
@@ -37,6 +38,9 @@ func newWorld(t *testing.T) *world {
 	t.Helper()
 	root := platform.Root{Dir: t.TempDir()}
 	if err := root.EnsureDirs(); err != nil {
+		t.Fatal(err)
+	}
+	if err := queuereceipts.InitializeFresh(root); err != nil {
 		t.Fatal(err)
 	}
 	// servers run `xray run -test`; a stand-in binary accepts every config

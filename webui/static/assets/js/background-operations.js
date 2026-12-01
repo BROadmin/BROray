@@ -51,7 +51,8 @@
         renderStale = !!stale;
         var unknown = stale || !data || data.complete !== true || data.globalFence === "ambiguous";
         badge("bg-badge", unknown ? "Нужно проверить состояние" : active.length ? "Выполняется: " + active.length : waiting.length ? "В очереди: " + waiting.length : "Нет операций", unknown ? "warning" : active.length || waiting.length ? "loading" : "success");
-        text("bg-summary", unknown ? (snapshot ? "Не удалось обновить состояние. Ниже — последние полученные данные; они могут быть устаревшими." : "Не удалось получить состояние операций.") : active.length || waiting.length ? "Текущие задания BROray. В очереди: " + waiting.length + "." : "Активных фоновых операций нет.");
+        var receiptProofMissing=data && Array.isArray(data.errors) && data.errors.includes("RESERVE_RECEIPTS_UNCONFIRMED");
+        text("bg-summary", receiptProofMissing ? "Квитанции предыдущих запросов не подтверждены. Сохраните диагностику; повторное выполнение и автоматическая очистка недопустимы." : unknown ? (snapshot ? "Не удалось обновить состояние. Ниже — последние полученные данные; они могут быть устаревшими." : "Не удалось получить состояние операций.") : active.length || waiting.length ? "Текущие задания BROray. В очереди: " + waiting.length + "." : "Активных фоновых операций нет.");
         byId("bg-recover").hidden = !unknown && !active.some(function (op) { return op.ownerStatus !== "ACTIVE"; });
         byId("bg-history").hidden = !history.length;
         if (!history.length) { byId("bg-history").open=false; historyLimit=10; }
@@ -67,6 +68,11 @@
                 row.appendChild(node("strong",types[op.type] || "Фоновая операция"));
                 [["Источник",sources[op.source] || "Неизвестен"],["Этап",phases[op.phase] || "Неизвестен"],["Начало",date(op.startedAt)],["Владелец",op.ownerStatus === "ACTIVE" ? "Подтверждён" : "Требуется проверка"]].forEach(function (fact) { var div=node("div"); div.append(node("dt",fact[0]),node("dd",fact[1])); facts.append(div); });
                 row.appendChild(facts);
+                var blockedRequest = queue.find(function (item) {
+                    return item.reason === "reserve_recovery_required" && item.state === "running" &&
+                        ((item.operationId && item.operationId === op.operationId) || (item.requestId && item.requestId === op.requestId));
+                });
+                if (blockedRequest) row.appendChild(node("p",blockedRequest.message || "Изменения ожидают восстановления незавершённой операции. Откройте резервирование или диагностику.","section-note"));
                 if (op.type !== "route_operation" && op.cancelability === "cooperative" && op.operationId) {
                     var actions=node("div",undefined,"bg-actions"), button=node("button",op.cancelRequested ? "Остановка запрошена" : "Остановить операцию","button button-secondary");
                     button.type="button"; button.dataset.operation=op.operationId; button.disabled=busy || unknown || op.cancelRequested;
@@ -77,8 +83,9 @@
             function renderQueueRow(item, container) {
                 var row=node("article",undefined,"bg-operation"), facts=node("dl",undefined,"bg-facts");
                 if (item.requestId) row.dataset.requestId=item.requestId;
-                var label=item.state === "completed" ? "Завершено" : item.state === "cancelled" ? "Отменено" : item.state === "failed" ? "Ошибка" :
-                    item.reason === "automation_paused" ? "На паузе" : item.reason === "active_connection" ? "Отложено ради активного подключения" : "В очереди";
+                var uncertain=item.reason === "request_outcome_unconfirmed" || item.errorCode === "REQUEST_OUTCOME_UNCONFIRMED";
+                var label=uncertain ? "Результат не подтверждён" : item.state === "completed" ? "Завершено" : item.state === "cancelled" ? "Отменено" : item.state === "failed" ? "Ошибка" :
+                    item.reason === "reserve_recovery_required" ? "Ожидает восстановления незавершённой операции" : item.reason === "automation_paused" ? "На паузе" : item.reason === "active_connection" ? "Отложено ради активного подключения" : "В очереди";
                 row.appendChild(node("strong",types[item.type] || "Задание BROray"));
                 [["Состояние",label],["Источник",sources[item.source] || "Неизвестен"],
                  ["Приоритет",["Активное подключение","Переключение сервера","Ручное задание","Проверка серверов","Обновление подписок","Проверка DoT"][item.priority] || "Неизвестен"]].forEach(function (fact) {
@@ -88,6 +95,7 @@
                     var ended=node("div");ended.append(node("dt","Завершение"),node("dd",date(item.finishedAt)));facts.append(ended);
                 }
                 row.appendChild(facts);
+                if (uncertain) row.appendChild(node("p",item.message || "Предыдущий сеанс прерван. Запрос не повторяется; сохраните диагностику.","section-note"));
                 if (item.state === "queued" && /^q-[0-9a-f]{32}$/.test(item.requestId)) {
                     var button=node("button","Отменить задание","button button-secondary");
                     button.type="button";button.dataset.operation=item.requestId;button.disabled=busy || unknown;
@@ -146,7 +154,7 @@
             if (endpoint === "recover") message="Проверка завершена. Подтверждённые остаточные блокировки обработаны. Автоматика остаётся на паузе.";
             text("bg-feedback",message);
         } catch (error) {
-            var reasons={ACTIVE:"Операция ещё выполняется. Дождитесь её завершения и повторите проверку.",children_unconfirmed:"Завершение дочерних задач ещё не подтверждено. Повторите проверку после их завершения.",protected_recovery:"Осталось незавершённое изменение. Для маршрутов используйте существующие «Продолжить» или «Восстановить в Keenetic» после проверки блокировки.",legacy_owner_ambiguous:"У старой блокировки недостаточно сведений о владельце. Требуется восстановление совместимости с прежней версией.",updater_pending:"Есть незавершённое обновление BROray. Проверьте его состояние на странице обновления.",legacy_domain_pending:"Сохранилась блокировка прежнего механизма операций. Требуется проверка совместимости.",domain_pending:"Есть незавершённая операция. Проверьте состояние на соответствующей странице.",AMBIGUOUS:"Не удалось подтвердить владельца операции.",publication_unconfirmed:"Завершение сохранения данных не подтверждено.",orphan_unconfirmed:"Завершение одной из задач не подтверждено."};
+            var reasons={reserve_receipts_unconfirmed:"Квитанции предыдущих запросов не подтверждены; автоматическое восстановление недоступно.",ACTIVE:"Операция ещё выполняется. Дождитесь её завершения и повторите проверку.",children_unconfirmed:"Завершение дочерних задач ещё не подтверждено. Повторите проверку после их завершения.",protected_recovery:"Осталось незавершённое изменение. Для маршрутов используйте существующие «Продолжить» или «Восстановить в Keenetic» после проверки блокировки.",legacy_owner_ambiguous:"У старой блокировки недостаточно сведений о владельце. Требуется восстановление совместимости с прежней версией.",updater_pending:"Есть незавершённое обновление BROray. Проверьте его состояние на странице обновления.",legacy_domain_pending:"Сохранилась блокировка прежнего механизма операций. Требуется проверка совместимости.",domain_pending:"Есть незавершённая операция. Проверьте состояние на соответствующей странице.",AMBIGUOUS:"Не удалось подтвердить владельца операции.",publication_unconfirmed:"Завершение сохранения данных не подтверждено.",orphan_unconfirmed:"Завершение одной из задач не подтверждено."};
             var detail=error.data && reasons[error.data.result];
             text("bg-feedback",endpoint === "recover" ? (!error.data || (!detail && error.data.errorCode !== "RECOVERY_BLOCKED") ? "Ответ на запрос восстановления не получен. Обновите состояние, чтобы проверить результат." : (error.data && error.data.automationPaused === true ? "Автоматика на паузе. " : "")+"Блокировка сохранена. "+(detail || "Восстановление не подтверждено.")+" Скачайте диагностический отчёт.") : error.status === 409 ? "Операция перешла на защищённый этап или занята другой задачей. Обновите состояние." : "Запрос не подтверждён. Обновите состояние перед повторным действием.");
         } finally { busy=false; await refresh(); await journal(); }

@@ -18,7 +18,7 @@ var errReserveRollbackVPNVerified = errors.New("RESERVE_ROLLBACK_VPN_VERIFIED")
 // A stopped hot exit supplies its guarded config installer. Metadata restoration
 // uses only the description service and the proven ownership of the proxy.
 func (s *svc) rollbackReserveMetadata(ctx context.Context, j *reserve.TransactionJournal, record reserve.TransactionRecord, plan reserveRuntimePlan, currentRuntime func() bool, verifyPrevious func(context.Context) error, restoreConfig func(context.Context, []byte) error) error {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
 	hot := restoreConfig != nil
 	unchangedConfig := bytes.Equal(record.Previous.Config.Data, record.Next.Config.Data)

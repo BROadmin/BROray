@@ -1,5 +1,7 @@
 package xray
 
+import "context"
+
 // RuntimeSnapshot is a process-local observation, not permission to signal.
 // Its private owner identity is deliberately lost by serialization.
 type RuntimeSnapshot struct {
@@ -15,6 +17,20 @@ func (p *Process) RuntimeSnapshot() RuntimeSnapshot {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.runtimeSnapshotLocked()
+}
+
+// GuardCurrentRuntime serializes a bounded local finalization with supervisor
+// changes. The callback must not invoke Process methods or perform network I/O.
+func (p *Process) GuardCurrentRuntime(ctx context.Context, expected RuntimeSnapshot, finalize func() error) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if !expected.Running || !expected.Wanted || finalize == nil || p.runtimeSnapshotLocked() != expected {
+		return ErrRuntimeChanged
+	}
+	return finalize()
 }
 
 func (p *Process) runtimeSnapshotLocked() RuntimeSnapshot {

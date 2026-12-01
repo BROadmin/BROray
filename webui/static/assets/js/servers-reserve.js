@@ -2,7 +2,7 @@
     "use strict";
     var ui = window.BROrayUI, latest = null, summary = null, ready = false;
     var dirty = false, draftRevision = null, busy = false, pending = false;
-    var unknown = false, receiptError = false, sequence = 0, desired = null;
+    var unknown = false, receiptError = false, repairBusy = false, sequence = 0, desired = null;
     var selectionOpen = false, selectionBusy = false;
     var selects = ["reserve-primary", "reserve-backup-1", "reserve-backup-2"];
     var roster = ["", "", ""], rows = new Map(), groups = new Map(), sourceLabel;
@@ -74,13 +74,14 @@
         rebuildOptions();
         draftRevision = settings.revision; dirty = false;
     }
-    function blocked() { return !latest || latest.paused || latest.recoveryRequired || busy || unknown || receiptError; }
+    function blocked() { return !latest || latest.paused || latest.recoveryRequired || busy || repairBusy || unknown || receiptError; }
     function repairRequired() { return !!latest && latest.runtimeRepairRequired === true; }
+    function transactionRecoveryAvailable() { return !!latest && latest.transactionRecoveryAvailable === true; }
     function automationMode() {
         if (unknown || receiptError) return {label: "Режим не подтверждён", tone: "unknown"};
+        if (latest && latest.recoveryRequired) return {label: "Требуется восстановление", tone: "warning"};
         if (pending) return {label: "Ожидание операции", tone: "loading"};
         if (!latest) return {label: "Получение состояния…", tone: "loading"};
-        if (latest.recoveryRequired) return {label: "Требуется восстановление", tone: "warning"};
         var label;
         if (latest.settings.enabled) {
             if (repairRequired()) return {label: "Резервирование · требуется восстановление", tone: "warning"};
@@ -122,8 +123,9 @@
         });
         element("reserve-save").disabled = disabled || enabled || !dirty || !summary;
         element("reserve-cancel").disabled = busy || !dirty;
-        element("reserve-repair").hidden = !needsRepair;
-        element("reserve-repair").disabled = disabled || !needsRepair;
+        var transaction = transactionRecoveryAvailable();
+        element("reserve-repair").hidden = !transaction && !needsRepair;
+        element("reserve-repair").disabled = transaction ? repairBusy || (busy && !pending && !selectionBusy) || unknown || receiptError : disabled || !needsRepair;
         var mode = automationMode();
         text("server-automation-mode", mode.label);
         element("server-automation-mode").className = "status-badge status-" + mode.tone;
@@ -132,7 +134,8 @@
         renderSelection();
     }
     function describe() {
-        if (latest.recoveryRequired) return "Требуется восстановление незавершённой операции. Изменения временно недоступны.";
+        if (transactionRecoveryAvailable()) return latest.recoveryNextStep || "Переключение осталось незавершённым. Можно проверить восстановление без прерывания VPN.";
+        if (latest.recoveryRequired) return latest.recoveryNextStep || "Требуется восстановление незавершённой операции. Изменения временно недоступны.";
         if (latest.paused) return "Операции временно приостановлены.";
         if (repairRequired()) {
             if (outsideRoster(latest.activeServerId)) return "Служебная проверка отсутствует. При восстановлении BROray проверит серверы сохранённого состава по порядку и подключит первый доступный.";
@@ -183,6 +186,10 @@
     }
     async function operation(result) {
         if (result.state === "queued" || result.state === "running") {
+            if (result.reason === "reserve_recovery_required") {
+                await readStatus(false);
+                reserveStatus(result.message || "Ожидает восстановления незавершённой операции."); render(); return;
+            }
             reserveStatus(result.state === "queued" ? "Запрос принят в очередь. Ожидание выполнения." : "Изменение режима выполняется."); render(); return;
         }
         if (!["completed", "failed", "cancelled"].includes(result.state)) {
@@ -192,7 +199,8 @@
         var confirmed = await readStatus(false);
         busy = false;
         if (confirmed) {
-            if (result.state !== "completed") reserveStatus(("Изменение режима не выполнено. " + describe()).trim());
+            if (result.errorCode === "REQUEST_OUTCOME_UNCONFIRMED") reserveStatus(result.message || "Результат предыдущего запроса не подтверждён. Показано текущее состояние; запрос не повторялся. Сохраните диагностику.");
+            else if (result.state !== "completed") reserveStatus(("Изменение режима не выполнено. " + describe()).trim());
             else if (latest.settings.enabled !== desired) reserveStatus("Операция завершена, но режим уже изменён. Показано текущее состояние.");
         }
         desired = null; render();
@@ -351,9 +359,10 @@
         text("reserve-selection-preview", "Запрос в очереди…");
         render();
         try {
-            await ui.followQueued(now ? "/api/servers/activate.cgi" : "/api/servers/reserve-selection.cgi", id, function (result) {
+            await ui.followQueued(now ? "/api/servers/activate.cgi" : "/api/servers/reserve-selection.cgi", id, async function (result) {
                 if (result.state === "queued" || result.state === "running") {
-                    text("reserve-selection-preview", ui.queueLabel(result));
+                    if (result.reason === "reserve_recovery_required") { await readStatus(false); render(); }
+                    text("reserve-selection-preview", result.message || ui.queueLabel(result));
                     return;
                 }
                 ui.toast(result.message || ui.queueLabel(result), result.state === "completed" ? "success" : "warning");
@@ -391,7 +400,33 @@
         element("reserve-roster-form").addEventListener("submit", save);
         element("reserve-enabled").addEventListener("change", toggle);
         element("reserve-refresh").addEventListener("click", refresh);
-        element("reserve-repair").addEventListener("click", function () {
+        element("reserve-repair").addEventListener("click", async function () {
+            if (transactionRecoveryAvailable() && !repairBusy && (!busy || pending || selectionBusy) && !unknown && !receiptError) {
+                repairBusy = true; busy = true;
+                reserveStatus("Проверяем состояние резервирования…");
+                render();
+                var failure = "";
+                var opts = {method:"POST",headers:{"X-BROray-Request":"operations","X-BROray-Origin":window.location.origin},body:{}};
+                try {
+                    await request("/api/servers/reserve-recover.cgi", opts);
+                } catch (error) {
+                    var detail = error && error.payload && error.payload.error;
+                    var confirmation = detail && detail.code === "RESERVE_RECOVERY_CONFIRM_RESTART" && detail.details && detail.details.confirmRestartFor;
+                    if (typeof confirmation === "string" && /^[0-9a-f]{64}$/.test(confirmation)) {
+                        var restore = await window.BROrayDialogs.confirm({title:"Восстановить предыдущий сервер", confirmText:"Восстановить", message:message(error)});
+                        if (restore) {
+                            opts.body = {confirmRestartFor:confirmation};
+                            try { await request("/api/servers/reserve-recover.cgi", opts); }
+                            catch (retryError) { failure = message(retryError); }
+                        }
+                    } else if (!confirmation) { failure = message(error); }
+                }
+                var confirmed = await readStatus(false);
+                repairBusy = false; busy = pending || selectionBusy;
+                if (confirmed) reserveStatus(latest.recoveryRequired ? (failure || describe()) : "Резервирование восстановлено.");
+                render();
+                return;
+            }
             if (!blocked() && repairRequired()) return follow(true, latest.settings.revision);
         });
         element("reserve-cancel").addEventListener("click", function () { return readStatus(true); });

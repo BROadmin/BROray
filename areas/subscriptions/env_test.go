@@ -19,6 +19,7 @@ import (
 	"github.com/BROadmin/broray/internal/cgi"
 	"github.com/BROadmin/broray/internal/compat"
 	"github.com/BROadmin/broray/internal/platform"
+	"github.com/BROadmin/broray/internal/queuereceipts"
 )
 
 type env struct {
@@ -39,6 +40,9 @@ func newEnv(t *testing.T) *env {
 	t.Helper()
 	root := platform.Root{Dir: t.TempDir()}
 	if err := root.EnsureDirs(); err != nil {
+		t.Fatal(err)
+	}
+	if err := queuereceipts.InitializeFresh(root); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())

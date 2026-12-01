@@ -6,8 +6,8 @@ const rev='a'.repeat(64),rev2='b'.repeat(64);
 const settings=(enabled=false)=>({schemaVersion:1,enabled,primaryServerId:'a',backupServerIds:['b'],revision:rev,configured:true});
 const status=(enabled=false,autoSwitchEnabled=false)=>({settings:settings(enabled),autoSwitchEnabled,activeServerId:'a',paused:false,recoveryRequired:false,checking:false,state:null});
 const settle=async()=>{for(let i=0;i<10;i++)await new Promise(r=>setImmediate(r));};
-async function fixture(saved=null){
- const nodes=new Map(),calls=[],writes=[],handlers={},selectionCalls=[],confirmations=[];let data=status(),fail=false,listener=null,pending=saved,hold=null,confirm=true,onConfirm=null;
+async function fixture(saved=null,initialStatus=null){
+ const nodes=new Map(),calls=[],writes=[],handlers={},selectionCalls=[],confirmations=[];let data=initialStatus||status(),fail=false,listener=null,pending=saved,hold=null,confirm=true,onConfirm=null,onPost=null;
  function makeNode(id,tagName){return {id,tagName,value:'',checked:false,disabled:false,indeterminate:false,content:'',children:[],attributes:{},events:{},
  get textContent(){return this.children.length?this.children.map(child=>child.textContent).join(''):this.content;},
  set textContent(value){this.content=value;this.children=[];},
@@ -15,14 +15,30 @@ async function fixture(saved=null){
  async fire(n){return this.events[n]?.({preventDefault(){},target:this});}};}
  function node(id){if(!nodes.has(id))nodes.set(id,makeNode(id));return nodes.get(id);}
  const document={readyState:'complete',hidden:false,getElementById:node,createElement(tagName){return makeNode('',tagName);},addEventListener(n,f){handlers[n]=f;}};
- const ui={toast(){},queueLabel(row){return row.state;},async followQueued(url,id,fn,selection){selectionCalls.push({url,id,selection});fn({state:'queued'});},async apiRequest(url,opts){calls.push({url,opts});if(opts?.method==='POST')return {ok:true};if(hold){const h=hold;hold=null;return h;}if(fail)throw Error('readback failed');return JSON.parse(JSON.stringify(data));},
+ const ui={toast(){},queueLabel(row){return row.state;},async followQueued(url,id,fn,selection){selectionCalls.push({url,id,selection});fn({state:'queued'});},async apiRequest(url,opts){calls.push({url,opts});if(opts?.method==='POST')return onPost ? onPost(url,opts) : {ok:true};if(hold){const h=hold;hold=null;return h;}if(fail)throw Error('readback failed');return JSON.parse(JSON.stringify(data));},
  readReserveModeRequest(){return pending;},followReserveMode(enabled,revision,fn){writes.push({enabled,revision});listener=fn;if(enabled!==null)pending={enabled,expectedRevision:revision,nonce:'c'.repeat(32)};fn({state:'queued'});return Promise.resolve({state:'queued'});}};
  const window={BROrayUI:ui,BROrayDialogs:{async confirm(options){confirmations.push(options);if(onConfirm)onConfirm();return confirm;}},location:{origin:'http://router.test'}};
  vm.runInNewContext(fs.existsSync(file)?fs.readFileSync(file,'utf8'):'',{window,document,BROrayUI:ui,AbortController,setTimeout,clearTimeout,setInterval(){return 1;},clearInterval(){}});
  assert.equal(typeof window.BROrayReserve?.updateSummary,'function','reserve panel consumer is absent');
  window.BROrayReserve.updateSummary({servers:[{id:'a',name:'Main'},{id:'b',name:'Backup'},{id:'c',name:'Third'}],activeServer:{id:'a'}});await settle();
- return {node,calls,writes,selectionCalls,confirmations,open(id){window.BROrayReserve.openSelection(id);},cancelConfirmation(){confirm=false;},whileConfirm(fn){onConfirm=fn;},update(servers){window.BROrayReserve.updateSummary({servers}, row=>row.sourceLabel);},async refresh(){await node('reserve-refresh').fire('click');await settle();},data(v){data=v;},fail(){fail=true;},hold(p){hold=p;},async terminal(state){pending=null;listener({state});await settle();},async unknown(){listener({state:'unknown'});await settle();}};
+ return {node,calls,writes,selectionCalls,confirmations,open(id){window.BROrayReserve.openSelection(id);},cancelConfirmation(){confirm=false;},whileConfirm(fn){onConfirm=fn;},post(fn){onPost=fn;},update(servers){window.BROrayReserve.updateSummary({servers}, row=>row.sourceLabel);},async refresh(){await node('reserve-refresh').fire('click');await settle();},data(v){data=v;},fail(){fail=true;},hold(p){hold=p;},async terminal(state,detail={}){pending=null;listener({state,...detail});await settle();},async notify(result){await listener(result);await settle();},async unknown(){listener({state:'unknown'});await settle();}};
 }
+test('retained switch offers online recovery while editing stays blocked', async()=>{
+ const f=await fixture();f.data({...status(true),recoveryRequired:true,transactionRecoveryAvailable:true});await f.refresh();
+ assert.equal(f.node('reserve-enabled').disabled,true);assert.equal(f.node('reserve-repair').hidden,false);assert.equal(f.node('reserve-repair').disabled,false);
+ f.post((url,options)=>{assert.equal(url,'/api/servers/reserve-recover.cgi');assert.equal(JSON.stringify(options.body),'{}');f.data(status(true));return {ok:true};});
+ await f.node('reserve-repair').fire('click');assert.equal(f.node('reserve-repair').hidden,true);assert.match(f.node('reserve-status').textContent,/восстановлено/);assert.equal(f.writes.length,0);
+});
+test('restart uses the transaction token only after user consent', async()=>{
+ for(const consent of [false,true]){
+  const f=await fixture(),token='e'.repeat(64),posts=[];
+  f.data({...status(true),recoveryRequired:true,transactionRecoveryAvailable:true});await f.refresh();
+  if(!consent)f.cancelConfirmation();
+  f.post((url,options)=>{posts.push(JSON.stringify(options.body));if(posts.length===1){const error=new Error('Возможен обрыв');error.payload={error:{code:'RESERVE_RECOVERY_CONFIRM_RESTART',message:'Возможен обрыв',details:{confirmRestartFor:token}}};throw error;}f.data(status(true));return {ok:true};});
+  await f.node('reserve-repair').fire('click');assert.equal(f.confirmations.length,1);
+  assert.deepEqual(posts,consent?['{}',JSON.stringify({confirmRestartFor:token})]:['{}']);
+ }
+});
 test('unified card shows four confirmed modes, roles and separately retained toggles',async()=>{
  const f=await fixture();
  for(const [reserve,auto,mode] of [[true,true,'Резервирование + автовыбор'],[false,false,'Ручной режим'],[false,true,'Автовыбор'],[true,false,'Резервирование']]){
@@ -210,4 +226,61 @@ test('reserve panel groups main choices and saves the exact selected configurati
  await f.node('reserve-backup-2').fire('change');
  await f.node('reserve-roster-form').fire('submit');
  assert.equal(f.calls.find(c=>c.opts?.method==='POST').opts.body.primaryServerId, 'main-json');
+});
+
+test('r17 pending mode without proof explains diagnostic step',async()=>{
+ const f=await fixture(),next='Сохраните диагностику. Владелец и журнал должны быть подтверждены до штатного восстановления.';
+ f.data({...status(false),recoveryRequired:true,transactionRecoveryAvailable:false,recoveryAction:'servers:reserve-mode',recoveryReason:'RESERVE_RECOVERY_PROOF_UNAVAILABLE',recoveryNextStep:next});await f.refresh();
+ assert.equal(f.node('reserve-enabled').disabled,true);assert.equal(f.node('reserve-repair').hidden,true);assert.equal(f.node('reserve-status').textContent,next);assert.equal(f.calls.filter(c=>c.opts?.method==='POST').length,0);
+});
+test('r17 selection retry explains possible interruption',async()=>{
+ const f=await fixture(),next='Проверьте восстановление предыдущих настроек; VPN может ненадолго прерваться.';
+ f.data({...status(true),recoveryRequired:true,transactionRecoveryAvailable:true,recoveryAction:'servers:reserve-select',recoveryNextStep:next});await f.refresh();assert.equal(f.node('reserve-repair').hidden,false);assert.equal(f.node('reserve-status').textContent,next);
+});
+
+
+test('r17 interrupted durable receipt never claims mode was not executed',async()=>{
+ const f=await fixture();
+ f.node('reserve-enabled').checked=true;await f.node('reserve-enabled').fire('change');
+ const message='Предыдущий сеанс прерван. Результат исходного запроса не подтверждён; сохраните диагностику.';
+ f.data(status(true));
+ await f.terminal('failed',{errorCode:'REQUEST_OUTCOME_UNCONFIRMED',reason:'request_outcome_unconfirmed',message});
+ assert.doesNotMatch(f.node('reserve-status').textContent,/изменение режима не выполнено/i);
+ assert.match(f.node('reserve-status').textContent,/не подтверждён|диагностик/i);
+ assert.equal(f.writes.length,1,'status refresh must not execute another mutation');
+ assert.equal(f.node('reserve-enabled').checked,true,'current confirmed mode is still rendered');
+});
+
+
+test('r17 supported recovery remains usable while an admitted mode waits behind its fence',async()=>{
+ const saved={enabled:true,expectedRevision:rev,nonce:'d'.repeat(32)};
+ const f=await fixture(saved,{...status(true),recoveryRequired:true,transactionRecoveryAvailable:true,recoveryAction:'servers:reserve-mode',recoveryReason:'RESERVE_SELECTION_ROLLBACK_REQUIRED',recoveryNextStep:'Восстановите подтверждённую транзакцию.'});
+ assert.equal(f.node('reserve-enabled').disabled,true,'queued intent still blocks another mutation');
+ assert.equal(f.node('reserve-repair').hidden,false);
+ assert.equal(f.node('reserve-repair').disabled,false,'a waiting request cannot disable the recovery needed to unblock itself');
+ let release;f.post(()=>new Promise(r=>release=r));
+ const first=f.node('reserve-repair').fire('click');await settle();
+ assert.equal(f.calls.filter(c=>c.opts?.method==='POST').length,1);
+ assert.equal(f.calls.find(c=>c.opts?.method==='POST').url,'/api/servers/reserve-recover.cgi');
+ assert.equal(f.node('reserve-repair').disabled,true,'an actual recovery in flight cannot be duplicated');
+ await f.node('reserve-repair').fire('click');
+ assert.equal(f.calls.filter(c=>c.opts?.method==='POST').length,1);
+ f.data(status(true));release({ok:true});await first;await settle();
+ assert.equal(f.node('reserve-enabled').disabled,true,'the original admitted request still needs its terminal receipt');
+ assert.equal(f.writes.every(r=>r.enabled===null&&r.revision===null),true,'resume observes the same nonce and never admits another mode');
+ await f.terminal('completed');
+ assert.equal(f.node('reserve-enabled').disabled,false);
+});
+
+
+test('r17 running mode observer refreshes recovery status without admitting more work',async()=>{
+ const saved={enabled:true,expectedRevision:rev,nonce:'d'.repeat(32)},f=await fixture(saved,status(true));
+ assert.equal(f.node('reserve-repair').hidden,true);
+ f.data({...status(true),recoveryRequired:true,transactionRecoveryAvailable:true,recoveryAction:'servers:reserve-mode'});
+ await f.notify({state:'running',reason:'reserve_recovery_required',message:'Ожидает восстановления незавершённой операции.'});
+ assert.equal(f.node('reserve-repair').hidden,false);
+ assert.equal(f.node('reserve-repair').disabled,false);
+ assert.equal(f.node('server-automation-mode').textContent,'Требуется восстановление');
+ assert.match(f.node('reserve-status').textContent,/Ожидает восстановления/);
+ assert.equal(f.calls.filter(c=>c.opts?.method==='POST').length,0);
 });

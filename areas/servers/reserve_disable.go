@@ -60,11 +60,17 @@ func (s *svc) disableReserve(ctx context.Context, binding reserveActiveBinding, 
 	if !unchanged() {
 		return errReserveRuntime
 	}
+	rollbackOwner, _ := s.d.Lock.Current()
 	j, err := reserve.OpenTransactionJournal(s.d.Root)
 	if err != nil {
 		return err
 	}
-	defer j.Close()
+	retained := false
+	defer func() {
+		if !retained {
+			_ = j.Close()
+		}
+	}()
 	id, err := j.Begin(ctx, reserve.TransactionFiles{Config: binding.plan.config, Preferences: nextBytes, Active: active}, reserve.TransactionIntent{
 		Action: "disable", Authority: compat.SHA256Hex([]byte(binding.identity + revision)),
 		InterfaceName: before.Interface.Name, Upstream: before.Interface.Upstream.String(),
@@ -78,20 +84,30 @@ func (s *svc) disableReserve(ctx context.Context, binding reserveActiveBinding, 
 				return
 			}
 			if rollbackRecord.ID != "" {
-				rollbackErr := s.rollbackReserveMetadata(ctx, j, rollbackRecord, binding.plan, func() bool {
-					return s.d.App != nil && s.d.App.Xray == binding.process && binding.process.RuntimeSnapshot() == binding.snapshot && s.reserveCoreMatches(binding.target.Process)
-				}, func(ctx context.Context) error {
-					proof, err := s.verifyReserveCommit(ctx, binding, "BROray - mix-auto")
-					if err != nil || proof.Interface.Name != before.Interface.Name || proof.Interface.Upstream != before.Interface.Upstream || proof.Listener != before.Listener {
-						return errReserveRuntime
+				var rollbackErr error
+				retry := func(retryCtx context.Context) error {
+					return s.rollbackReserveMetadata(retryCtx, j, rollbackRecord, binding.plan, func() bool {
+						return s.d.App != nil && s.d.App.Xray == binding.process && binding.process.RuntimeSnapshot() == binding.snapshot && s.reserveCoreMatches(binding.target.Process)
+					}, func(ctx context.Context) error {
+						proof, err := s.verifyReserveCommit(ctx, binding, "BROray - mix-auto")
+						if err != nil || proof.Interface.Name != before.Interface.Name || proof.Interface.Upstream != before.Interface.Upstream || proof.Listener != before.Listener {
+							return errReserveRuntime
+						}
+						return nil
+					}, nil)
+				}
+				rollbackErr = s.runReserveRollback(ctx, j, rollbackOwner, func(rollbackCtx context.Context) error {
+					if err := j.RequirePreparedRecovery(context.WithoutCancel(rollbackCtx)); err != nil {
+						return err
 					}
-					return nil
-				}, nil)
+					return retry(rollbackCtx)
+				})
 				if rollbackErr == nil {
 					retErr = errors.Join(errReserveModeRolledBack, retErr)
 					return
 				}
 				retErr = errors.Join(retErr, errReserveRollbackUnconfirmed, rollbackErr)
+				retained = s.retainReserveMetadata(j, rollbackRecord.ID, retry)
 			}
 			retErr = errors.Join(errReserveTransactionPending, retErr)
 		}()
@@ -103,6 +119,9 @@ func (s *svc) disableReserve(ctx context.Context, binding reserveActiveBinding, 
 	if err != nil || r.Previous.Config.SHA256 != binding.plan.configSHA ||
 		!bytes.Equal(r.Previous.Preferences.Data, prefBytes) || !bytes.Equal(r.Previous.Active.Data, active) || !unchanged() {
 		return errReserveRuntime
+	}
+	if err := j.CapturePreparedRecovery(ctx, r); err != nil {
+		return err
 	}
 	rollbackRecord = r
 	if err := j.InstallSelection(ctx, id); err != nil {

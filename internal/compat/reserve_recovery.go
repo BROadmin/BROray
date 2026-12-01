@@ -9,6 +9,7 @@ import (
 
 	"github.com/BROadmin/broray/internal/platform"
 	"github.com/BROadmin/broray/internal/strictjson"
+	"github.com/BROadmin/broray/modules/reserve"
 )
 
 const ReserveModeAction = "servers:reserve-mode"
@@ -21,6 +22,114 @@ const SourceRemovalAction = "subscriptions:remove-source"
 const SourceRefreshAction = "subscriptions:refresh"
 const SourceProfileApplyAction = "subscriptions:apply-profile"
 const ReserveOperationTarget = "reserve"
+
+// PendingReserveTransaction reports every retained reserve-domain owner. It
+// grants no recovery authority and never adopts an ambiguous/on-disk owner.
+func (g *GlobalLock) PendingReserveTransaction() (Holder, bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.ambiguous || !g.daemonOwned || g.cur == nil || !g.cur.Pending ||
+		!g.cur.DaemonOwnedReserve || !daemonReserveHolder(g.cur) {
+		return Holder{}, false
+	}
+	return *g.cur, true
+}
+
+func (g *GlobalLock) PendingReserveSwitch() (Holder, bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.ambiguous || !g.daemonOwned || g.cur == nil || !g.cur.Pending ||
+		!g.cur.DaemonOwnedReserve || !daemonReserveHolder(g.cur) || g.cur.Action != ReserveSwitchAction {
+		return Holder{}, false
+	}
+	return *g.cur, true
+}
+
+// FinishReserveSwitch preserves the exact in-process fence until a verified
+// journal finalization succeeds. The callback must not call GlobalLock methods.
+func (g *GlobalLock) FinishReserveSwitch(root platform.Root, daemon *platform.Lock, owner Holder, finish func() error) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if !daemon.Owns(root.DaemonLock()) || !g.daemonOwned || g.ambiguous || g.cur == nil || *g.cur != owner ||
+		!owner.Pending || !owner.DaemonOwnedReserve || !daemonReserveHolder(&owner) || owner.Action != ReserveSwitchAction ||
+		g.file != filepath.Join(root.Run(), "global-operation.json") || g.ownerMatchesLocked() != nil || finish == nil {
+		return ErrReserveTransactionPending
+	}
+	// Retain both kernel locks throughout the local finalization. Never adopt a
+	// launcher or installer operation that starts while online proof is running.
+	installer, err := platform.TryLockNoFollow(root.InstallerLock())
+	if err != nil {
+		return err
+	}
+	defer installer.Release()
+	launcher, err := platform.TryLockNoFollow(root.LauncherLock())
+	if err != nil {
+		return err
+	}
+	defer launcher.Release()
+	if err := CheckSourceSyncWorkspaces(root); err != nil {
+		return err
+	}
+	if err := reserve.CheckProbeWorkspaces(root); err != nil {
+		return err
+	}
+	if err := finish(); err != nil {
+		return err
+	}
+	if !daemon.Owns(root.DaemonLock()) || !installer.Owns(root.InstallerLock()) || !launcher.Owns(root.LauncherLock()) || !g.releaseLocked() {
+		return ErrReserveTransactionPending
+	}
+	return platform.SyncDir(root.Run())
+}
+
+func (g *GlobalLock) FinishReserveSelection(root platform.Root, daemon *platform.Lock, original Holder, finish func(func() error) error) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if !daemon.Owns(root.DaemonLock()) || !g.daemonOwned || g.ambiguous || g.cur == nil ||
+		!g.cur.Pending || !g.cur.DaemonOwnedReserve || !daemonReserveHolder(g.cur) ||
+		(original.Action != ReserveModeAction && original.Action != ReserveSelectAction) ||
+		g.cur.Action != original.Action || g.cur.Scope != original.Scope || g.cur.BundleID != original.BundleID ||
+		g.cur.token != original.token || g.cur.StartedAt != original.StartedAt ||
+		g.file != filepath.Join(root.Run(), "global-operation.json") || g.ownerMatchesLocked() != nil || finish == nil {
+		return ErrReserveTransactionPending
+	}
+	installer, err := platform.TryLockNoFollow(root.InstallerLock())
+	if err != nil {
+		return err
+	}
+	defer installer.Release()
+	launcher, err := platform.TryLockNoFollow(root.LauncherLock())
+	if err != nil {
+		return err
+	}
+	defer launcher.Release()
+	if err := CheckSourceSyncWorkspaces(root); err != nil {
+		return err
+	}
+	if err := reserve.CheckProbeWorkspaces(root); err != nil {
+		return err
+	}
+	check := func() error {
+		if !daemon.Owns(root.DaemonLock()) || !installer.Owns(root.InstallerLock()) || !launcher.Owns(root.LauncherLock()) {
+			return ErrReserveTransactionPending
+		}
+		if g.ownerMatchesLocked() != nil {
+			g.ambiguous = true
+			return ErrReserveTransactionPending
+		}
+		return nil
+	}
+	if err := check(); err != nil {
+		return err
+	}
+	if err := finish(check); err != nil {
+		return err
+	}
+	if check() != nil || !g.releaseLocked() {
+		return ErrReserveTransactionPending
+	}
+	return platform.SyncDir(root.Run())
+}
 
 func daemonReserveHolder(h *Holder) bool {
 	return h.Scope == "operations" && h.BundleID == ReserveOperationTarget &&
@@ -115,6 +224,10 @@ func (g *GlobalLock) reconcileDaemonReserve(root platform.Root, guard *platform.
 	}
 	if sourceProfile && h.Action != SourceProfileApplyAction {
 		return fail
+	}
+	// Absence is not a commit/rollback receipt for a retained selection owner.
+	if !pending && !profile && !sourceProfile && (h.Action == ReserveModeAction || h.Action == ReserveSelectAction || h.Action == ReserveSwitchAction) {
+		return errors.New("reserve recovery journal absent; retained owner requires diagnosis")
 	}
 	if g.cur != nil {
 		if err := g.ownerMatchesLocked(); err != nil {

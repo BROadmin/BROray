@@ -109,6 +109,8 @@
         } finally { clearTimeout(timer); }
     }
     function queueLabel(result) {
+        if (result && (result.errorCode === "REQUEST_OUTCOME_UNCONFIRMED" || result.reason === "request_outcome_unconfirmed")) return result.message || "Результат запроса не подтверждён";
+        if (result && result.reason === "reserve_recovery_required") return result.message || "Ожидает восстановления незавершённой операции";
         if (result && result.state === "queued") {
             if (result.reason === "automation_paused") return "На паузе";
             if (result.reason === "active_connection") return "Отложено ради активного подключения";

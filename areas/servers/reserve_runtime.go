@@ -225,7 +225,7 @@ func (s *svc) probeReserveRuntimeWith(ctx context.Context, binding reserveActive
 }
 
 func (s *svc) reserveRuntimeFence(ctx context.Context) bool {
-	return ctx.Err() == nil && compat.FenceHeld(ctx) && s.d.Queue != nil && (!s.d.Queue.Paused() || ctx.Value(reserveModeContextKey{}) == true) && !s.coreMaintenanceBlocked()
+	return ctx.Err() == nil && compat.FenceHeld(ctx) && s.d.Queue != nil && (ctx.Value(reserveModeContextKey{}) == true || !s.d.Queue.Paused()) && !s.coreMaintenanceBlocked()
 }
 
 func reserveRosterContains(p reservePreferencesSnapshot, id string) bool {

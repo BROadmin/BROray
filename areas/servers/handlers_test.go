@@ -18,6 +18,7 @@ import (
 	"github.com/BROadmin/broray/internal/cgi"
 	"github.com/BROadmin/broray/internal/compat"
 	"github.com/BROadmin/broray/internal/platform"
+	"github.com/BROadmin/broray/internal/queuereceipts"
 )
 
 type fakeEnv struct {
@@ -38,6 +39,9 @@ func newEnv(t *testing.T) *fakeEnv {
 	t.Helper()
 	root := platform.Root{Dir: t.TempDir()}
 	if err := root.EnsureDirs(); err != nil {
+		t.Fatal(err)
+	}
+	if err := queuereceipts.InitializeFresh(root); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.MkdirAll(filepath.Join(root.Data(), "config", "system"), 0o700); err != nil {

@@ -17,6 +17,7 @@ import (
 	"github.com/BROadmin/broray/internal/compat"
 	"github.com/BROadmin/broray/internal/installer"
 	"github.com/BROadmin/broray/internal/platform"
+	"github.com/BROadmin/broray/internal/queuereceipts"
 )
 
 // testArea installs a fresh ops area on a temporary root (no App: no
@@ -32,6 +33,9 @@ func testArea(t *testing.T) *area {
 func testAreaCtx(t *testing.T, root platform.Root) (*area, context.CancelFunc) {
 	t.Helper()
 	if err := root.EnsureDirs(); err != nil {
+		t.Fatal(err)
+	}
+	if err := queuereceipts.InitializeFresh(root); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())

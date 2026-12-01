@@ -22,6 +22,7 @@ import (
 	"github.com/BROadmin/broray/internal/installer"
 	"github.com/BROadmin/broray/internal/installstats"
 	"github.com/BROadmin/broray/internal/platform"
+	"github.com/BROadmin/broray/internal/queuereceipts"
 	"github.com/BROadmin/broray/internal/update"
 )
 
@@ -51,6 +52,8 @@ func main() {
 		} else {
 			fmt.Println("BROray " + app.Version)
 		}
+	case "capabilities":
+		printJSON(map[string]int{"operationReceiptsABI": queuereceipts.ABI})
 	case "launcher":
 		os.Exit(runLauncher(root, os.Args[2:]))
 	case "worker":

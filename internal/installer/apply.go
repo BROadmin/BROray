@@ -159,6 +159,10 @@ func Apply(o ApplyOptions) (res ApplyResult) {
 			"Не удалось проверить текущий бинарник BROray; обновление не начато."))
 	}
 	j.OwnedVersions = ownedVersionsForOperation(pj, from, j.PreviousSHA256, j.Mode == "switch")
+	receipts, receiptErr := planReceiptMigration(o.Root, oldBin, j.PreviousSHA256)
+	if receiptErr != nil {
+		return failed(JFailed, update.Errorf("UPDATE_RECEIPTS_UNCONFIRMED", receiptErr, "Квитанции запросов не подтверждены; обновление не начато. Сохраните диагностику."))
+	}
 	verDir := filepath.Join(o.Root.Versions(), to)
 
 	// --- staging -------------------------------------------------------
@@ -224,6 +228,12 @@ func Apply(o ApplyOptions) (res ApplyResult) {
 	}
 
 	// --- switching -----------------------------------------------------
+	if dl == nil || !dl.Owns(o.Root.DaemonLock()) || !lock.Owns(o.Root.InstallerLock()) {
+		return abortBeforeSwitch(o, j, dl, errors.New("UPDATE_RECEIPTS_UNCONFIRMED: migration ownership unavailable"))
+	}
+	if err := receipts.initialize(); err != nil {
+		return abortBeforeSwitch(o, j, dl, update.Errorf("UPDATE_RECEIPTS_UNCONFIRMED", err, "Квитанции запросов изменились или не подтверждены; предыдущая версия сохранена."))
+	}
 	if err := j.set(o.Root, JSwitching); err != nil {
 		return abortBeforeSwitch(o, j, dl, err)
 	}

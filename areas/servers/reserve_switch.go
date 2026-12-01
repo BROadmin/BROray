@@ -92,15 +92,16 @@ func (s *svc) switchReserve(ctx context.Context, m *reserveMonitor, result reser
 	}
 	// These checks contain no Process calls and may run under its mutex in
 	// the local installation callback. Runtime proof is checked separately.
-	inputs := func(active, revision string) bool {
+	inputsFor := func(checkCtx context.Context, active, revision string) bool {
 		for id, plan := range plans {
 			plan.revision = revision
-			if !s.reservePlanInputs(ctx, plan, true, id == active) {
+			if !s.reservePlanInputs(checkCtx, plan, true, id == active) {
 				return false
 			}
 		}
 		return true
 	}
+	inputs := func(active, revision string) bool { return inputsFor(ctx, active, revision) }
 	ready := func() bool {
 		now := time.Now()
 		v := m.state.Samples[intent.To]
@@ -155,6 +156,7 @@ func (s *svc) switchReserve(ctx context.Context, m *reserveMonitor, result reser
 		}
 	}
 	nextRevision := reservePreferencesRevision(nextBytes, true)
+	rollbackOwner, _ := s.d.Lock.Current()
 	j, err := reserve.OpenTransactionJournal(s.d.Root)
 	if err != nil {
 		return err
@@ -174,8 +176,13 @@ func (s *svc) switchReserve(ctx context.Context, m *reserveMonitor, result reser
 				return
 			}
 			if replaced.Running {
-				restored, rollbackErr := s.rollbackReserveSwitch(ctx, j, rollbackRecord, guard, replaced, target, hot, func() bool {
-					return (inputs("", prefs.Revision) || inputs("", nextRevision)) && sameReceipt()
+				var restored reserveActiveBinding
+				rollbackErr := s.runReserveRollback(ctx, j, rollbackOwner, func(rollbackCtx context.Context) error {
+					var err error
+					restored, err = s.rollbackReserveSwitch(rollbackCtx, j, rollbackRecord, guard, replaced, target, hot, func(rollbackCtx context.Context) bool {
+						return (inputsFor(rollbackCtx, "", prefs.Revision) || inputsFor(rollbackCtx, "", nextRevision)) && sameReceipt()
+					})
+					return err
 				})
 				if rollbackErr == nil {
 					m.state, _ = reserve.Advance(m.state, reserve.Event{Kind: "switch-result", Token: intent.Token, Verified: true, Success: false, CurrentID: intent.From, CurrentIdentity: restored.identity}, time.Now(), reserve.DefaultPolicy())
@@ -195,7 +202,11 @@ func (s *svc) switchReserve(ctx context.Context, m *reserveMonitor, result reser
 		return err
 	}
 	r, err := j.Read(ctx)
-	if err != nil || r.Previous.Config.SHA256 != guard.plan.configSHA || !bytes.Equal(r.Previous.Preferences.Data, prefBytes) || !current() || !sameReceipt() {
+	if err != nil || r.ID != id || r.Previous.Config.SHA256 != guard.plan.configSHA || !bytes.Equal(r.Previous.Preferences.Data, prefBytes) {
+		return errReserveRuntime
+	}
+	m.recovery = &reserveSwitchRecovery{record: r, previous: guard}
+	if !current() || !sameReceipt() {
 		return errReserveRuntime
 	}
 	rollbackRecord = r
@@ -241,6 +252,7 @@ func (s *svc) switchReserve(ctx context.Context, m *reserveMonitor, result reser
 		case <-time.After(20 * time.Millisecond):
 		}
 	}
+	m.recovery.next = binding
 	err = j.Confirm(ctx, id, func(ctx context.Context, r reserve.TransactionRecord) error {
 		if !inputs(intent.To, nextRevision) || !autoPolicyCurrent() || !sameReceipt() || r.ID != id {
 			return errReserveRuntime
@@ -254,6 +266,7 @@ func (s *svc) switchReserve(ctx context.Context, m *reserveMonitor, result reser
 	if err != nil {
 		return err
 	}
+	m.recovery = nil
 	m.activeEvidence.Store(nil)
 	m.state, _ = reserve.Advance(m.state, reserve.Event{Kind: "switch-result", Token: intent.Token, Verified: true, Success: true, CurrentID: intent.To, CurrentIdentity: binding.identity}, time.Now(), reserve.DefaultPolicy())
 	m.binding, m.lastFailure = &binding, nil

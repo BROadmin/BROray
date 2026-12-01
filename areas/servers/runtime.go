@@ -41,6 +41,7 @@ type svc struct {
 	reserveSelectionProbe func(context.Context, string) (reserve.Sample, error)
 	reserveHotExperiment  bool
 	reserveHotProbe       func(context.Context, reserve.ProbeTarget) reserve.ProbeOutcome
+	reserveRecoveryProbe  func(context.Context, reserveActiveBinding) bool
 
 	loopRunning    atomic.Bool
 	monitorRunning atomic.Bool
@@ -56,6 +57,7 @@ func newSvc(d *compat.Deps) *svc {
 	s.readWANOutage = confirmedWANOutage
 	s.reserveSelectionProbe = s.probeReserveSelection
 	s.reserveHotProbe = reserve.Probe
+	s.reserveRecoveryProbe = s.probeRestoredReserveTraffic
 	s.ping = execPing
 	s.xrayProcess = s.findXray
 	s.socksListening = procSocksListening

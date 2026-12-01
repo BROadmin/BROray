@@ -13,18 +13,21 @@ import (
 )
 
 type reserveMonitor struct {
-	autoChoiceCursor int
-	mu               sync.Mutex
-	owner            *svc
-	scheduler        reserve.ProbeScheduler
-	state            reserve.State
-	binding          *reserveActiveBinding
-	activeEvidence   atomic.Pointer[reserveConnectionEvidence]
-	lastFailure      *reserveActiveBinding
-	blocked          bool
-	authority        string
-	retryRevision    string
-	retryAfter       time.Time
+	autoChoiceCursor  int
+	mu                sync.Mutex
+	owner             *svc
+	scheduler         reserve.ProbeScheduler
+	state             reserve.State
+	binding           *reserveActiveBinding
+	activeEvidence    atomic.Pointer[reserveConnectionEvidence]
+	lastFailure       *reserveActiveBinding
+	blocked           bool
+	authority         string
+	retryRevision     string
+	retryAfter        time.Time
+	recovery          *reserveSwitchRecovery
+	selectionRecovery *reserveSelectionRecovery
+	recoveryRetry     time.Time
 }
 
 type reserveConnectionEvidence struct {

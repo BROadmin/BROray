@@ -18,6 +18,7 @@ import (
 // Install copies the test executable. Only its external daemon startup is
 // substituted; filesystem installation and the Unix HTTP boundary are real.
 func TestMain(m *testing.M) {
+	r17ReceiptChild()
 	if os.Getenv("BRORAY_INSTALL_TEST_CHILD") == "1" && len(os.Args) > 1 {
 		if os.Args[1] == "start" || (len(os.Args) > 2 && os.Args[1] == "ctl" && os.Args[2] == "recover") {
 			os.Exit(0)

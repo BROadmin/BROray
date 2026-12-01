@@ -17,7 +17,7 @@ type dpiReconciler interface {
 }
 
 func TestDPIRecoveryOwnerClass(t *testing.T) {
-	for _, action := range []string{"servers:dpi-profile", ReserveModeAction, ReserveSwitchAction, SourceRemovalAction, SourceRefreshAction, "servers:activate"} {
+	for _, action := range []string{"servers:dpi-profile", ReserveModeAction, ReserveSelectAction, ReserveSwitchAction, SourceRemovalAction, SourceRefreshAction, "servers:activate"} {
 		for _, dpi := range []bool{false, true} {
 			for _, pending := range []bool{false, true} {
 				t.Run(action+"/"+map[bool]string{false: "selection", true: "dpi"}[dpi]+"/"+map[bool]string{false: "idle", true: "pending"}[pending], func(t *testing.T) {
@@ -61,7 +61,8 @@ func TestDPIRecoveryOwnerClass(t *testing.T) {
 					}
 					matches := (action == "servers:dpi-profile") == dpi
 					known := action != "servers:activate"
-					if matches && known {
+					missingSelection := !dpi && !pending && (action == ReserveModeAction || action == ReserveSelectAction || action == ReserveSwitchAction)
+					if matches && known && !missingSelection {
 						if err != nil || !called {
 							t.Fatal("matching recovery refused", err)
 						}
@@ -72,7 +73,7 @@ func TestDPIRecoveryOwnerClass(t *testing.T) {
 						if called {
 							t.Fatal("wrong recovery callback invoked")
 						}
-						if pending && err == nil {
+						if (pending || missingSelection) && err == nil {
 							t.Fatal("pending journal borrowed wrong owner")
 						}
 						got, e := os.ReadFile(path)

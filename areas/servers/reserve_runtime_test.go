@@ -33,6 +33,11 @@ func newReserveRuntimeFixture(t *testing.T) reserveRuntimeFixture {
 
 func newReserveRuntimeFixtureWithLinks(t *testing.T, primary, backup string) reserveRuntimeFixture {
 	t.Helper()
+	return newReserveRuntimeFixtureWithCore(t, primary, backup, false)
+}
+
+func newReserveRuntimeFixtureWithCore(t *testing.T, primary, backup string, linkCore bool) reserveRuntimeFixture {
+	t.Helper()
 	e := newEnv(t)
 	a := e.addServer(t, primary)
 	b := e.addServer(t, backup)
@@ -40,12 +45,19 @@ func newReserveRuntimeFixtureWithLinks(t *testing.T, primary, backup string) res
 		t.Fatal(err)
 	}
 	writeReserveAutomatic(t, e, a, b, true)
-	core, err := os.ReadFile(os.Getenv("BRORAY_XRAY_BIN"))
-	if err != nil {
-		t.Fatal("pinned official core fixture required: ", err)
-	}
-	if err := os.WriteFile(e.d.Root.XrayBinary(), core, 0700); err != nil {
-		t.Fatal(err)
+	corePath := os.Getenv("BRORAY_XRAY_BIN")
+	if linkCore {
+		if err := os.Link(corePath, e.d.Root.XrayBinary()); err != nil {
+			t.Fatal("link pinned read-only fixture core: ", err)
+		}
+	} else {
+		core, err := os.ReadFile(corePath)
+		if err != nil {
+			t.Fatal("pinned official core fixture required: ", err)
+		}
+		if err := os.WriteFile(e.d.Root.XrayBinary(), core, 0700); err != nil {
+			t.Fatal(err)
+		}
 	}
 	p := xray.NewProcess(e.d.Root)
 	e.d.App = &app.App{Root: e.d.Root, Xray: p}

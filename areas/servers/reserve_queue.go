@@ -89,6 +89,21 @@ func (s *svc) handleReserveMode(c *cgi.Req) {
 		bad()
 		return
 	}
+	if _, known := s.d.Queue.Lookup(nonce); !known {
+		// A pre-ledger request cannot acquire a fabricated new receipt after
+		// upgrading. Its old opaque token is explicitly expired, not retried.
+		raw, readErr := readReservePreferencesBytes(reservePreferencesFile(s.d))
+		legacyRevision := ""
+		if readErr == nil {
+			legacyRevision = compat.SHA256Hex(append([]byte("reserve-file\x00"), raw...))
+		} else if errors.Is(readErr, os.ErrNotExist) {
+			legacyRevision = compat.SHA256Hex([]byte("reserve-absent\x00"))
+		}
+		if revision == legacyRevision {
+			cgi.WriteErr(c.W, cgi.E(409, "SETTINGS_CHANGED", "Запрос предыдущего сеанса не подтверждён. Сохраните диагностику и обновите состояние; старый запрос не выполнялся повторно."))
+			return
+		}
+	}
 	mode := "off:"
 	if enabled {
 		mode = "on:"
@@ -169,6 +184,10 @@ func (s *svc) resetReserveMonitor() {
 	m := s.reserveMon
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.reset()
+}
+
+func (m *reserveMonitor) reset() {
 	m.activeEvidence.Store(nil)
 	// Cleanup uncertainty is never cleared by changing preferences.
 	if m.blocked {
@@ -180,6 +199,12 @@ func (s *svc) resetReserveMonitor() {
 	m.lastFailure = nil
 	m.retryRevision = ""
 	m.retryAfter = time.Time{}
+	if m.selectionRecovery != nil {
+		_ = m.selectionRecovery.journal.Close()
+		m.selectionRecovery = nil
+	}
+	m.recovery = nil
+	m.recoveryRetry = time.Time{}
 }
 
 func (s *svc) reserveQueueError(t *compat.Task, err error) error {
@@ -261,7 +286,11 @@ func (s *svc) reserveLoop(ctx context.Context) {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	for {
-		if err := s.enqueueReserveDue(); err != nil {
+		if _, pending := s.d.Lock.PendingReserveTransaction(); pending {
+			if !s.d.Queue.Paused() {
+				_ = s.recoverReserveSwitch(ctx, true, "")
+			}
+		} else if err := s.enqueueReserveDue(); err != nil {
 			s.logf("RESERVE_MONITOR_ENQUEUE=UNCONFIRMED")
 		}
 		select {
@@ -286,12 +315,35 @@ func (s *svc) reserveStatus() (any, error) {
 			repairRequired = !present
 		}
 	}
+	owner, pending := s.d.Lock.PendingReserveTransaction()
+	receiptRecovery := s.d.Queue.ReserveReceiptsRecoveryRequired()
+	_, switchPending := s.d.Lock.PendingReserveSwitch()
 	status := map[string]any{"settings": prefs, "activeServerId": active, "paused": s.d.Queue.Paused(),
-		"recoveryRequired": s.d.Lock.Ambiguous(), "runtimeRepairRequired": repairRequired,
+		"recoveryRequired": pending || receiptRecovery || s.d.Lock.Ambiguous(), "runtimeRepairRequired": repairRequired,
+		"transactionRecoveryAvailable": switchPending,
+		"recoveryAction":               owner.Action, "recoveryReason": "", "recoveryNextStep": "",
 		"autoSwitchEnabled": s.reserveStatusAutoSwitch(), "checking": true, "state": nil}
+	if s.d.Lock.Ambiguous() {
+		status["recoveryReason"] = "RESERVE_RECOVERY_OWNER_UNCONFIRMED"
+		status["recoveryNextStep"] = "Владелец операции не подтверждён. Сохраните диагностику; изменения заблокированы до штатного восстановления."
+	}
+	if pending && !switchPending {
+		status["recoveryReason"] = "RESERVE_RECOVERY_PROOF_UNAVAILABLE"
+		status["recoveryNextStep"] = "Сохраните диагностику. Владелец и журнал должны быть подтверждены до штатного восстановления."
+	}
+	if receiptRecovery && !pending && !s.d.Lock.Ambiguous() {
+		status["transactionRecoveryAvailable"] = false
+		status["recoveryReason"] = "RESERVE_RECEIPTS_UNCONFIRMED"
+		status["recoveryNextStep"] = "Квитанции предыдущих запросов не подтверждены. Сохраните диагностику; повторное выполнение и автоматическая очистка недопустимы."
+	}
 	m := s.reserveMon
 	if !m.mu.TryLock() {
 		return status, nil
+	}
+	if pending && m.selectionRecovery != nil && m.selectionRecovery.owner.Action == owner.Action && m.selectionRecovery.owner.StartedAt == owner.StartedAt {
+		status["transactionRecoveryAvailable"] = true
+		status["recoveryReason"] = "RESERVE_SELECTION_ROLLBACK_REQUIRED"
+		status["recoveryNextStep"] = "Проверьте восстановление предыдущих настроек; VPN может ненадолго прерваться."
 	}
 	state, err := json.Marshal(m.state)
 	blocked := m.blocked
@@ -299,7 +351,7 @@ func (s *svc) reserveStatus() (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	status["recoveryRequired"] = blocked || s.d.Lock.Ambiguous()
+	status["recoveryRequired"] = pending || receiptRecovery || blocked || s.d.Lock.Ambiguous()
 	status["checking"], status["state"] = false, json.RawMessage(state)
 	return status, nil
 }

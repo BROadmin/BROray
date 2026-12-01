@@ -158,7 +158,7 @@
         }
         active = data.activeServer;
         severity = severityOf(data);
-        setStatus("home-servers-status", data.connectionState === "connected" && severity === "ok" ? "Подключено" : labelOf(severity), toneOf(severity));
+        setStatus("home-servers-status", data.reserveRecovery && data.reserveRecovery.required ? "Требуется восстановление" : data.connectionState === "connected" && severity === "ok" ? "Подключено" : labelOf(severity), toneOf(severity));
         setText("home-server-name", active ? active.name || active.id : firstReason(data, "Активный сервер не выбран."));
         setText("home-servers-total", data.total);
         qualityText = active ? formatPing(active.quality) : "—";

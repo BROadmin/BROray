@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/BROadmin/broray/internal/platform"
+	"github.com/BROadmin/broray/internal/queuereceipts"
 	"github.com/BROadmin/broray/internal/update"
 )
 
@@ -48,6 +49,9 @@ func fixture(t *testing.T) (platform.Root, string) {
 	t.Cleanup(func() { Opt = old })
 	root := platform.Root{Dir: filepath.Join(opt, "broray")}
 	if err := root.EnsureDirs(); err != nil {
+		t.Fatal(err)
+	}
+	if err := queuereceipts.InitializeFresh(root); err != nil {
 		t.Fatal(err)
 	}
 	cfg := platform.DefaultConfig()

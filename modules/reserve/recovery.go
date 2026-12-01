@@ -13,7 +13,7 @@ import (
 type RestoreTransactionInterface func(context.Context, TransactionRecord, []byte) error
 
 func RecoverTransaction(ctx context.Context, root platform.Root, guard *platform.Lock, restore RestoreTransactionInterface) error {
-	return recoverTransaction(ctx, root, guard, restore, nil)
+	return recoverTransaction(ctx, root, guard, restore, nil, false)
 }
 
 // SourceCatalogRecovery runs while the daemon and native recovery guards are
@@ -25,10 +25,16 @@ func RecoverSourceProfileTransaction(ctx context.Context, root platform.Root, gu
 	if catalog == nil {
 		return ErrTransactionUnconfirmed
 	}
-	return recoverTransaction(ctx, root, guard, restore, catalog)
+	return recoverTransaction(ctx, root, guard, restore, catalog, false)
 }
 
-func recoverTransaction(ctx context.Context, root platform.Root, guard *platform.Lock, restore RestoreTransactionInterface, catalog SourceCatalogRecovery) error {
+// RecoverRequiredTransaction is the daemon's retained selection-owner path.
+// A disappeared journal cannot turn that owner into a successful no-op.
+func RecoverRequiredTransaction(ctx context.Context, root platform.Root, guard *platform.Lock, restore RestoreTransactionInterface) error {
+	return recoverTransaction(ctx, root, guard, restore, nil, true)
+}
+
+func recoverTransaction(ctx context.Context, root platform.Root, guard *platform.Lock, restore RestoreTransactionInterface, catalog SourceCatalogRecovery, required bool) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
@@ -81,6 +87,9 @@ func recoverTransaction(ctx context.Context, root platform.Root, guard *platform
 		return err
 	}
 	if !pending {
+		if required {
+			return ErrTransactionUnconfirmed
+		}
 		if catalog != nil {
 			return catalog(nil, check, check)
 		}
