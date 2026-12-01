@@ -31,8 +31,9 @@ type area struct {
 	d   *compat.Deps
 	now func() time.Time
 
-	page    *pageOps
-	cleanMu sync.Mutex
+	page             *pageOps
+	cleanMu          sync.Mutex
+	updateScheduleMu sync.Mutex
 
 	collMu    sync.Mutex
 	collLast  map[string]collectResult // last collector result per module

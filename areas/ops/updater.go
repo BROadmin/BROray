@@ -180,6 +180,9 @@ func registerBROray() {
 	cgi.RegisterRaw("/api/broray/update-status.cgi", func(c *cgi.Req) {
 		writeC(c.W, 200, current().page.status())
 	})
+	cgi.RegisterRaw("/api/broray/update-schedule.cgi", func(c *cgi.Req) {
+		current().handleUpdateSchedule(c)
+	}, cgi.Methods("GET", "POST"), cgi.Limit(4096), cgi.TooLarge(tooLarge413))
 	cgi.RegisterRaw("/api/broray/update-check.cgi", func(c *cgi.Req) {
 		if !requireBROrayOrigin(c) {
 			return
