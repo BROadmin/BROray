@@ -1,19 +1,115 @@
 package ops
 
 import (
+	"bufio"
+	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/BROadmin/broray/internal/compat"
 	"github.com/BROadmin/broray/internal/installer"
 	"github.com/BROadmin/broray/internal/platform"
+	"golang.org/x/sys/unix"
 )
 
+func TestPreviousCleanupHoldExecutable(t *testing.T) {
+	if os.Getenv("BRORAY_TEST_PREVIOUS_EXECUTABLE") != "fixture" {
+		return
+	}
+	fmt.Println("cleanup-executable-ready")
+	time.Sleep(15 * time.Second)
+}
+
+func TestCleanupPreviousVersionRejectsLateExecution(t *testing.T) {
+	a := testArea(t)
+	const rel = "versions/3.5.10"
+	path := filepath.Join(a.d.Root.Dir, rel)
+	if err := os.Mkdir(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	binary := filepath.Join(path, "broray")
+	if err := os.WriteFile(binary, raw, 0700); err != nil {
+		t.Fatal(err)
+	}
+	var candidates []cleanupLine
+	a.candidate(&candidates, "previousVersion", path)
+	if len(candidates) != 1 {
+		t.Fatalf("test fixture not planned: %v", candidates)
+	}
+	// Start the exact inode after the candidate was pinned and before unlink.
+	cmd := exec.Command(binary, "-test.run=^TestPreviousCleanupHoldExecutable$")
+	cmd.Env = append(os.Environ(), "BRORAY_TEST_PREVIOUS_EXECUTABLE=fixture")
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+	})
+	ready := make(chan string, 1)
+	go func() {
+		scan := bufio.NewScanner(out)
+		_ = scan.Scan()
+		ready <- scan.Text()
+	}()
+	select {
+	case msg := <-ready:
+		if msg != "cleanup-executable-ready" {
+			t.Fatalf("unexpected child response: %q", msg)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("could not establish execution of the previous inode")
+	}
+	if err := a.removeCleanup(candidates[0]); !errors.Is(err, unix.ETXTBSY) {
+		t.Fatalf("cleanup did not establish executable exclusion after preview: %v", err)
+	}
+	if _, err := os.Stat(binary); err != nil {
+		t.Fatalf("previous executable was affected: %v", err)
+	}
+}
+
 func TestCleanupPreviousVersionRequiresOptInAndCommittedJournal(t *testing.T) {
+	testCleanupPreviousVersion(t, false)
+}
+
+func TestCleanupPreviousVersionReportsSplitVolume(t *testing.T) {
+	testCleanupPreviousVersion(t, true)
+}
+
+func testCleanupPreviousVersion(t *testing.T, splitVolume bool) {
+	t.Helper()
 	a := testArea(t)
 	root := a.d.Root
+	if splitVolume {
+		if err := unix.Mount("tmpfs", root.Versions(), "tmpfs", unix.MS_NODEV, "size=8m"); err != nil {
+			if errors.Is(err, unix.EPERM) {
+				t.Skipf("mount test requires a private Linux VM: %v", err)
+			}
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := unix.Unmount(root.Versions(), 0); err != nil {
+				t.Error(err)
+			}
+		})
+	}
 	addVersion := func(version string) string {
 		t.Helper()
 		path := filepath.Join(root.Versions(), version)
@@ -42,12 +138,13 @@ func TestCleanupPreviousVersionRequiresOptInAndCommittedJournal(t *testing.T) {
 	}
 	writeJournal()
 	const preview = "/api/broray/cleanup-plan.cgi"
+	const optIn = `{"temp":false,"backups":false,"routeBackups":false,"logs":false,"previousVersion":true}`
 	if normal := call(t, "POST", preview, cleanupTempOnly, brorayHdr); normal.Code != 200 || strings.Contains(normal.Raw, "versions/"+old) {
 		t.Fatalf("default plan included the previous version: %d %s", normal.Code, normal.Raw)
 	}
 	plan := func() string {
 		t.Helper()
-		r := call(t, "POST", preview, `{"temp":false,"backups":false,"routeBackups":false,"logs":false,"previousVersion":true}`, brorayHdr)
+		r := call(t, "POST", preview, optIn, brorayHdr)
 		if r.Code != 200 || data(r)["candidateCount"] != float64(1) || !strings.Contains(r.Raw, `"category":"previousVersion"`) ||
 			!strings.Contains(r.Raw, "versions/"+old) || strings.Contains(r.Raw, "versions/"+current) {
 			t.Fatalf("opt-in plan did not identify precisely the owned previous version: %d %s", r.Code, r.Raw)
@@ -56,6 +153,23 @@ func TestCleanupPreviousVersionRequiresOptInAndCommittedJournal(t *testing.T) {
 	}
 	confirm := func(token string) resp {
 		return call(t, "POST", "/api/broray/cleanup.cgi", `{"token":"`+token+`"}`, brorayHdr)
+	}
+	if splitVolume {
+		previousPath := filepath.Join(root.Versions(), old)
+		mirror := t.TempDir()
+		if err := os.WriteFile(filepath.Join(mirror, "broray"), []byte("owned fixture "+old), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := unix.Mount(mirror, previousPath, "", unix.MS_BIND, ""); err != nil {
+			t.Fatal(err)
+		}
+		mounted := call(t, "POST", preview, optIn, brorayHdr)
+		if err := unix.Unmount(previousPath, 0); err != nil {
+			t.Fatal(err)
+		}
+		if mounted.Code != 200 || data(mounted)["candidateCount"] != float64(0) {
+			t.Fatalf("mounted previous slot was eligible despite matching bytes: %d %s", mounted.Code, mounted.Raw)
+		}
 	}
 	token := plan()
 	j.State = installer.JPrepared
@@ -75,19 +189,26 @@ func TestCleanupPreviousVersionRequiresOptInAndCommittedJournal(t *testing.T) {
 		t.Fatalf("a new journal with the same directory candidates was not detected: %d %s", refused.Code, refused.Raw)
 	}
 	token = plan()
-	l, err := platform.TryLock(root.LauncherLock())
-	if err != nil {
-		t.Fatal(err)
+	for _, lockPath := range []string{root.LauncherLock(), root.InstallerLock()} {
+		l, err := platform.TryLock(lockPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		refused := confirm(token)
+		if err := l.Release(); err != nil {
+			t.Fatal(err)
+		}
+		if refused.Code != 409 || errCode(refused) != "CLEANUP_OPERATION_BUSY" {
+			t.Fatalf("%s did not block cleanup: %d %s", filepath.Base(lockPath), refused.Code, refused.Raw)
+		}
 	}
-	refused := confirm(token)
-	if err := l.Release(); err != nil {
-		t.Fatal(err)
-	}
-	if refused.Code != 409 || errCode(refused) != "CLEANUP_OPERATION_BUSY" {
-		t.Fatalf("direct launcher did not block cleanup: %d %s", refused.Code, refused.Raw)
-	}
-	if done := confirm(token); done.Code != 200 || data(done)["deletedCount"] != float64(1) {
+	done := confirm(token)
+	if done.Code != 200 || data(done)["deletedCount"] != float64(1) {
 		t.Fatalf("confirmed previous version was not removed: %d %s", done.Code, done.Raw)
+	}
+	measured, hasSeparate := data(done)["previousVersionAvailableChangeBytes"]
+	if hasSeparate != splitVolume || splitVolume && measured != float64(os.Getpagesize()) {
+		t.Fatalf("invalid measured volume delta: %d %s", done.Code, done.Raw)
 	}
 	if _, err := os.Stat(filepath.Join(root.Versions(), old)); !os.IsNotExist(err) {
 		t.Fatalf("previous directory still exists: %v", err)

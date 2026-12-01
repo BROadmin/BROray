@@ -433,6 +433,15 @@ func (a *area) cleanupHandler(c *cgi.Req) {
 	var deleted, freed int64
 	failed := ""
 	availableBefore, measuredBefore := cleanupDiskAvailable(a.d.Root.Dir)
+	var versionVolume string
+	var versionAvailableBefore int64
+	var measuredVersionBefore bool
+	if journalProof != "" {
+		versionVolume = a.separateVersionVolume()
+		if versionVolume != "" {
+			versionAvailableBefore, measuredVersionBefore = cleanupDiskAvailable(versionVolume)
+		}
+	}
 	duplicates := make(map[string]string)
 	for _, l := range parseList(list) {
 		if l.category == "geodata" && l.kind == "consolidate" {
@@ -472,6 +481,11 @@ func (a *area) cleanupHandler(c *cgi.Req) {
 		"completedAt": compat.StampUTC(a.now())}
 	if availableAfter, ok := cleanupDiskAvailable(a.d.Root.Dir); measuredBefore && ok {
 		result["availableChangeBytes"] = availableAfter - availableBefore
+	}
+	if measuredVersionBefore {
+		if availableAfter, ok := cleanupDiskAvailable(versionVolume); ok {
+			result["previousVersionAvailableChangeBytes"] = availableAfter - versionAvailableBefore
+		}
 	}
 	cgi.WriteOK(c.W, result)
 }

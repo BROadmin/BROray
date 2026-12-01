@@ -926,6 +926,8 @@
     function renderCleanupPlan(plan) {
         var list = byId("cleanup-candidates");
         var badge = byId("cleanup-state");
+        var previousSummary = byId("cleanup-previous-summary");
+        var versionVolume = byId("cleanup-version-volume");
 
         state.cleanupPlan = plan;
         setText("cleanup-count", plan.candidateCount || 0);
@@ -933,11 +935,17 @@
         setText("cleanup-bytes", formatBytes(plan.estimatedBytes));
         setText("cleanup-expiry", "действует " + (plan.ttlSeconds || 120) + " секунд");
         list.replaceChildren();
+        if (previousSummary) previousSummary.hidden = true;
+        if (versionVolume) versionVolume.hidden = true;
         (plan.candidates || []).forEach(function (candidate) {
             var item = document.createElement("li");
             var path = document.createElement("code");
             var size = document.createElement("span");
             var version = previousCleanupVersion(candidate);
+            if (version && previousSummary) {
+                previousSummary.textContent = "Предыдущая версия BROray " + version + " · " + formatBytes(candidate.sizeBytes);
+                previousSummary.hidden = false;
+            }
 
             path.textContent = candidate.kind === "consolidate"
                 ? "Объединить геоданные · " + candidate.path
@@ -1041,12 +1049,23 @@
             var measured = typeof result.availableChangeBytes === "number";
             var delta = measured ? result.availableChangeBytes : (result.freedBytes || 0);
             var space = (delta < 0 ? "−" : "") + formatBytes(Math.abs(delta));
+            var versionDelta = result.previousVersionAvailableChangeBytes;
+            var separate = typeof versionDelta === "number";
+            var versionSpace = separate ? (versionDelta < 0 ? "−" : "") + formatBytes(Math.abs(versionDelta)) : "";
+            var previousSummary = byId("cleanup-previous-summary");
+            var versionVolume = byId("cleanup-version-volume");
+            if (previousSummary) previousSummary.hidden = true;
+            if (versionVolume) {
+                versionVolume.hidden = !separate;
+                if (separate) versionVolume.textContent = "Изменение свободного места в разделе версий: " + versionSpace + ".";
+            }
             setText("cleanup-count", (result.deletedCount || 0) + (result.consolidatedCount || 0));
             setText("cleanup-bytes-label", measured ? "Изменение свободного места" : "Размер удалённых файлов");
             setText("cleanup-bytes", space);
             setText("cleanup-expiry", "завершено");
             byId("cleanup-candidates").replaceChildren();
-            toast(measured ? "Очистка завершена. Изменение свободного места: " + space + "." : "Очистка завершена.", "success");
+            toast("Очистка завершена." + (separate ? " Изменение свободного места в разделе версий: " + versionSpace + "." :
+                measured ? " Изменение свободного места: " + space + "." : ""), "success");
         } catch (error) {
             invalidateCleanupPlan();
             showPageError(errorMessage(error));

@@ -169,6 +169,19 @@ func (a *area) removeCleanup(l cleanupLine) error {
 		return err
 	}
 	defer h.close()
+	if l.category == "previousVersion" {
+		// Linux denies this non-truncating open for a running ELF. Holding the
+		// writable descriptor also keeps a new exec from racing the deletion.
+		fd, err := unix.Openat(int(h.file.Fd()), "broray", unix.O_WRONLY|unix.O_NONBLOCK|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+		if err != nil {
+			return fmt.Errorf("previous executable unavailable for cleanup: %w", err)
+		}
+		defer unix.Close(fd)
+		var binary unix.Stat_t
+		if err := unix.Fstat(fd, &binary); err != nil || binary.Mode&unix.S_IFMT != unix.S_IFREG {
+			return errors.New("previous executable changed before cleanup")
+		}
+	}
 	st, size, identity, err := h.describe()
 	if err != nil {
 		return err

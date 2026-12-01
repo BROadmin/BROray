@@ -9,6 +9,7 @@ import (
 	"github.com/BROadmin/broray/internal/installer"
 	"github.com/BROadmin/broray/internal/platform"
 	"github.com/BROadmin/broray/internal/strictjson"
+	"golang.org/x/sys/unix"
 )
 
 // Previous-version cleanup shares the same locks as direct and WebUI updates.
@@ -30,6 +31,15 @@ func (a *area) tryPreviousVersionLocks() (func(), bool) {
 		_ = install.Release()
 		_ = launcher.Release()
 	}, true
+}
+
+func (a *area) separateVersionVolume() string {
+	var root, versions unix.Stat_t
+	location := a.d.Root.Versions()
+	if unix.Stat(a.d.Root.Dir, &root) == nil && unix.Stat(location, &versions) == nil && root.Dev != versions.Dev {
+		return location
+	}
+	return ""
 }
 
 func (a *area) addPreviousVersion(lines *[]cleanupLine) string {
