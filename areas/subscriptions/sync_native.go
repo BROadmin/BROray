@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -141,10 +142,25 @@ func (s *svc) planNativeRefresh(subID string, stage []servers.Record, enabled bo
 			p.dpiChanged = append(p.dpiChanged, r)
 		}
 	}
+	backups, reserveErr := servers.SavedBackupIDs(s.d)
+	if reserveErr != nil {
+		p.result.ReserveImpact = "unconfirmed"
+	}
 	for _, o := range olds {
 		next, kept := finalByID[o.file.id]
 		if !kept {
 			p.result.Removed++
+		}
+		if slices.Contains(backups, o.file.id) {
+			switch {
+			case policy != "replace":
+				p.result.ReserveImpact = "partial"
+			case !kept:
+				p.result.ReserveImpact = "missing"
+				p.result.ReserveMissing++
+			case p.result.ReserveImpact == "":
+				p.result.ReserveImpact = "retained"
+			}
 		}
 		removed := !kept || (!enabled && o.side == "live")
 		settingsChanged := kept && configHash(o.file.rec) != configHash(next)

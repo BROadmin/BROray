@@ -2731,7 +2731,10 @@ body.modal-open {
     background: var(--ui-surface-muted);
     font-size: 13px;
     line-height: 1.55;
+    overflow-wrap: anywhere;
 }
+
+.subscription-result p { margin: 6px 0 0; }
 
 .subscription-error {
     display: grid;

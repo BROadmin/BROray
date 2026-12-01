@@ -65,6 +65,37 @@ func (s *svc) cachedActiveHealth(id string) map[string]any {
 	return best
 }
 
+func (s *svc) activeProbeVerdict(id string) (string, bool) {
+	if prefs, err := readReservePreferences(s.d); err == nil && prefs.Enabled {
+		return s.activeReserveStatus(id)
+	}
+	probe := s.cachedActiveHealth(id)
+	verdict, _ := probe["status"].(string)
+	return verdict, probe["errorCode"] == wanUnavailable
+}
+
+func (s *svc) activeConnectionStatus(id string) string {
+	if id == "" || ActiveID(s.d) != id {
+		return "unconfirmed"
+	}
+	verdict, wanOutage := s.activeProbeVerdict(id)
+	if ActiveID(s.d) != id {
+		return "unconfirmed"
+	}
+	if wanOutage {
+		return "wan-unavailable"
+	}
+	if s.xrayRunning() {
+		switch verdict {
+		case "healthy":
+			return "confirmed"
+		case "unhealthy":
+			return "failed"
+		}
+	}
+	return "unconfirmed"
+}
+
 // summary is broray_server_summary (server-service.sh:216-539).
 func (s *svc) summary(ctx context.Context) (map[string]any, error) {
 	_ = os.MkdirAll(s.d.RunPath("server-quality"), 0o700)
@@ -160,15 +191,7 @@ func (s *svc) summary(ctx context.Context) (map[string]any, error) {
 	xrayOperational := xrayRunning && socksActive
 
 	connAvailable, connUp, connFreshness := false, false, "unknown"
-	var verdict string
-	var wanOutage bool
-	if prefs, err := readReservePreferences(s.d); err == nil && prefs.Enabled {
-		verdict, wanOutage = s.activeReserveStatus(active)
-	} else {
-		probe := s.cachedActiveHealth(active)
-		verdict, _ = probe["status"].(string)
-		wanOutage = probe["errorCode"] == wanUnavailable
-	}
+	verdict, wanOutage := s.activeProbeVerdict(active)
 	switch verdict {
 	case "healthy":
 		connAvailable, connUp, connFreshness = true, true, "fresh"

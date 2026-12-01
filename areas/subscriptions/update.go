@@ -282,6 +282,10 @@ func (s *svc) update(ctx context.Context, op *compat.Operation, id, trigger stri
 		"added": res.Added, "updated": res.Updated, "unchanged": res.Unchanged, "removed": res.Removed, "retained": res.Retained,
 		"catalogTotal": res.Total, "deletionPolicy": res.Policy, "warnings": warnings,
 		"durationMs": (finished.Unix() - started.Unix()) * 1000, "trigger": trigger, "errorCode": nil, "activeServerImpact": res.Impact}
+	if res.ReserveImpact != "" {
+		result["reserveImpact"] = res.ReserveImpact
+		result["reserveMissing"] = res.ReserveMissing
+	}
 	cur, _, err := s.readRecord(id)
 	if err != nil {
 		return fail("PERSISTENCE_ERROR", "Не удалось сохранить состояние подписки.")

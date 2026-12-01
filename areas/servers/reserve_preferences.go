@@ -133,6 +133,13 @@ func readReservePreferences(d *compat.Deps) (reservePreferencesSnapshot, error) 
 	return reservePreferencesSnapshot{prefs, reservePreferencesRevision(data, true), prefs.PrimaryServerID != "" && len(prefs.BackupServerIDs) > 0, true}, nil
 }
 
+// SavedBackupIDs returns the configured backup server IDs, including a saved
+// roster whose automatic switching is currently off.
+func SavedBackupIDs(d *compat.Deps) ([]string, error) {
+	prefs, err := readReservePreferences(d)
+	return prefs.BackupServerIDs, err
+}
+
 func readReservePreferencesBytes(path string) ([]byte, error) {
 	parent, err := platform.OpenDirNoFollow(filepath.Dir(path))
 	if err != nil {

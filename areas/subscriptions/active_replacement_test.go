@@ -38,6 +38,95 @@ func activeReplacementFixture(t *testing.T) (*env, string) {
 	return e, old
 }
 
+func TestSubscriptionRefreshReportTracksCurrentSelection(t *testing.T) {
+	e, id := activeReplacementFixture(t)
+	source := e.record(t, e.create(t, "https://report.example/source", ""))
+	source["id"] = subX
+	if err := e.s.writeRecord(source); err != nil {
+		t.Fatal(err)
+	}
+	read := func() map[string]any {
+		t.Helper()
+		out, err := e.s.details(subX)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	active, _ := read()["currentActiveServer"].(map[string]string)
+	if active["id"] != id || active["connection"] != "unconfirmed" {
+		t.Fatalf("current selection should be shown without inferring connectivity: %v", active)
+	}
+	e.d.Svc.ServersActiveConnectionStatus = func(current string) string {
+		if current != id {
+			t.Errorf("connection read requested for wrong node: %s", current)
+		}
+		return "confirmed"
+	}
+	if active := read()["currentActiveServer"].(map[string]string); active["connection"] != "confirmed" {
+		t.Fatal("confirmed connection was not retained")
+	}
+	if err := e.s.writeActive("another-source-server"); err != nil {
+		t.Fatal(err)
+	}
+	if _, present := read()["currentActiveServer"]; present {
+		t.Fatal("current active status survived switching to another source")
+	}
+}
+
+func TestSubscriptionRefreshReportDistinguishesPartialReserveOmission(t *testing.T) {
+	e, id := activeReplacementFixture(t)
+	var backup string
+	for _, row := range e.s.liveServers() {
+		if row.id != id {
+			backup = row.id
+		}
+	}
+	if backup == "" {
+		t.Fatal("missing reserve fixture")
+	}
+	path := e.d.Path("config", "system", "server-reserve.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := compat.WriteJSON(path, map[string]any{"schemaVersion": 1, "enabled": false,
+		"primaryServerId": id, "backupServerIds": []string{backup}}); err != nil {
+		t.Fatal(err)
+	}
+	a, b := "trojan://pw@a.example:443#A", "trojan://pw@b.example:443#B"
+	const other = "sub-00000000000000bb"
+	duplicate, err := stageNodes(other, &extracted{Lines: []string{b}}, true, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.s.syncCatalog(sourceRefreshContext(), other, duplicate.Records, true, "u2", "replace"); err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct {
+		policy, impact string
+		links          []string
+		missing        int
+	}{
+		{"replace", "retained", []string{a, b}, 0},
+		{"retain-unmatched", "partial", []string{a}, 0},
+		{"replace", "missing", []string{a}, 1},
+	} {
+		result, err := e.sync(t, step.policy, step.links...)
+		if err != nil || result.ReserveImpact != step.impact || result.ReserveMissing != step.missing {
+			t.Fatalf("%s: unexpected reserve result %+v, %v", step.policy, result, err)
+		}
+	}
+	if servers.ActiveID(e.d) != id {
+		t.Fatal("subscription report changed the active selection")
+	}
+	for _, row := range e.s.liveServers() {
+		if belongsTo(row.rec, other) && row.id != backup {
+			return
+		}
+	}
+	t.Fatal("removing this source's node affected a duplicate in the other source")
+}
+
 func TestSyncRemovedActiveSwitchesWithinRefreshedSubscription(t *testing.T) {
 	e, old := activeReplacementFixture(t)
 	calls := 0

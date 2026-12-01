@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BROadmin/broray/areas/servers"
 	"github.com/BROadmin/broray/internal/compat"
 )
 
@@ -145,9 +146,14 @@ func (s *svc) validRecords() []map[string]any {
 // list is broray_subscription_list (newest first).
 func (s *svc) list() []any {
 	live := s.liveServers()
+	source, active := s.currentActiveSource(live)
 	items := []map[string]any{}
 	for _, rec := range s.validRecords() {
-		items = append(items, s.public(rec, false, live))
+		item := s.public(rec, false, live)
+		if active != nil && rec["id"] == source {
+			item["currentActiveServer"] = active
+		}
+		items = append(items, item)
 	}
 	sort.SliceStable(items, func(i, j int) bool { return jqRaw(items[i]["createdAt"]) < jqRaw(items[j]["createdAt"]) })
 	out := make([]any, len(items))
@@ -169,7 +175,37 @@ func (s *svc) details(id string) (map[string]any, error) {
 	if err != nil {
 		return nil, errOpFailed
 	}
-	return s.public(rec, true, s.liveServers()), nil
+	live := s.liveServers()
+	out := s.public(rec, true, live)
+	if source, active := s.currentActiveSource(live); active != nil && source == id {
+		out["currentActiveServer"] = active
+	}
+	return out, nil
+}
+
+func (s *svc) currentActiveSource(live []srvFile) (string, map[string]string) {
+	id := servers.ActiveID(s.d)
+	if !servers.ValidID(id) {
+		return "", nil
+	}
+	for _, row := range live {
+		if row.id != id || !isSubscriptionServer(row.rec) {
+			continue
+		}
+		source, _ := sourceOf(row.rec)["subscriptionId"].(string)
+		if validID(source) != nil {
+			return "", nil
+		}
+		status := "unconfirmed"
+		if s.d.Svc != nil && s.d.Svc.ServersActiveConnectionStatus != nil {
+			status = s.d.Svc.ServersActiveConnectionStatus(id)
+		}
+		if servers.ActiveID(s.d) == id {
+			return source, map[string]string{"id": id, "name": nameOrID(row.rec), "connection": status}
+		}
+		break
+	}
+	return "", nil
 }
 
 var errOpFailed = fail("SUBSCRIPTION_OPERATION_FAILED", "Операция с подпиской завершилась ошибкой.")

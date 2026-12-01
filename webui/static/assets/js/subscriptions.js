@@ -219,6 +219,47 @@
             ? " · сохранено прежних " + result.retained : "") + failure;
     }
 
+    function renderRefreshImpact(item) {
+        var result = item.lastUpdateResult;
+        var lines = [];
+        if (result && !result.errorCode && ["success", "partial"].includes(item.lastUpdateStatus)) {
+            var history = {
+                "none": "Активное подключение при обновлении не менялось.",
+                "display-name-changed": "Обновилось название активного сервера.",
+                "configuration-changed": "Обновление изменило параметры активного VPN.",
+                "configuration-pending": "Обновление получило новые параметры активного VPN.",
+                "configuration-retained": "Частичный ответ не изменил параметры активного VPN.",
+                "removed-replaced": "Активный сервер исчез из полного списка. BROray выбрал замену."
+            }[result.activeServerImpact];
+            if (history) lines.push(history);
+            var backup = {
+                "retained": "Сохранённые резервные серверы остались в списке.",
+                "partial": "Ответ неполный. Наличие сохранённых резервных серверов в подписке не подтверждено.",
+                "unconfirmed": "Сведения о сохранённом резерве не подтверждены."
+            }[result.reserveImpact];
+            if (result.reserveImpact === "missing" && result.deletionPolicy === "replace" &&
+                    Number.isSafeInteger(result.reserveMissing) && result.reserveMissing > 0) {
+                backup = "В полном списке отсутствуют резервные серверы (" + result.reserveMissing + ").";
+            }
+            if (backup) lines.push(backup);
+        }
+        var active = item.currentActiveServer;
+        if (active && typeof active.name === "string") {
+            var connection = {
+                "confirmed": "VPN подтверждён", "failed": "проверка VPN не прошла",
+                "wan-unavailable": "сбой интернет-подключения"
+            }[active.connection] || "связь пока не подтверждена";
+            lines.push("Активный сервер сейчас — " + active.name + ". " + connection + ".");
+        }
+        if (item.pendingActiveProfile) {
+            lines.push("Новые параметры ожидают применения " +
+                (item.applyProfileAtUTC ? "вручную или по расписанию в " + item.applyProfileAtUTC + " UTC." : "вручную."));
+        }
+        return lines.map(function (line) {
+            return '<p class="policy-hint">' + escapeHtml(line) + '</p>';
+        }).join("");
+    }
+
     function renderNodes(subscriptionId) {
         var key = String(subscriptionId);
         var cached;
@@ -323,7 +364,6 @@
                         '<span class="status-badge status-' + update.tone + '">' + escapeHtml(update.label) + '</span>' +
                         '<span class="status-badge status-' + enabled.tone + '">' + enabled.label + '</span>' +
                         '<span class="status-badge status-' + auto.tone + '">' + auto.label + '</span>' +
-                        (item.pendingActiveProfile ? '<span class="status-badge status-warning">Параметры VPN ожидают применения</span>' : '') +
                     '</div>' +
                 '</div>' +
                 '<dl class="subscription-card-meta">' +
@@ -333,7 +373,8 @@
                     '<div><dt>Следующее обновление</dt><dd>' + escapeHtml(formatDate(item.nextUpdateAt)) + '</dd></div>' +
                     (item.applyProfileAtUTC ? '<div><dt>Применение параметров VPN</dt><dd>' + escapeHtml(item.applyProfileAtUTC) + ' UTC</dd></div>' : '') +
                 '</dl>' +
-                '<div class="subscription-result" role="status">' + (running ? escapeHtml(phase) : renderResult(item)) + '</div>' +
+                '<div class="subscription-result" role="status">' + (running ? escapeHtml(phase) : renderResult(item)) +
+                    renderRefreshImpact(item) + '</div>' +
                 (window.BRORAYSubscriptionProvider ? window.BRORAYSubscriptionProvider.render(item) : "") +
                 renderWarnings(item) +
                 (item.lastError ? '<div class="subscription-error"><strong>Ошибка обновления</strong><span>' + escapeHtml(item.lastError) + '</span></div>' : '') +

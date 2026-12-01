@@ -93,6 +93,7 @@ type Services struct {
 	ServersProbePolicyVPN          func(context.Context, []byte) VPNCheck
 	ServersPremiumVPNIdentity      func() string
 	ServersPremiumVPNProbe         func(context.Context, string, []netip.Addr, func(context.Context, string) bool) (bool, error)
+	ServersActiveConnectionStatus  func(string) string
 	// servers area: withdraw an active node removed by its subscription. Caller
 	// holds the global fence. Rollback must restore catalog records first, then
 	// call the returned undo even when withdrawal returned an error.

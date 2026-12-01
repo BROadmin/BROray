@@ -205,6 +205,8 @@ type syncResult struct {
 	Accepted, Added, Updated, Unchanged, Removed, Retained, Total int
 	Policy, Impact                                                string
 	Warnings                                                      []string
+	ReserveImpact                                                 string
+	ReserveMissing                                                int
 }
 
 // test hooks

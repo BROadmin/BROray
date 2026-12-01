@@ -26,6 +26,7 @@ func setup(d *compat.Deps) error {
 	d.Svc.ServersProbePolicyVPN = s.probeAppliedPolicyVPN
 	d.Svc.ServersPremiumVPNIdentity = s.premiumVPNIdentity
 	d.Svc.ServersPremiumVPNProbe = s.premiumVPNProbe
+	d.Svc.ServersActiveConnectionStatus = s.activeConnectionStatus
 	d.Svc.ServersWithdrawActive = s.WithdrawActive
 	d.Svc.ServersPrepareSourceRemoval = s.PrepareSourceRemoval
 	d.Svc.ServersPrepareSourceRefresh = s.PrepareSourceRefresh
