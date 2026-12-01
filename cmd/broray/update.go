@@ -31,6 +31,7 @@ func runLauncher(root platform.Root, args []string) int {
 	version := fs.String("version", "", "target version (default: newest)")
 	reinstall := fs.Bool("reinstall", false, "reinstall the installed version from the channel")
 	opID := fs.String("operation-id", "", "operation id (WebUI)")
+	expectedManifest := fs.String("expected-manifest-sha256", "", "verified manifest expected by the confirming client")
 	if err := fs.Parse(args[1:]); err != nil {
 		return 2
 	}
@@ -59,7 +60,7 @@ func runLauncher(root platform.Root, args []string) int {
 	}
 	err = update.Apply(context.Background(), update.ApplyOptions{
 		Root: root, Source: src, Current: app.Version, Version: *version, Reinstall: *reinstall,
-		OperationID: *opID, Progress: update.NewEmitter(os.Stdout, "launcher"), Stderr: os.Stderr,
+		OperationID: *opID, ExpectedManifestSHA256: *expectedManifest, Progress: update.NewEmitter(os.Stdout, "launcher"), Stderr: os.Stderr,
 	})
 	return boolExit(err == nil)
 }

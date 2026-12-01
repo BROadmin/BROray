@@ -16,6 +16,17 @@ import (
 // it, renames it over path and fsyncs the directory. On UBIFS this is the only
 // sequence that survives a power loss with either the old or the new content.
 func WriteFileAtomic(path string, data []byte, mode os.FileMode) error {
+	return writeFileAtomic(path, data, mode, SyncDir)
+}
+
+// AtomicDirectorySyncError means the rename succeeded but the new entry's
+// durability is unconfirmed.
+type AtomicDirectorySyncError struct{ Err error }
+
+func (e *AtomicDirectorySyncError) Error() string { return e.Err.Error() }
+func (e *AtomicDirectorySyncError) Unwrap() error { return e.Err }
+
+func writeFileAtomic(path string, data []byte, mode os.FileMode, syncDir func(string) error) error {
 	dir := filepath.Dir(path)
 	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".*")
 	if err != nil {
@@ -46,7 +57,10 @@ func WriteFileAtomic(path string, data []byte, mode os.FileMode) error {
 		cleanup()
 		return err
 	}
-	return SyncDir(dir)
+	if err := syncDir(dir); err != nil {
+		return &AtomicDirectorySyncError{Err: err}
+	}
+	return nil
 }
 
 func SyncDir(dir string) error {

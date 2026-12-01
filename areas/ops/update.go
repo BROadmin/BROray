@@ -19,6 +19,7 @@ import (
 	"github.com/BROadmin/broray/internal/compat"
 	"github.com/BROadmin/broray/internal/installer"
 	"github.com/BROadmin/broray/internal/platform"
+	"github.com/BROadmin/broray/internal/strictjson"
 	"github.com/BROadmin/broray/internal/update"
 )
 
@@ -45,6 +46,8 @@ const (
 
 // spawnGrace: the launcher may not hold its lock yet right after the start.
 const spawnGrace = 20 * time.Second
+
+var updateManifestSHA256 = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // updaterHooks are replaced in tests.
 type updaterHooks struct {
@@ -107,8 +110,14 @@ func (a *area) updateCheck(c *cgi.Req) {
 		return
 	}
 	r := update.Summarize(chk, app.Version, update.Platform(), a.now())
-	_ = os.MkdirAll(a.d.Path("state"), 0o700)
-	_ = compat.WriteJSON(a.checkCacheFile(), r)
+	if err := os.MkdirAll(a.d.Path("state"), 0o700); err != nil {
+		writeC(c.W, 503, cError("UPDATE_CHECK_SAVE_FAILED", "Не удалось сохранить результат проверки обновлений."))
+		return
+	}
+	if err := compat.WriteJSON(a.checkCacheFile(), r); err != nil {
+		writeC(c.W, 503, cError("UPDATE_CHECK_SAVE_FAILED", "Не удалось сохранить результат проверки обновлений."))
+		return
+	}
 	if r.ProblemCode != "" {
 		writeC(c.W, update.HTTPStatus(r.ProblemCode), cError(r.ProblemCode, r.ProblemMessage))
 		return
@@ -121,7 +130,7 @@ func (a *area) updateCheck(c *cgi.Req) {
 		"currentCandidate": app.Version, "currentRelease": app.Version,
 		"availableVersion": avail, "availablePackageVersion": avail, "candidateId": avail,
 		"releaseRelation": relation3x(r.Relation), "candidateRelation": relation3x(r.Relation),
-		"checkedAt": compat.StampUTC(r.CheckedAt), "engine": updateEngine,
+		"checkedAt": compat.StampUTC(r.CheckedAt), "engine": updateEngine, "manifestSha256": r.ManifestSHA256,
 		"channel": r.Channel, "reinstallAvailable": r.ReinstallAvailable, "currentRevoked": r.CurrentRevoked, "notes": r.Notes})
 }
 
@@ -135,6 +144,32 @@ func (a *area) updateStart(c *cgi.Req, op string) {
 	}
 	r, _, fresh := a.checkCache()
 	args := []string{"launcher", "apply", "--channel", r.Channel}
+	var confirmed string
+	if c.HasBody() {
+		body, ok := brorayBody(c)
+		if !ok {
+			return
+		}
+		m, ok := jsonObject(body)
+		if _, err := strictjson.Decode(body); !ok || err != nil {
+			writeC(c.W, 400, cError("INVALID_REQUEST", "Некорректное подтверждение обновления."))
+			return
+		}
+		if value, present := m["manifestSha256"]; present {
+			if json.Unmarshal(value, &confirmed) != nil || !updateManifestSHA256.MatchString(confirmed) {
+				writeC(c.W, 400, cError("INVALID_REQUEST", "Некорректный SHA-256 манифеста."))
+				return
+			}
+		}
+	}
+	if fresh && confirmed != "" && confirmed != r.ManifestSHA256 {
+		writeC(c.W, 409, cError(update.ErrManifestChanged, "Канал обновлений изменился. Проверьте обновления и подтвердите установку заново."))
+		return
+	}
+	if fresh && !updateManifestSHA256.MatchString(r.ManifestSHA256) {
+		writeC(c.W, 409, cError("UPDATE_CHECK_REQUIRED", "Сначала выполните свежую проверку обновления."))
+		return
+	}
 	switch {
 	case op == "update" && !fresh:
 		writeC(c.W, 409, cError("UPDATE_CHECK_REQUIRED", "Сначала выполните свежую проверку обновления."))
@@ -150,6 +185,7 @@ func (a *area) updateStart(c *cgi.Req, op string) {
 	default:
 		args = append(args, "--reinstall")
 	}
+	args = append(args, "--expected-manifest-sha256", r.ManifestSHA256)
 	if registered, _ := a.layout(); !registered {
 		writeC(c.W, 503, cError("UPDATE_LAYOUT_INVALID", "BROray установлен не установщиком 3.5.0: обновление через WebUI недоступно."))
 		return

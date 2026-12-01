@@ -23,6 +23,8 @@ func operatorReceiptView(request *compat.Request) map[string]any {
 		phase, terminal = "admitted", false
 	case "operator_recovery_claimed":
 		phase, terminal = "execution_unconfirmed", false
+	case "operator_recovery_launch_failed":
+		phase = "worker_not_started"
 	case "operator_recovery_finished":
 		if request.State == "completed" {
 			phase = "confirmed"
@@ -82,13 +84,15 @@ func spawnOperatorRecovery(d *compat.Deps, nonce, expected string) (map[string]a
 	if !validRecoveryHex(nonce, 32) || !validRecoveryHex(expected, 64) {
 		return nil, &compat.QueueError{Code: "REQUEST_MISMATCH"}
 	}
-	if prior, found, err := compat.ReadProtectedRequestReceipt(d.Root, nonce); err == nil && found {
+	prior, found, err := compat.ReadProtectedRequestReceipt(d.Root, nonce)
+	if err != nil {
+		return nil, &compat.QueueError{Code: "STATE_UNAVAILABLE"}
+	}
+	if found {
 		if prior.Context != "operator-recovery:v1:"+expected {
 			return nil, &compat.QueueError{Code: "REQUEST_MISMATCH"}
 		}
-		if prior.WaitReason != "operator_recovery_admitted" {
-			return operatorReceiptView(prior), nil
-		}
+		return operatorReceiptView(prior), nil
 	}
 	if err := ordinaryRecoveryAllowed(d.Root); err != nil {
 		return nil, err
@@ -97,37 +101,57 @@ func spawnOperatorRecovery(d *compat.Deps, nonce, expected string) (map[string]a
 	defer cancel()
 	plan, err := inspectOperatorRecovery(ctx, d.Root)
 	if err != nil || plan.Hash != expected {
+		// This explicit refusal is produced strictly before admission. A
+		// previously admitted nonce still requires ordinary receipt handling.
+		if err == nil {
+			return nil, &compat.QueueError{Code: "RECOVERY_PLAN_NOT_ADMITTED"}
+		}
 		return nil, &compat.QueueError{Code: "RECOVERY_BLOCKED"}
 	}
-	request, _, err := d.Queue.AdmitOperatorRecovery(plan.Action, expected, nonce)
+	request, admitted, err := d.Queue.AdmitOperatorRecovery(plan.Action, expected, nonce)
 	if err != nil {
 		return nil, err
 	}
+	if !admitted {
+		return operatorReceiptView(request), nil
+	}
+	if err := launchOperatorRecovery(d, nonce, expected); err != nil {
+		d.Log.Printf("operator recovery worker %s: %v", nonce, err)
+		failed, err := d.Queue.RecordOperatorRecoveryLaunchFailure(expected, nonce)
+		if err != nil {
+			return nil, err
+		}
+		return operatorReceiptView(failed), nil
+	}
+	return operatorReceiptView(request), nil
+}
+
+func launchOperatorRecovery(d *compat.Deps, nonce, expected string) error {
 	if d.Ctx.Err() != nil || d.DaemonGuard == nil || !d.DaemonGuard.Owns(d.Root.DaemonLock()) {
-		return nil, &compat.QueueError{Code: "RECOVERY_BLOCKED"}
+		return &compat.QueueError{Code: "RECOVERY_BLOCKED"}
 	}
 	// Execute the running verified image by inherited FD, even if its path
 	// is replaced after admission. This is a separate session, not a child
 	// attached to the request or the operator's terminal.
 	self, err := os.Open("/proc/self/exe")
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer self.Close()
 	logs, err := platform.OpenDirNoFollow(d.Root.Logs())
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer logs.Close()
 	fd, err := unix.Openat(int(logs.Fd()), "operator-recovery-"+nonce+".log", unix.O_WRONLY|unix.O_CREAT|unix.O_APPEND|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0600)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	output := os.NewFile(uintptr(fd), filepath.Join(d.Root.Logs(), "operator-recovery-"+nonce+".log"))
 	defer output.Close()
 	info, err := output.Stat()
 	if err != nil || !info.Mode().IsRegular() {
-		return nil, errors.New("RECOVERY_LOG_UNCONFIRMED")
+		return errors.New("RECOVERY_LOG_UNCONFIRMED")
 	}
 	command := exec.Command("/proc/self/fd/3", "recovery", "repair", "--plan", expected, "--nonce", nonce, "--confirm", "--restart")
 	command.ExtraFiles = []*os.File{self}
@@ -136,8 +160,8 @@ func spawnOperatorRecovery(d *compat.Deps, nonce, expected string) (map[string]a
 	command.Stdout, command.Stderr = output, output
 	command.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err = command.Start(); err != nil {
-		return nil, err
+		return err
 	}
 	go func() { _ = command.Wait() }()
-	return operatorReceiptView(request), nil
+	return nil
 }

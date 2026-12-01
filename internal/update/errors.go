@@ -57,6 +57,7 @@ const (
 	ErrCheckFailed        = "UPDATE_CHECK_FAILED"
 	ErrIndexInvalid       = "UPDATE_INDEX_INVALID"
 	ErrChannelMismatch    = "UPDATE_CHANNEL_MISMATCH"
+	ErrManifestChanged    = "UPDATE_MANIFEST_CHANGED"
 	ErrManifestExpired    = "UPDATE_MANIFEST_EXPIRED"
 	ErrManifestFuture     = "UPDATE_MANIFEST_FROM_FUTURE"
 	ErrClockUnset         = "UPDATE_CLOCK_UNSET"
@@ -78,7 +79,7 @@ func HTTPStatus(code string) int {
 	switch code {
 	case ErrCheckFailed, ErrIndexInvalid, ErrDownloadFailed:
 		return 502
-	case ErrBusy, ErrNotAvailable:
+	case ErrBusy, ErrNotAvailable, ErrManifestChanged:
 		return 409
 	}
 	return 503

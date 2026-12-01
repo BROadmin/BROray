@@ -15,7 +15,7 @@
     let plan = null;
     let nonce = "";
 
-    async function request(path, payload) {
+    async function request(path, payload, readConflict = false) {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 15000);
         const options = {credentials: "same-origin", cache: "no-store", signal: controller.signal};
@@ -34,7 +34,7 @@
                 window.location.replace("/");
                 return null;
             }
-            if (!response.ok) return null;
+            if (!response.ok && !(readConflict && response.status === 409)) return null;
             return await response.json();
         } finally {
             clearTimeout(timer);
@@ -60,6 +60,10 @@
                     status.textContent = "Восстановление операции подтверждено. Откройте BROray для проверки состояния службы.";
                     homeLink.hidden = false;
                     window.sessionStorage.removeItem(storageKey);
+                } else if (receipt.phase === "worker_not_started") {
+                    window.sessionStorage.removeItem(storageKey);
+                    nonce = "";
+                    status.textContent = "Рабочий процесс не запустился. Нажмите «Проверить состояние», чтобы получить новый план.";
                 } else {
                     status.textContent = "Восстановление не подтверждено. Проверка состояния использует квитанцию этого запроса.";
                 }
@@ -126,9 +130,18 @@
         status.textContent = "Проверяем квитанцию восстановления. Связь со службой может ненадолго прерваться.";
         try {
             try {
-                await request("/api/operations/recovery-start.cgi", {
+                const reply = await request("/api/operations/recovery-start.cgi", {
                     nonce, planHash: plan.planHash, confirmInterruption: true
-                });
+                }, true);
+                if (reply?.ok === false && reply.errorCode === "RECOVERY_PLAN_NOT_ADMITTED") {
+                    const receipt = await request("/api/operations/recovery-status.cgi", {nonce}, true);
+                    if (receipt?.ok === false && receipt.errorCode === "REQUEST_UNCONFIRMED") {
+                        window.sessionStorage.removeItem(storageKey);
+                        nonce = "";
+                        status.textContent = "План изменился. Нажмите «Проверить состояние», чтобы получить новый план.";
+                        return;
+                    }
+                }
             } catch (_) {
                 // A missing response cannot tell whether the job was admitted.
             }

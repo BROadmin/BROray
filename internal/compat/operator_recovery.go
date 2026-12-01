@@ -11,6 +11,7 @@ import (
 const recoveryAdmission = "operator_recovery_admitted"
 const recoveryClaimed = "operator_recovery_claimed"
 const recoveryFinished = "operator_recovery_finished"
+const recoveryLaunchFailed = "operator_recovery_launch_failed"
 
 // ReadProtectedRequestReceipt performs no coordinator/journal initialization.
 // In particular status inspection must not create data/state directories.
@@ -113,6 +114,29 @@ func (c *Coordinator) AdmitOperatorRecovery(action, plan, nonce string) (*Reques
 	}
 	copy := *r
 	return &copy, true, nil
+}
+
+// RecordOperatorRecoveryLaunchFailure is called only by the admission owner
+// after process creation was refused. An admitted or claimed receipt alone
+// does not prove that the process failed to start.
+func (c *Coordinator) RecordOperatorRecoveryLaunchFailure(plan, nonce string) (*Request, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	r := c.byNonce[nonce]
+	if c.reserveReceipts.err != nil || r == nil || r.Context != recoveryContext(plan) || r.WaitReason != recoveryAdmission {
+		return nil, &QueueError{"STATE_UNAVAILABLE"}
+	}
+	before := *r
+	r.WaitReason = recoveryLaunchFailed
+	r.ErrorCode = "RECOVERY_WORKER_NOT_STARTED"
+	r.Message = "Рабочий процесс восстановления не запустился. Перечитайте план."
+	r.FinishedAt = time.Now().UTC()
+	if err := c.reserveReceipts.remember(r, nonce); err != nil {
+		*r = before
+		return nil, &QueueError{"STATE_UNAVAILABLE"}
+	}
+	failed := *r
+	return &failed, nil
 }
 
 // ContinueOperatorRecovery is used only by the stopped worker retaining the

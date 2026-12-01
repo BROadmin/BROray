@@ -178,6 +178,10 @@ func (a *area) info(ctx context.Context, enrich bool) map[string]any {
 	}
 	// Update facts come from the last signed-channel check (update.go).
 	chk, checked, checkFresh := a.checkCache()
+	var manifestSHA256 string
+	if checkFresh {
+		manifestSHA256 = chk.ManifestSHA256
+	}
 	updateAvailable := checkFresh && chk.UpdateAvailable && registered
 	reinstallSupported := checkFresh && chk.ReinstallAvailable && registered
 	var availableVersion, lastCheckedAt any
@@ -244,7 +248,7 @@ func (a *area) info(ctx context.Context, enrich bool) map[string]any {
 		"releaseSource": "broray-installer", "releaseCommit": nil, "releaseBuiltAt": nil,
 		"webUIBuild": webUIBuild, "architecture": architecture(),
 		"updateChannel": channel, "packageTrack": "single-binary",
-		"updateAvailable": updateAvailable, "updateCheckFresh": checkFresh,
+		"updateAvailable": updateAvailable, "updateCheckFresh": checkFresh, "manifestSha256": manifestSHA256,
 		"availableVersion": availableVersion, "availablePackageVersion": availableVersion, "availableCandidateId": availableVersion,
 		"releaseRelation": relation, "candidateRelation": relation, "lastCheckedAt": lastCheckedAt,
 		"lastBackup": nil, "backupValid": false, "backupProblem": nil,

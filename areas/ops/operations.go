@@ -2,6 +2,7 @@ package ops
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	"github.com/BROadmin/broray/internal/cgi"
@@ -78,6 +79,12 @@ func registerOperations() {
 			return
 		}
 		if err := current().d.Queue.SetPaused(paused); err != nil {
+			var queueErr *compat.QueueError
+			if errors.As(err, &queueErr) && queueErr.Code == "AUTOMATION_SAVE_UNCONFIRMED" {
+				compat.WriteOps(c.W, 503, map[string]any{"ok": false, "errorCode": queueErr.Code,
+					"message": "Сохранение состояния автоматики не подтверждено. Автоматика приостановлена. Повторите сохранение."})
+				return
+			}
 			compat.WriteOpsError(c.W, &compat.QueueError{Code: "STATE_UNAVAILABLE"})
 			return
 		}

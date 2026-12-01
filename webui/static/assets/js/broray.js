@@ -236,7 +236,8 @@
 
         byId("check-update").disabled = state.busy || !info;
         var installUpdateButton = byId("install-update");
-        installUpdateButton.disabled = state.busy || !info || !info.updateAvailable;
+        installUpdateButton.disabled = state.busy || !info || !info.updateAvailable
+            || (info.universalUpdaterReady !== false && !/^[0-9a-f]{64}$/.test(info.manifestSha256));
         var installUpdateLabel = ensureButtonParts(installUpdateButton);
         if (installUpdateLabel && !state.busy) {
             installUpdateLabel.label.textContent = info && info.universalUpdaterReady === false
@@ -250,7 +251,8 @@
         } else {
             installUpdateButton.removeAttribute("data-recommended-action");
         }
-        byId("reinstall-current").disabled = state.busy || !info || !info.reinstallSupported;
+        byId("reinstall-current").disabled = state.busy || !info || !info.reinstallSupported
+            || !/^[0-9a-f]{64}$/.test(info.manifestSha256);
         var recoveryButton = byId("restore-backup");
         var recoveryLabel = ensureButtonParts(recoveryButton);
         var recoveryAvailable = Boolean(info && info.recoveryAvailable);
@@ -716,12 +718,10 @@
                 candidateRelation: result.candidateRelation || "uncomparable",
                 lastCheckedAt: result.checkedAt || new Date().toISOString(),
                 updateCheckFresh: true,
-                // Capability belongs to the newly checked channel, not the
-                // previous page snapshot. Stay disabled until confirmed.
-                reinstallSupported: false
+                manifestSha256: result.manifestSha256 || "",
+                reinstallSupported: result.reinstallAvailable === true && state.info.opkgRegistrationHealthy === true
             });
             renderInfo(state.info);
-            await loadInfo();
             toast(
                 platformPending
                     ? "Требуется завершить обновление системы установки BROray."
@@ -900,6 +900,9 @@
 
     async function installUpdate(event) {
         var platformPending = state.info && state.info.universalUpdaterReady === false;
+        var digest = state.info && state.info.manifestSha256;
+        var button = event.currentTarget;
+        if (!platformPending && !/^[0-9a-f]{64}$/.test(digest)) return;
         var confirmed = await confirmAction({
             eyebrow: "Обновление",
             title: platformPending ? "Завершить обновление BROray?" : "Установить обновление BROray?",
@@ -915,8 +918,8 @@
             startAction(
                 "/api/broray/update-start.cgi",
                 platformPending ? "Завершение обновления запущено." : "Обновление запущено.",
-                null,
-                event.currentTarget,
+                platformPending ? null : { manifestSha256: digest },
+                button,
                 "Установка…"
             );
         }
@@ -924,6 +927,9 @@
 
     async function reinstallCurrent(event) {
         var version = state.info && (state.info.candidateId || state.info.installedPackageVersion || state.info.version);
+        var digest = state.info && state.info.manifestSha256;
+        var button = event.currentTarget;
+        if (!/^[0-9a-f]{64}$/.test(digest)) return;
         var confirmed = await confirmAction({
             eyebrow: "Восстановительная переустановка",
             title: "Переустановить текущую версию BROray?",
@@ -937,8 +943,8 @@
             startAction(
                 "/api/broray/reinstall.cgi",
                 "Восстановительная переустановка запущена.",
-                null,
-                event.currentTarget,
+                { manifestSha256: digest },
+                button,
                 "Переустановка…"
             );
         }

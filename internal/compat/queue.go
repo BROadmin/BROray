@@ -4,12 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/BROadmin/broray/internal/platform"
 	"github.com/BROadmin/broray/internal/queuereceipts"
 )
 
@@ -131,8 +134,11 @@ func NewCoordinator(d *Deps) *Coordinator {
 	var a struct {
 		Paused *bool `json:"paused"`
 	}
-	if err := ReadJSON(c.automationFile(), &a); err == nil {
-		c.paused = a.Paused == nil || *a.Paused // 3.x: anything but exactly paused:false is paused
+	path := c.automationFile()
+	if err := ReadJSON(path, &a); err == nil {
+		c.paused = a.Paused == nil || *a.Paused || platform.SyncDir(filepath.Dir(path)) != nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		c.paused = true
 	}
 	return c
 }
@@ -347,11 +353,38 @@ func (c *Coordinator) Paused() bool { c.mu.Lock(); defer c.mu.Unlock(); return c
 
 // SetPaused writes background-automation.json {schemaVersion:1,paused,updatedAt}.
 func (c *Coordinator) SetPaused(p bool) error {
+	return c.setPaused(p, WriteJSON, platform.SyncDir)
+}
+
+type automationRecord struct {
+	SchemaVersion int    `json:"schemaVersion"`
+	Paused        *bool  `json:"paused"`
+	UpdatedAt     string `json:"updatedAt"`
+}
+
+func (c *Coordinator) setPaused(p bool, write func(string, any) error, syncDir func(string) error) error {
 	c.mu.Lock()
+	defer c.mu.Unlock()
+	path := c.automationFile()
+	record := automationRecord{1, &p, StampUTC(time.Now())}
+	if err := write(path, record); err != nil {
+		var uncertain *platform.AtomicDirectorySyncError
+		if !errors.As(err, &uncertain) {
+			return err
+		}
+		var observed automationRecord
+		if ReadJSON(path, &observed) != nil || observed.SchemaVersion != record.SchemaVersion ||
+			observed.Paused == nil || *observed.Paused != p || observed.UpdatedAt != record.UpdatedAt ||
+			syncDir(filepath.Dir(path)) != nil {
+			// A paused in-memory state protects pending automatic work
+			// until the operator can persist a confirmed choice.
+			c.paused = true
+			return &QueueError{"AUTOMATION_SAVE_UNCONFIRMED"}
+		}
+	}
 	c.paused = p
-	c.mu.Unlock()
 	c.kick()
-	return WriteJSON(c.automationFile(), map[string]any{"schemaVersion": 1, "paused": p, "updatedAt": StampUTC(time.Now())})
+	return nil
 }
 
 func (c *Coordinator) kick() {

@@ -103,3 +103,44 @@ func TestR18ClaimedContinuationNeverReexecutesAfterCrash(t *testing.T) {
 		t.Fatal("interrupted claim replayed or lost fence", err, calls)
 	}
 }
+
+func TestR3511ProvenWorkerLaunchFailurePreservesReceiptAndFence(t *testing.T) {
+	d := testDeps(t)
+	guard, err := platform.TryLock(d.Root.DaemonLock())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer guard.Release()
+	d.DaemonGuard = guard
+	if err := d.Lock.ReconcileDaemonReserve(d.Root, guard, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	release, ok := d.Lock.TryAcquire("operations", ReserveModeAction, ReserveOperationTarget)
+	if !ok {
+		t.Fatal("acquire")
+	}
+	defer release()
+	if err := d.Lock.MarkPending(false); err != nil {
+		t.Fatal(err)
+	}
+	plan, nonce := SHA256Hex([]byte("exact-plan")), RandHex(16)
+	if _, created, err := d.Queue.AdmitOperatorRecovery(ReserveModeAction, plan, nonce); err != nil || !created {
+		t.Fatal("admission", err)
+	}
+	if _, err := d.Queue.RecordOperatorRecoveryLaunchFailure(plan, nonce); err != nil {
+		t.Fatal(err)
+	}
+	d.Queue = NewCoordinator(d)
+	receipt, found, err := ReadProtectedRequestReceipt(d.Root, nonce)
+	if err != nil || !found || receipt.WaitReason != recoveryLaunchFailed || !d.Lock.Busy() {
+		t.Fatalf("status: %+v, %v", receipt, err)
+	}
+	if duplicate, created, err := d.Queue.AdmitOperatorRecovery(ReserveModeAction, plan, nonce); err != nil || created || duplicate.WaitReason != recoveryLaunchFailed {
+		t.Fatalf("duplicate: %+v, %v", duplicate, err)
+	}
+	calls := 0
+	err = d.Queue.ContinueOperatorRecovery(context.Background(), ReserveModeAction, plan, nonce, func(context.Context) error { calls++; return nil })
+	if err == nil || calls != 0 || !d.Lock.Busy() {
+		t.Fatalf("failed worker resumed: %v, %d", err, calls)
+	}
+}

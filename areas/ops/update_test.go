@@ -131,6 +131,41 @@ func ev(e update.Event) string {
 
 const newer = "9.9.9"
 
+func TestR3511UpdateConfirmationBelongsToEachTab(t *testing.T) {
+	for _, path := range []string{"/api/broray/update-start.cgi", "/api/broray/reinstall.cgi"} {
+		t.Run(filepath.Base(path), func(t *testing.T) {
+			a, stop := testAreaCtx(t, platform.Root{Dir: filepath.Join(t.TempDir(), "broray")})
+			defer stop()
+			installLayout(t, a, app.Version)
+			channel := newTestChannel(t, a)
+			channel.publish(nil, app.Version, newer)
+			spawn := &fakeSpawn{}
+			a.updater.spawn = spawn.spawn
+			first := call(t, "POST", "/api/broray/update-check.cgi", "{}", brorayHdr)
+			channel.publish(func(m *update.Manifest) { m.Releases[0].Notes = "Different signed release notes" }, app.Version, newer)
+			second := call(t, "POST", "/api/broray/update-check.cgi", "{}", brorayHdr)
+			firstSHA, _ := first.Body["manifestSha256"].(string)
+			secondSHA, _ := second.Body["manifestSha256"].(string)
+			if first.Code != 200 || second.Code != 200 || len(firstSHA) != 64 || len(secondSHA) != 64 ||
+				firstSHA == secondSHA || first.Body["availableVersion"] != second.Body["availableVersion"] {
+				t.Fatalf("unexpected verification results: %s %s", first.Raw, second.Raw)
+			}
+			info := call(t, "GET", "/api/broray/info.cgi", "", nil)
+			if info.Body["manifestSha256"] != secondSHA {
+				t.Fatalf("cache proof was not exposed with its summary: %s", info.Raw)
+			}
+			inactive := call(t, "POST", path, `{"manifestSha256":"`+firstSHA+`"}`, brorayHdr)
+			if inactive.Code != 409 || errCode(inactive) != "UPDATE_MANIFEST_CHANGED" || len(spawn.args) != 0 {
+				t.Fatalf("stale confirmation launched work: %s", inactive.Raw)
+			}
+			active := call(t, "POST", path, `{"manifestSha256":"`+secondSHA+`"}`, brorayHdr)
+			if active.Code != 202 || len(spawn.args) != 1 || !strings.Contains(strings.Join(spawn.args[0], " "), "--expected-manifest-sha256 "+secondSHA) {
+				t.Fatalf("current confirmation not pinned to launcher: %s", active.Raw)
+			}
+		})
+	}
+}
+
 func TestUpdateCheckAgainstSignedChannel(t *testing.T) {
 	a := testArea(t)
 	installLayout(t, a, app.Version)
@@ -245,14 +280,18 @@ func TestUpdateStartRunsLauncherAndReportsProgress(t *testing.T) {
 	if r := call(t, "POST", "/api/broray/update-start.cgi", "{}", brorayHdr); r.Code != 409 || errCode(r) != "UPDATE_CHECK_REQUIRED" {
 		t.Fatal(r.Raw)
 	}
-	call(t, "POST", "/api/broray/update-check.cgi", "{}", brorayHdr)
+	checked := call(t, "POST", "/api/broray/update-check.cgi", "{}", brorayHdr)
 	r := call(t, "POST", "/api/broray/update-start.cgi", "{}", brorayHdr)
 	if r.Code != 202 || r.Body["accepted"] != true || r.Body["operation"] != "update" || r.Body["state"] != "queued" ||
 		!strings.HasPrefix(r.Body["operationId"].(string), "update-") {
 		t.Fatal(r.Raw)
 	}
 	id := r.Body["operationId"].(string)
-	want := "launcher apply --channel test --version " + newer + " --operation-id " + id
+	manifestSHA, _ := checked.Body["manifestSha256"].(string)
+	if !updateManifestSHA256.MatchString(manifestSHA) {
+		t.Fatal(checked.Raw)
+	}
+	want := "launcher apply --channel test --version " + newer + " --expected-manifest-sha256 " + manifestSHA + " --operation-id " + id
 	if len(f.args) != 1 || strings.Join(f.args[0], " ") != want {
 		t.Fatalf("args %v", f.args)
 	}

@@ -31,17 +31,18 @@ type RecoveryInstall struct {
 
 // ApplyOptions drive one launcher run.
 type ApplyOptions struct {
-	Root        platform.Root
-	Source      Source
-	Current     string // installed version (the running binary)
-	Version     string // target; "" = newest release of the channel
-	Reinstall   bool   // reinstall Current from the channel
-	OperationID string
-	Progress    *Emitter
-	Stderr      io.Writer
-	Fetcher     *Fetcher
-	Now         func() time.Time
-	Recovery    *RecoveryInstall
+	Root                   platform.Root
+	Source                 Source
+	Current                string // installed version (the running binary)
+	Version                string // target; "" = newest release of the channel
+	Reinstall              bool   // reinstall Current from the channel
+	ExpectedManifestSHA256 string // signed manifest shown by WebUI; empty for direct launcher use
+	OperationID            string
+	Progress               *Emitter
+	Stderr                 io.Writer
+	Fetcher                *Fetcher
+	Now                    func() time.Time
+	Recovery               *RecoveryInstall
 }
 
 // InstallerArgs is the frozen ABI v1 command line of the installer.
@@ -99,6 +100,9 @@ func Apply(ctx context.Context, o ApplyOptions) (err error) {
 	chk, err := f.Check(ctx, o.Source, now())
 	if err != nil {
 		return err
+	}
+	if o.ExpectedManifestSHA256 != "" && (!shaRe.MatchString(o.ExpectedManifestSHA256) || chk.SHA256 != o.ExpectedManifestSHA256) {
+		return fail(ErrManifestChanged, nil, "Канал обновлений изменился. Проверьте обновления и подтвердите установку заново.")
 	}
 	platformKey := Platform()
 	rel, art, err := chk.Manifest.Target(o.Current, o.Version, platformKey, o.Reinstall)
