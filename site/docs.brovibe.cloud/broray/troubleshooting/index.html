@@ -32,7 +32,7 @@
 <div class="layout"><aside class="sidebar product-sidebar" aria-label="Разделы документации"><p class="sidebar-title">Документация</p><a href="/broray/">Обзор</a><a href="/broray/start/">Установка</a><a href="/broray/update/">Обновление</a><a href="/broray/webui/">WebUI</a><a href="/broray/scenarios/">Сценарии</a><a href="/broray/maintenance/">Обслуживание</a><a href="/broray/faq/">FAQ</a><a href="/broray/troubleshooting/" aria-current="page">Решение проблем</a><a href="/broray/releases/">История версий</a><a href="/broray/reference/">Справочник</a><a class="sidebar-channel" href="https://t.me/myBROvibe" target="_blank" rel="noopener noreferrer">Telegram @myBROvibe ↗</a></aside>
 <main class="content" id="content">
 <style>.content [id]{scroll-margin-top:6rem}@media(max-width:760px){.content [id]{scroll-margin-top:13rem}}</style>
-<section class="page-hero"><div><p class="eyebrow">BROray · 3.5.10-r16 · Stable</p><h1>Решение проблем BROray</h1><p class="lead">Начните с симптома и сообщения в интерфейсе. Повторная установка и перезагрузка — не первый шаг диагностики.</p></div></section>
+<section class="page-hero"><div><p class="eyebrow">BROray · 3.5.10-r20 · Stable</p><h1>Решение проблем BROray</h1><p class="lead">Начните с симптома и сообщения в интерфейсе. Повторная установка и перезагрузка — не первый шаг диагностики.</p></div></section>
 <h2 id="webui">WebUI не открывается</h2>
 
 <p>Проверьте подключение к домашней сети и адрес с портом 8080. Для KeenDNS сначала проверьте локальный вход: внешний адрес и само приложение могут иметь разную доступность. Убедитесь, что Entware запущен. В терминале используйте <code>/opt/bin/broray ctl ping</code>.</p>
@@ -95,6 +95,20 @@
 <h2 id="update">Обновление или операция прерваны</h2>
 
 <p>Откройте журнал и статус текущей операции. Не запускайте дубликат и не удаляйте файлы блокировки операции вручную. Используйте предлагаемый сценарий восстановления; <a href="https://docs.brovibe.cloud/broray/maintenance/#recover">инструкция по обслуживанию</a>.</p>
+
+
+<h3 id="reserve-queue-recovery">Очередь заблокирована после операции резервирования</h3>
+<p>Если WebUI доступен, откройте «Восстановление» и проверьте предложенный план. В BROray 3.5.10 r18 и r20 тот же тип блокировки можно проверить из терминала Entware.</p>
+<ol>
+<li><p>Проверьте, есть ли подтверждённый план восстановления. Команда не меняет настройки и не останавливает BROray.</p>
+<pre><code>/opt/bin/broray recovery plan</code></pre></li>
+<li><p>Если в ответе есть <code>"ok": true</code> и <code>planHash</code>, скопируйте хеш плана. Замените <code>&lt;planHash&gt;</code> этим хешем, а <code>&lt;nonce&gt;</code> — новым идентификатором из 32 шестнадцатеричных символов (0–9, a–f). Сохраните идентификатор. Восстановление может временно остановить BROray. Выполняйте его через локальную сеть или через другой канал управления, который не зависит от BROray.</p>
+<pre><code>/opt/bin/broray recovery repair --plan '&lt;planHash&gt;' --nonce '&lt;nonce&gt;' --confirm --restart</code></pre></li>
+<li><p>Если соединение оборвалось или результат не отобразился, проверьте квитанцию с тем же идентификатором.</p>
+<pre><code>/opt/bin/broray recovery status --nonce '&lt;nonce&gt;'</code></pre></li>
+</ol>
+<p>Если план не подтвердился, команда отсутствует или квитанция не подтверждает завершение, сохраните вывод для диагностики и обратитесь за помощью. Уберите из отчёта секреты перед отправкой. Не запускайте восстановление с новым идентификатором и не удаляйте файлы блокировки вручную.</p>
+<p>После подтверждённого восстановления <a href="/broray/releases/3.5.10/#update">обновите BROray до r20</a>. Для уже установленной 3.5.10 используйте «Переустановить текущую версию».</p>
 
 <h2 id="legacy">Ошибки старой ветки 3.2</h2>
 
