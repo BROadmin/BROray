@@ -133,7 +133,7 @@ opkg update && opkg install ca-bundle ca-certificates curl
 
 ```sh
 export BRORAY_REPOS='https://api.brovibe.cloud/releases/broray/channels/stable https://github.com/BROadmin/BROray/releases/download/v3.5.10'
-(set -f; f=$(mktemp /tmp/broray.XXXXXX) || exit; trap 'rm -f "$f"' 0; for u in $BRORAY_REPOS; do curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 8 -m 25 -o "$f" -- "$u/install-broray-3.5.10-r18.sh" && echo "cdeeec8807918f3e4d5105764db7ab24af5beb61ec9f06c939b5dcbe9bbdece3  $f" | sha256sum -c - && { /opt/bin/ash "$f"; exit $?; }; done; echo 'Нет установщика с верным SHA-256.' >&2; exit 1)
+(set -f; f=$(mktemp /tmp/broray.XXXXXX) || exit; trap 'rm -f "$f"' 0; for u in $BRORAY_REPOS; do curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 8 -m 25 -o "$f" -- "$u/install-broray-3.5.10-r20.sh" && echo "5315d580c7fbe8483a3acafc662f1a521d810cf06e2c1b7c85d913c0231e8468  $f" | sha256sum -c - && { /opt/bin/ash "$f"; exit $?; }; done; echo 'Нет установщика с верным SHA-256.' >&2; exit 1)
 ```
 
 Проверить архитектуру можно командой `opkg print-architecture`. Поддерживаются ARM64, ARMv7, MIPS и MIPSEL. [Сборки и модели](https://docs.brovibe.cloud/broray/reference/#architectures).
