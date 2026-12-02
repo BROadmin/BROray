@@ -51,6 +51,14 @@
             .format(amount) + " " + unit;
     }
 
+    function setResourceMeasurement(element, checkedAt, stale) {
+        var date = new Date(checkedAt);
+        var valid = checkedAt && Number.isFinite(date.getTime());
+        element.title = valid ? formatDate(checkedAt) : "";
+        element.textContent = (stale ? "Устарело: " : valid ? "Замер в " : "Замер: ")
+            + (valid ? date.toLocaleTimeString("ru-RU") : "—");
+    }
+
     function renderResources(resources, connectionLost) {
         if (!byId("home-resources-title")) return;
         resources = resources || {};
@@ -71,7 +79,7 @@
             var percent = isCPU ? reading.percent : 100 * (1 - reading.availableBytes / reading.totalBytes);
             meter.value = Math.max(0, Math.min(100, percent));
             if (!isCPU) usage.textContent = item[1] + " из " + resourceBytes(reading.totalBytes);
-            detail.textContent = ((connectionLost || reading.stale) ? "Устарело: " : "Замер: ") + formatDate(reading.checkedAt);
+            setResourceMeasurement(detail, reading.checkedAt, connectionLost || reading.stale);
         });
         var showWarning = !connectionLost && resources.storageShortfall === true && resources.storage && !resources.storage.stale;
         byId("home-resource-storage-warning").hidden = !showWarning;
@@ -83,14 +91,19 @@
                 return core && Number.isSafeInteger(core.core) && core.core >= 0
                     && Number.isFinite(core.percent) && core.percent >= 0 && core.percent <= 100;
             }).slice(0, 16) : [];
-        list.hidden = samples.length === 0;
+        byId("home-resource-cores").hidden = samples.length === 0;
         list.classList.toggle("has-one-core", samples.length === 1);
         byId("home-resource-cpu-summary").classList.toggle("has-many-cores", samples.length > 6);
         list.replaceChildren(...samples.map(function (core) {
             var row = document.createElement("li");
-            row.textContent = core.percent + "%";
-            row.title = "Ядро " + core.core + " · " + row.textContent;
+            var number = document.createElement("span");
+            var value = document.createElement("strong");
+            number.className = "home-resource-core-number";
+            number.textContent = core.core + 1;
+            value.textContent = core.percent + "%";
+            row.title = "Ядро " + number.textContent + " · " + value.textContent;
             row.setAttribute("aria-label", row.title);
+            row.append(number, value);
             return row;
         }));
         renderWAN(resources.wan, connectionLost);
@@ -109,7 +122,7 @@
         var format = new Intl.NumberFormat("ru-RU", {maximumFractionDigits: 2});
         setText("home-resource-wan-download", format.format(reading.downloadMbps) + " Мбит/с");
         setText("home-resource-wan-upload", format.format(reading.uploadMbps) + " Мбит/с");
-        detail.textContent = ((connectionLost || reading.stale) ? "Устарело: " : "") + formatDate(reading.checkedAt);
+        setResourceMeasurement(detail, reading.checkedAt, connectionLost || reading.stale);
     }
     function healthOf(data) {
         return data && data.health && typeof data.health === "object" ? data.health : null;

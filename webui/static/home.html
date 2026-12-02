@@ -12,7 +12,7 @@
     <link rel="icon" type="image/png" sizes="16x16" href="/assets/images/branding/favicon-16.png?v=WebUI-3.5.9-c5">
     <link rel="apple-touch-icon" sizes="180x180" href="/assets/images/branding/apple-touch-icon.png?v=WebUI-3.5.9-c5">
     <link rel="manifest" href="/manifest.json?v=WebUI-3.5.9-c5">
-    <link rel="stylesheet" href="/assets/css/allpage.css?v=8a9ea11b438a235a">
+    <link rel="stylesheet" href="/assets/css/allpage.css?v=c0da3a94c200120a">
     <link rel="stylesheet" href="/assets/css/setup-wizard.css?v=5adddbfa5f81cac3">
     <script src="/assets/js/theme-init.js?v=WebUI-3.5.9-c5"></script>
 </head>
@@ -162,14 +162,19 @@
      <p class="home-resource-detail" id="home-resource-memory-detail" hidden></p>
     </div>
    </article>
-   <article class="home-resource">
+   <article class="home-resource home-resource--cpu">
     <h3><span data-icon="status" aria-hidden="true"></span>Процессор</h3>
-    <div class="home-resource-body home-resource-cpu-summary" id="home-resource-cpu-summary">
-     <div>
-      <p class="home-resource-value" id="home-resource-cpu">Нет данных</p>
-      <p class="home-resource-detail" id="home-resource-cpu-usage" hidden>загрузка</p>
+    <div class="home-resource-body">
+     <div class="home-resource-cpu-summary" id="home-resource-cpu-summary">
+      <div>
+       <p class="home-resource-value" id="home-resource-cpu">Нет данных</p>
+       <p class="home-resource-detail" id="home-resource-cpu-usage" hidden>загрузка</p>
+      </div>
+      <div class="home-resource-cores-group" id="home-resource-cores" hidden>
+       <p class="home-resource-detail" id="home-resource-cores-label">Ядра</p>
+       <ul class="home-resource-cores" id="home-resource-cores-list" aria-labelledby="home-resource-cores-label"></ul>
+      </div>
      </div>
-     <ul class="home-resource-cores" id="home-resource-cores-list" aria-label="Загрузка по ядрам" hidden></ul>
     </div>
     <progress class="home-resource-meter" id="home-resource-cpu-meter" max="100" value="0" aria-label="Загрузка процессора" hidden></progress>
     <div class="home-resource-footer">
@@ -486,6 +491,6 @@
     <script src="/assets/js/theme.js?v=WebUI-3.5.9-c5"></script>
     <script src="/assets/js/dialogs.js?v=WebUI-3.5.9-c5"></script>
     <script src="/assets/js/connection-advice.js?v=WebUI-3.5.11-connection"></script>
-    <script src="/assets/js/home.js?v=WebUI-3.5.11-resources1"></script>
+    <script src="/assets/js/home.js?v=WebUI-3.5.11-resources2"></script>
 </body>
 </html>
