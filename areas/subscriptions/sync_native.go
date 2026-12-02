@@ -81,7 +81,7 @@ func (s *svc) planNativeRefresh(subID string, stage []servers.Record, enabled bo
 			p.previousName = nameOrID(rec)
 		}
 	}
-	news, ambiguous, code := s.remap(olds, stage)
+	news, ambiguous, code := s.remap(olds, stage, policy == "replace")
 	if code != "" {
 		return nil, fail(code, errMap)
 	}

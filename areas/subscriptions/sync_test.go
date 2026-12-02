@@ -90,7 +90,7 @@ func TestSyncContinuityAndRetention(t *testing.T) {
 	if _, err := e.sync(t, "replace", "trojan://p1@d.example:443#D1", "trojan://p2@d.example:443#D2"); err != nil {
 		t.Fatal(err)
 	}
-	_, err = e.sync(t, "replace", "trojan://p3@d.example:443#D")
+	_, err = e.sync(t, "retain-unmatched", "trojan://p3@d.example:443#D")
 	if !errors.As(err, &se) || se.Code != "SERVER_SYNC_AMBIGUOUS_IDENTITY" || se.Msg != errMap {
 		t.Fatalf("ambiguous: %v", err)
 	}

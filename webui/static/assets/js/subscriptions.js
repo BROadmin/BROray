@@ -188,13 +188,23 @@
 
         if (!warnings.length) return "";
 
+        var groups = new Map();
+        warnings.forEach(function (warning) {
+            var message = warning && typeof warning === "object"
+                ? warning.message || warning.details || JSON.stringify(warning)
+                : warning;
+            var text = String(message == null ? "" : message);
+            var key = text.replace(/^Узел \d+: /, "");
+            var group = groups.get(key);
+            if (group) group.count++;
+            else groups.set(key, {original: text, count: 1});
+        });
         return '<details class="subscription-provider subscription-warning">' +
             '<summary>Предупреждения обновления</summary>' +
-            '<ul>' + warnings.map(function (warning) {
-                var message = warning && typeof warning === "object"
-                    ? warning.message || warning.details || JSON.stringify(warning)
-                    : warning;
-                return '<li>' + escapeHtml(message) + '</li>';
+            '<ul>' + Array.from(groups, function (entry) {
+                var key = entry[0], group = entry[1];
+                var text = group.count > 1 ? key + " · ×" + group.count : group.original;
+                return '<li>' + escapeHtml(text) + '</li>';
             }).join("") + '</ul>' +
         '</details>';
     }

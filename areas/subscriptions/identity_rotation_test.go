@@ -2,6 +2,7 @@ package subscriptions
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/BROadmin/broray/areas/servers"
@@ -88,7 +89,7 @@ func TestSyncRotationBoundaries(t *testing.T) {
 		}
 	}
 	// Multiple distinct current variants cannot be guessed into one historical node.
-	_, err = e.sync(t, "replace", rotationLink("a.example", "cc"), rotationLink("b.example", "dd"))
+	_, err = e.sync(t, "retain-unmatched", rotationLink("a.example", "cc"), rotationLink("b.example", "dd"))
 	var se *subErr
 	if !errors.As(err, &se) || se.Code != "SERVER_SYNC_AMBIGUOUS_IDENTITY" {
 		t.Fatalf("ambiguity not rejected: %v", err)
@@ -121,12 +122,58 @@ func TestSyncPartialIdentityAmbiguityPreservesActiveAndUpdatesIndependentNode(t 
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := e.sync(t, "replace", "trojan://p3@ambiguous.example:443#Unknown", "trojan://pw@other.example:443#New name")
+	r, err := e.sync(t, "retain-unmatched", "trojan://p3@ambiguous.example:443#Unknown", "trojan://pw@other.example:443#New name")
 	if err != nil || r.Policy != "retain-unmatched" || r.Retained != 2 || r.Updated != 1 || r.Removed != 0 || r.Total != 3 {
 		t.Fatalf("ambiguous group should not block independent data: %+v %v", r, err)
 	}
 	after, err := servers.ReadRecord(e.d, id)
 	if err != nil || canonicalHash(before) != canonicalHash(after) || servers.ActiveID(e.d) != id || len(e.reapplied) != 0 {
 		t.Fatalf("active node changed: %v", err)
+	}
+}
+
+func TestSyncCompleteCatalogReplacesAmbiguousInactiveMembership(t *testing.T) {
+	e := newEnv(t)
+	activeLink := "trojan://working@stable.example:443#Stable"
+	oldLinks := []string{
+		activeLink,
+		"trojan://p1@ambiguous.example:443#Old one",
+		"trojan://p2@ambiguous.example:443#Old two",
+		"trojan://obsolete@withdrawn.example:443#Withdrawn",
+	}
+	if _, err := e.sync(t, "replace", oldLinks...); err != nil {
+		t.Fatal(err)
+	}
+	active := jqRaw(stageLinks(t, true, activeLink)[0]["id"])
+	if err := e.s.writeActive(active); err != nil {
+		t.Fatal(err)
+	}
+	oldIDs := liveIDs(t, e)
+	next := []string{
+		activeLink,
+		"trojan://p3@ambiguous.example:443#New one",
+		"trojan://p4@ambiguous.example:443#New two",
+	}
+	r, err := e.sync(t, "replace", next...)
+	if err != nil || r.Policy != "replace" || r.Added != 2 || r.Removed != 3 || r.Retained != 0 || r.Total != 3 {
+		t.Fatalf("complete feed must replace obsolete membership: %+v %v", r, err)
+	}
+	got := liveIDs(t, e)
+	for _, id := range oldIDs {
+		if id != active && slices.Contains(got, id) {
+			t.Fatalf("obsolete identity still selectable: %s", id)
+		}
+	}
+	for _, record := range stageLinks(t, true, next[1:]...) {
+		if !slices.Contains(got, jqRaw(record["id"])) {
+			t.Fatal("new configuration did not keep its own identity")
+		}
+	}
+	again, err := e.sync(t, "replace", next...)
+	if err != nil || again.Unchanged != 3 || again.Added != 0 || again.Removed != 0 || !slices.Equal(got, liveIDs(t, e)) {
+		t.Fatalf("identical repeat changed membership: %+v %v", again, err)
+	}
+	if servers.ActiveID(e.d) != active || len(e.reapplied) != 0 {
+		t.Fatal("unchanged active profile was reapplied")
 	}
 }

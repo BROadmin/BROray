@@ -499,3 +499,18 @@ test('pending subscription apply confirms the exact revision and does not resubm
     assert.equal(confirmed,2);
 });
 
+
+test('identical subscription import warnings are shown together with counts',()=>{
+ const h=fixture('subscriptions.js','renderWarnings');
+ const html=h.f.renderWarnings({lastUpdateResult:{warnings:[
+  'Узел 1: repeated <value>',
+  {message:'Узел 3: repeated <value>'},
+  'Узел 2: separate warning',
+  'global notice'
+ ]}});
+ assert.equal((html.match(/repeated &lt;value&gt;/g)||[]).length,1);
+ assert.match(html,/repeated &lt;value&gt; · ×2/);
+ assert.match(html,/Узел 2: separate warning/);
+ assert.match(html,/global notice/);
+ assert.doesNotMatch(html,/<value>/);
+});

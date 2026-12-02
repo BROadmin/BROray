@@ -19,7 +19,7 @@ func containsKey(keys []string, key string) bool {
 // historical copies), then exact configurations, then unique continuity.
 // The caller supplies only records owned by one subscription. All lineage is
 // returned so partial responses cannot retain superseded copies as new nodes.
-func (s *svc) remap(olds []oldRow, stage []servers.Record) ([]newRow, int, string) {
+func (s *svc) remap(olds []oldRow, stage []servers.Record, complete bool) ([]newRow, int, string) {
 	type entry struct {
 		key, storedKey, cont, rotation, id string
 		rec                                servers.Record
@@ -37,12 +37,14 @@ func (s *svc) remap(olds []oldRow, stage []servers.Record) ([]newRow, int, strin
 		return entry{key, storedKey, cont, rot, id, rec}, safeFileID(id) && e0 == nil && e1 == nil && e2 == nil && e3 == nil
 	}
 	var oldE, newE []entry
+	oldIDs := make(map[string]bool, len(olds))
 	for _, old := range olds {
 		e, ok := makeEntry(old.file.rec)
 		if !ok || servers.Validate(old.file.rec, old.file.path) != nil || old.file.id != e.id {
 			return nil, 0, "SERVER_SYNC_CONFLICT"
 		}
 		oldE = append(oldE, e)
+		oldIDs[e.id] = true
 	}
 	for _, rec := range stage {
 		if _, local := rec["dpi"]; local {
@@ -106,8 +108,12 @@ func (s *svc) remap(olds []oldRow, stage []servers.Record) ([]newRow, int, strin
 			continue
 		}
 		if len(oi) != 1 || len(ni) != 1 {
-			for _, i := range ni {
-				deferred[i] = true
+			// A complete response proves membership without proving which old ID to reuse.
+			// A partial response still defers this group and keeps its working records.
+			if !complete {
+				for _, i := range ni {
+					deferred[i] = true
+				}
 			}
 			continue
 		}
@@ -157,7 +163,7 @@ func (s *svc) remap(olds []oldRow, stage []servers.Record) ([]newRow, int, strin
 				row.previousKeys = append(row.previousKeys, oldE[j].storedKey)
 			}
 		}
-		if ids[row.id] {
+		if ids[row.id] || (previous == nil && oldIDs[row.id]) {
 			return nil, 0, "SERVER_SYNC_CONFLICT"
 		}
 		ids[row.id] = true
