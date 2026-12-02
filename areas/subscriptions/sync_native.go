@@ -778,6 +778,9 @@ func (s *svc) syncCatalogCommit(ctx context.Context, subID string, stage []serve
 	for _, r := range p.final {
 		keep[jqRaw(r["id"])] = true
 	}
+	obsolete := slices.DeleteFunc(slices.Clone(p.members), func(m deletionMember) bool {
+		return filepath.Dir(m.record.path) == target && keep[m.id]
+	})
 	var publication sourceRefreshPublication
 	if preparedSnapshot != nil {
 		publication, err = s.planSourceRefreshPublication(preparedSnapshot, target, active, p.final, expected, restoreReserve != nil)
@@ -785,16 +788,17 @@ func (s *svc) syncCatalogCommit(ctx context.Context, subID string, stage []serve
 			return pending(err)
 		}
 		publication.ReserveBefore = reserveBefore
+		publication.Prune, err = sourcePruneProofs(s, obsolete, expected, keep)
+		if err != nil {
+			return pending(err)
+		}
 		if err := s.writeSourceRefreshPublication(publication); err != nil {
 			return pending(err)
 		}
 	}
 	// Runtime ownership has committed. A cleanup error must retain current staged
 	// profiles, selection and the marker; generic rollback would violate intent.
-	for _, m := range p.members {
-		if filepath.Dir(m.record.path) == target && keep[m.id] {
-			continue
-		}
+	for _, m := range obsolete {
 		image := expected[m.record.path]
 		if !allowed() || !active.unchanged() || !image.unchanged() || !m.quality.unchanged() {
 			return pending(errors.New("obsolete source entry changed"))
@@ -838,7 +842,7 @@ func (s *svc) syncCatalogCommit(ctx context.Context, subID string, stage []serve
 		}
 	}
 	if publication.ReservePending && len(publication.ReserveBefore) != 0 {
-		image, err := readDeletionImageLimit(s.sourceRefreshPublicationPath(), false, 8192)
+		image, err := readDeletionImageLimit(s.sourceRefreshPublicationPath(), false, sourceRefreshPublicationLimit)
 		want, marshalErr := json.Marshal(publication)
 		if err != nil || marshalErr != nil || !bytes.Equal(image.raw, want) {
 			return pending(errors.Join(err, marshalErr, compat.ErrSourceSyncRecoveryPending))

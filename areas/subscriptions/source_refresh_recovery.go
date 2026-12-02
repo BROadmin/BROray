@@ -16,6 +16,7 @@ import (
 
 const sourceRefreshPreparedFile = "refresh-prepared.json"
 const sourceRefreshPublicationFile = "subscription-refresh-publication.json"
+const sourceRefreshPublicationLimit = 512 << 10
 
 type sourceRefreshPrepared struct {
 	SchemaVersion int       `json:"schemaVersion"`
@@ -26,8 +27,9 @@ type sourceRefreshPrepared struct {
 
 type sourceRefreshPublication struct {
 	sourceRefreshPrepared
-	ReservePending bool   `json:"reservePending"`
-	ReserveBefore  []byte `json:"reserveBefore,omitempty"`
+	ReservePending bool               `json:"reservePending"`
+	ReserveBefore  []byte             `json:"reserveBefore,omitempty"`
+	Prune          []sourcePruneProof `json:"prune,omitempty"`
 }
 
 func sourceRefreshImageDigest(image deletionImage) string {
@@ -118,6 +120,9 @@ func (s *svc) writeSourceRefreshPublication(p sourceRefreshPublication) error {
 	if err != nil {
 		return err
 	}
+	if len(data) > sourceRefreshPublicationLimit {
+		return compat.ErrSourceSyncRecoveryPending
+	}
 	return platform.WriteFileAtomicNoFollow(s.sourceRefreshPublicationPath(), data, 0600)
 }
 
@@ -188,14 +193,24 @@ func (s *svc) recoverSourceRefresh(authority compat.ReserveRecoveryAuthority, ch
 	} else if err := compat.CheckSourceSyncWorkspaces(s.d.Root); err != nil {
 		return err
 	}
-	recipe, err := readDeletionImageLimit(s.sourceRefreshPublicationPath(), false, 8192)
+	recipe, err := readDeletionImageLimit(s.sourceRefreshPublicationPath(), false, sourceRefreshPublicationLimit)
 	if err != nil {
 		return fail
 	}
 	published, ok := readSourceRefreshProof(recipe, authority, true)
 	if !ok || markerPending && string(marker.raw) != published.SourceID+"\n" ||
-		!s.sourceRefreshProofMatches(published.sourceRefreshPrepared) ||
 		check() != nil || authority.Check() != nil || !recipe.unchanged() {
+		return fail
+	}
+	if err := s.finishPublishedSourcePrune(published, markerPending, func() error {
+		if err := check(); err != nil {
+			return err
+		}
+		return authority.Check()
+	}); err != nil {
+		return err
+	}
+	if !recipe.unchanged() || markerPending && !marker.unchanged() {
 		return fail
 	}
 	if published.ReservePending {
@@ -232,6 +247,23 @@ func readSourceRefreshProof(recipe deletionImage, authority compat.ReserveRecove
 			size++
 			if _, ok := fields["reserveBefore"].(string); !ok {
 				return r, false
+			}
+		}
+		if value, exists := fields["prune"]; exists {
+			size++
+			items, ok := value.([]any)
+			if !ok || len(items) == 0 || len(items) > 2*maxNodes {
+				return r, false
+			}
+			for _, value := range items {
+				item, ok := value.(map[string]any)
+				_, location := item["disabled"].(bool)
+				_, id := item["id"].(string)
+				_, record := item["recordSha256"].(string)
+				_, quality := item["qualitySha256"].(string)
+				if !ok || !location || !id || !record || (len(item) != 3 && (len(item) != 4 || !quality)) {
+					return r, false
+				}
 			}
 		}
 	}

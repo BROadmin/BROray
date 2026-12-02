@@ -350,6 +350,15 @@ func TestSourceRefreshRetiresEveryConfirmedMissingReserveMember(t *testing.T) {
 }
 
 func TestSourceRefreshRestartsAfterPublishingWithSurvivingReserve(t *testing.T) {
+	for _, kind := range []string{"complete", "partial-prune", "quality-only", "obsolete-drift"} {
+		t.Run(kind, func(t *testing.T) {
+			testSourceRefreshRestartsAfterPublishingWithSurvivingReserve(t, kind)
+		})
+	}
+}
+
+func testSourceRefreshRestartsAfterPublishingWithSurvivingReserve(t *testing.T, kind string) {
+	t.Helper()
 	e := newEnv(t)
 	provider := newProvider(t, "trojan://pw@a.example:443#A\ntrojan://pw@b.example:443#B\ntrojan://pw@c.example:443#C\n")
 	sub := e.create(t, provider.URL+"/source", "")
@@ -364,6 +373,19 @@ func TestSourceRefreshRestartsAfterPublishingWithSurvivingReserve(t *testing.T) 
 		t.Fatal(err)
 	}
 	d := e.d
+	obsolete := servers.RecordPath(d, ids["b.example"])
+	originalObsolete, err := os.ReadFile(obsolete)
+	if err != nil {
+		t.Fatal(err)
+	}
+	quality := servers.QualityPath(d, ids["b.example"])
+	if err := os.MkdirAll(filepath.Dir(quality), 0700); err != nil {
+		t.Fatal(err)
+	}
+	oldQuality := []byte(`{"fixture":"unconfirmed quality for the old record"}`)
+	if err := platform.WriteFileAtomicNoFollow(quality, oldQuality, 0600); err != nil {
+		t.Fatal(err)
+	}
 	prefs := profileRecoveryPreferences(d)
 	if err := os.MkdirAll(filepath.Dir(prefs), 0700); err != nil {
 		t.Fatal(err)
@@ -449,6 +471,28 @@ func TestSourceRefreshRestartsAfterPublishingWithSurvivingReserve(t *testing.T) 
 	if err := os.Remove(handoff); err != nil {
 		t.Fatal(err)
 	}
+	remainingObsolete := originalObsolete
+	if kind == "obsolete-drift" {
+		record, ok := decodeObject(originalObsolete)
+		if !ok {
+			t.Fatal("original obsolete record invalid")
+		}
+		record["name"] = "Valid but changed obsolete record"
+		remainingObsolete, err = servers.Marshal(record)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if kind == "partial-prune" || kind == "obsolete-drift" {
+		if err := platform.WriteFileAtomicNoFollow(obsolete, remainingObsolete, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if kind != "complete" {
+		if err := platform.WriteFileAtomicNoFollow(quality, oldQuality, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := e.daemonGuard.Release(); err != nil {
 		t.Fatal(err)
 	}
@@ -462,8 +506,24 @@ func TestSourceRefreshRestartsAfterPublishingWithSurvivingReserve(t *testing.T) 
 	err = restarted.ReconcileDaemonSourceCatalog(root, guard, func(a compat.ReserveRecoveryAuthority) error {
 		return RecoverSourceRefresh(d.Ctx, d, guard, a, true)
 	})
+	if kind == "obsolete-drift" {
+		liveOld, readErr := os.ReadFile(obsolete)
+		liveQuality, qualityErr := os.ReadFile(quality)
+		if err == nil || !restarted.Busy() || readErr != nil || qualityErr != nil ||
+			!bytes.Equal(liveOld, remainingObsolete) || !bytes.Equal(liveQuality, oldQuality) ||
+			!errors.Is(compat.CheckSourceSyncWorkspaces(root), compat.ErrSourceSyncRecoveryPending) {
+			t.Fatal("changed obsolete record was not protected", err, readErr, qualityErr)
+		}
+		return
+	}
 	if err != nil || restarted.Busy() || compat.CheckSourceSyncWorkspaces(root) != nil {
 		t.Fatal("startup failed to hand off a proved publication", err)
+	}
+	if _, err := os.Lstat(obsolete); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("obsolete record survived confirmed pruning", err)
+	}
+	if _, err := os.Lstat(quality); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("obsolete quality survived confirmed pruning", err)
 	}
 	first, err := os.ReadFile(handoff)
 	if err != nil || !bytes.Contains(first, []byte(`"pending":true`)) {
