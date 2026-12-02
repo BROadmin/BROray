@@ -1,9 +1,14 @@
 package keenetic
 
 import (
+	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 func TestInternetStatusConfirmsOnlyFreshGatewayOutage(t *testing.T) {
@@ -56,5 +61,47 @@ func TestInternetStatusKeeneticClock(t *testing.T) {
 		if _, ok := parseKeeneticClock(invalid); ok {
 			t.Fatal("accepted incomplete or invalid router clock")
 		}
+	}
+}
+
+func TestConfirmedLocalTimeWithNativeNTPEvidence(t *testing.T) {
+	var tx unix.Timex
+	state, err := unix.Adjtimex(&tx)
+	if err == nil && state != unix.TIME_ERROR && tx.Status&unix.STA_UNSYNC == 0 {
+		t.Skip("requires a test kernel without confirmed time synchronisation")
+	}
+	const ntp = "status:\n elapsed: 173\n accurate: yes\n synchronized: yes\n ndsstime: no\n usertime: no\n"
+	const civil = "year: 2026\nmonth: 12\nday: 2\nhour: 16\nmin: 1\nsec: 45\n"
+	shim := "#!/bin/sh\ncase \"$2\" in\n" +
+		"\"show ntp status\") cat \"${0%/*}/ntp\" ;;\n" +
+		"\"show clock date\") cat \"${0%/*}/civil\" ;;\n" +
+		"*) exit 2 ;;\nesac\n"
+	for _, tc := range []struct {
+		name, status, date string
+		ok                 bool
+	}{
+		{"verified", ntp, civil, true},
+		{"inaccurate", strings.Replace(ntp, "accurate: yes", "accurate: no", 1), civil, false},
+		{"not-synchronised", strings.Replace(ntp, "synchronized: yes", "synchronized: no", 1), civil, false},
+		{"manual-time", strings.Replace(ntp, "usertime: no", "usertime: yes", 1), civil, false},
+		{"unconfirmed-source", strings.Replace(ntp, "ndsstime: no", "ndsstime: yes", 1), civil, false},
+		{"ambiguous", ntp + "accurate: no\n", civil, false},
+		{"missing-provenance", strings.Replace(ntp, " usertime: no\n", "", 1), civil, false},
+		{"malformed-age", strings.Replace(ntp, "elapsed: 173", "elapsed: -1", 1), civil, false},
+		{"malformed-civil-clock", ntp, strings.Replace(civil, "hour: 16", "hour: 25", 1), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			for name, content := range map[string]string{"ndmc": shim, "ntp": tc.status, "civil": tc.date} {
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			n := &NDMC{Binary: filepath.Join(dir, "ndmc"), Timeout: time.Second}
+			got, err := n.ConfirmedLocalTime(context.Background())
+			if (err == nil) != tc.ok || tc.ok && got.Format(time.DateTime) != "2026-12-02 16:01:45" {
+				t.Fatalf("native clock %v, error %v, expected confirmation %v", got, err, tc.ok)
+			}
+		})
 	}
 }

@@ -30,13 +30,17 @@ func (n *NDMC) InternetOutage(ctx context.Context) bool {
 	return ok && recentInternetCheck(checked, now)
 }
 
-// ConfirmedLocalTime returns Keenetic's civil clock after a kernel time
-// synchronisation check. Its location is only a placeholder for civil fields.
+// ConfirmedLocalTime returns Keenetic's civil clock after time synchronisation
+// is confirmed. Its location is only a placeholder for civil fields.
 func (n *NDMC) ConfirmedLocalTime(ctx context.Context) (time.Time, error) {
 	var tx unix.Timex
 	state, err := unix.Adjtimex(&tx)
 	if err != nil || state == unix.TIME_ERROR || tx.Status&unix.STA_UNSYNC != 0 {
-		return time.Time{}, errors.New("router clock is not synchronised")
+		// Keenetic's NTP client can adjust time while leaving STA_UNSYNC set.
+		status, err := n.run(ctx, "-c", "show ntp status")
+		if err != nil || !confirmedKeeneticNTP(string(status)) {
+			return time.Time{}, errors.New("router clock is not synchronised")
+		}
 	}
 	clock, err := n.run(ctx, "-c", "show clock date")
 	if err != nil {
@@ -46,6 +50,26 @@ func (n *NDMC) ConfirmedLocalTime(ctx context.Context) (time.Time, error) {
 		return civil, ctx.Err()
 	}
 	return time.Time{}, errors.New("invalid router civil clock")
+}
+
+func confirmedKeeneticNTP(reply string) bool {
+	if len(reply) > 4096 {
+		return false
+	}
+	fields := make(map[string]string, 5)
+	for line := range strings.SplitSeq(reply, "\n") {
+		key, value, _ := strings.Cut(strings.TrimSpace(line), ":")
+		switch key {
+		case "elapsed", "accurate", "synchronized", "ndsstime", "usertime":
+			if _, duplicate := fields[key]; duplicate {
+				return false
+			}
+			fields[key] = strings.TrimSpace(value)
+		}
+	}
+	_, err := strconv.ParseUint(fields["elapsed"], 10, 64)
+	return err == nil && fields["accurate"] == "yes" && fields["synchronized"] == "yes" &&
+		fields["ndsstime"] == "no" && fields["usertime"] == "no"
 }
 
 func negativeInternetCheck(reply string) (string, bool) {

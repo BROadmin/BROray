@@ -66,7 +66,7 @@ func TestUpdateScheduleCheckOnlyAndInstallAdmission(t *testing.T) {
 	t.Cleanup(update.TrustExtra(update.TrustedKey{Name: "schedule-ops-fixture", PublicKey: channel.key.Public().Encode(), Channels: []string{"stable"}}))
 	channel.config("stable", "file://"+filepath.Join(channel.dir, "manifest.json"))
 	channel.publish(func(m *update.Manifest) { m.Channel = "stable" }, app.Version, newer)
-	f := &fakeSpawn{lines: []string{ev(update.Event{Event: "result", OK: update.Bool(false), State: "rolled-back", Code: "UPDATE_HEALTH_FAILED"})}}
+	f := &fakeSpawn{lines: []string{ev(update.Event{Event: "result", Source: "launcher", OK: update.Bool(false), State: "rolled-back", Code: "UPDATE_HEALTH_FAILED"})}}
 	a.updater.spawn = f.spawn
 	ctx := a.d.Ctx
 	s, err := update.ReadSchedule(a.d.Root)
@@ -119,6 +119,10 @@ func TestUpdateScheduleCheckOnlyAndInstallAdmission(t *testing.T) {
 	a.updateScheduleCycle(ctx)
 	if len(f.args) != 1 {
 		t.Fatalf("relaunched the same operation while it was draining: %v", f.args)
+	}
+	terminal := pollStatus(t, func(s map[string]any) bool { return s["running"] == false })
+	if terminal["state"] != "error" || terminal["stage"] != "rolled-back" || a.d.Lock.Busy() {
+		t.Fatalf("scheduled launcher did not settle its rollback: %v", terminal)
 	}
 }
 
