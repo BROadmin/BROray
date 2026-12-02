@@ -31,6 +31,7 @@ type reserveRuntimePlan struct {
 	endpoint                                    netip.AddrPort
 	outsideRoster                               bool
 	hotSlot                                     string
+	sourceRearm                                 bool
 }
 
 type reserveActiveBinding struct {
@@ -66,7 +67,8 @@ func (s *svc) prepareReserveStockRuntime(ctx context.Context, id string, endpoin
 	}
 	prefs, err := readReservePreferences(s.d)
 	outside := !reserveRosterContains(prefs, id)
-	if err != nil || !prefs.Configured || outside && !candidate &&
+	sourceRearm := sourceRearmBase(ctx, prefs)
+	if err != nil || (!prefs.Configured && !sourceRearm) || outside && !candidate &&
 		(prefs.Emergency == nil || prefs.Emergency.ServerID != id) {
 		return reserveRuntimePlan{}, errReserveRuntime
 	}
@@ -97,7 +99,7 @@ func (s *svc) prepareReserveStockRuntime(ctx context.Context, id string, endpoin
 	}
 	plan := reserveRuntimePlan{owner: s, node: reserve.Node{ID: id, Fingerprint: compat.SHA256Hex(base)},
 		revision: prefs.Revision, recordSHA: compat.SHA256Hex(record), settingsSHA: settings,
-		configSHA: compat.SHA256Hex(config), config: config, endpoint: endpoint, outsideRoster: outside}
+		configSHA: compat.SHA256Hex(config), config: config, endpoint: endpoint, outsideRoster: outside, sourceRearm: sourceRearm}
 	if outside && !candidate && prefs.Emergency.Fingerprint != plan.node.Fingerprint {
 		return reserveRuntimePlan{}, errReserveRuntime
 	}
@@ -243,7 +245,7 @@ func reserveRosterContains(p reservePreferencesSnapshot, id string) bool {
 func sameReservePlan(a, b reserveRuntimePlan) bool {
 	return a.owner == b.owner && a.node == b.node && a.revision == b.revision && a.recordSHA == b.recordSHA &&
 		a.settingsSHA == b.settingsSHA && a.configSHA == b.configSHA && a.endpoint == b.endpoint &&
-		a.outsideRoster == b.outsideRoster && a.hotSlot == b.hotSlot
+		a.outsideRoster == b.outsideRoster && a.hotSlot == b.hotSlot && a.sourceRearm == b.sourceRearm
 }
 
 // Keep missing settings distinct from an empty file and cover the daemon's
@@ -280,7 +282,7 @@ func (s *svc) reservePlanCurrent(p reserveRuntimePlan, enabled, active bool) boo
 		return false
 	}
 	prefs, err := readReservePreferences(s.d)
-	if err != nil || prefs.Revision != p.revision || !prefs.Configured ||
+	if err != nil || prefs.Revision != p.revision || (!prefs.Configured && !p.sourceRearm) ||
 		p.outsideRoster == reserveRosterContains(prefs, p.node.ID) || (enabled && !prefs.Enabled) {
 		return false
 	}

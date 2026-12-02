@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"github.com/BROadmin/broray/areas/servers"
 	"github.com/BROadmin/broray/internal/compat"
 	"github.com/BROadmin/broray/internal/platform"
+	"github.com/BROadmin/broray/modules/reserve"
 )
 
 func TestSourceRefreshPreparedStartupRecovery(t *testing.T) {
@@ -344,5 +346,161 @@ func TestSourceRefreshRetiresEveryConfirmedMissingReserveMember(t *testing.T) {
 	data, err := os.ReadFile(e.s.sourceRefreshPublicationPath())
 	if err != nil || json.Unmarshal(data, &proof) != nil || proof.ReservePending {
 		t.Fatal("settled publication advertises an ineligible rearm", err)
+	}
+}
+
+func TestSourceRefreshRestartsAfterPublishingWithSurvivingReserve(t *testing.T) {
+	e := newEnv(t)
+	provider := newProvider(t, "trojan://pw@a.example:443#A\ntrojan://pw@b.example:443#B\ntrojan://pw@c.example:443#C\n")
+	sub := e.create(t, provider.URL+"/source", "")
+	if err := e.refreshSync(t, sub); err != nil {
+		t.Fatal(err)
+	}
+	ids := map[string]string{}
+	for _, entry := range e.s.liveServers() {
+		ids[jqRaw(entry.rec["address"])] = entry.id
+	}
+	if err := e.s.writeActive(ids["a.example"]); err != nil {
+		t.Fatal(err)
+	}
+	d := e.d
+	prefs := profileRecoveryPreferences(d)
+	if err := os.MkdirAll(filepath.Dir(prefs), 0700); err != nil {
+		t.Fatal(err)
+	}
+	saveRoster := func(enabled bool, primary string, spare []string) error {
+		body, err := json.Marshal(map[string]any{
+			"schemaVersion": 1, "enabled": enabled, "primaryServerId": primary, "backupServerIds": spare,
+		})
+		if err != nil {
+			return err
+		}
+		return platform.WriteFileAtomicNoFollow(prefs, body, 0600)
+	}
+	if err := saveRoster(true, ids["a.example"], []string{ids["b.example"], ids["c.example"]}); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := reserve.AttachHealthInbound(
+		[]byte(`{"inbounds":[{"tag":"socks","port":19880}],"outbounds":[{"tag":"proxy","protocol":"trojan"}]}`),
+		netip.MustParseAddrPort("127.0.0.1:19881"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := reserve.DiagnosticEndpoint(cfg); !ok {
+		t.Fatal("fixture config lacks the exact diagnostic inbound")
+	}
+	if err := platform.WriteFileAtomicNoFollow(d.Root.XrayConfig(), cfg, 0600); err != nil {
+		t.Fatal(err)
+	}
+	// Force publication to stop after pruning but before writing its handoff.
+	handoff := d.Path("config", "system", "subscription-reserve-rearm.json")
+	if err := os.WriteFile(handoff, []byte(`{"fixture":"unconfirmed"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	d.Svc.ServersCaptureSourceRefreshReserve = func(context.Context) (compat.SourceRefreshReserveRestore, error) {
+		return func(context.Context, string) (bool, error) {
+			return true, errors.New("normal runtime restoration must wait for the worker")
+		}, nil
+	}
+	d.Svc.ServersPrepareSourceRefresh = func(_ context.Context, _ string, removed, candidates []string) (string, error) {
+		if len(removed) != 2 || len(candidates) != 2 {
+			return "", errors.New("fixture did not plan the combined removal")
+		}
+		for _, candidate := range candidates {
+			if candidate != ids["c.example"] {
+				if err := e.s.writeActive(candidate); err != nil {
+					return "", err
+				}
+				return candidate, saveRoster(false, "", []string{ids["c.example"]})
+			}
+		}
+		return "", errors.New("fixture replacement missing")
+	}
+	provider.set("trojan://pw@c.example:443#C\ntrojan://pw@new.example:443#New\n")
+	nonce := strings.Repeat("ec", 16)
+	reply := call(t, "POST", "/api/subscriptions/refresh.cgi", `{"id":"`+sub+`","nonce":"`+nonce+`"}`, queueHeaders())
+	if reply.Status != 202 {
+		t.Fatal(reply.Status, reply.Raw)
+	}
+	stop := e.startWorker()
+	defer stop()
+	waitFor(t, "published source awaits durable handoff", func() bool {
+		r, _ := d.Queue.Request("q-" + nonce)
+		return r.State == "failed" || r.State == "completed"
+	})
+	stop()
+	original, ok := d.Queue.Lookup(nonce)
+	active := servers.ActiveID(d)
+	if !ok || original.State != "failed" || len(liveIDs(t, e)) != 2 || active == ids["a.example"] ||
+		!errors.Is(compat.CheckSourceSyncWorkspaces(d.Root), compat.ErrSourceSyncRecoveryPending) {
+		row := e.record(t, sub)
+		t.Fatalf("fixture did not reach committed publication and protected handoff: queue=%s members=%d activeChanged=%t status=%s result=%s",
+			original.State, len(liveIDs(t, e)), active != ids["a.example"], row["lastUpdateStatus"], jqRaw(row["lastUpdateResult"]))
+	}
+	ownerPath := d.RunPath("global-operation.json")
+	owner, err := os.ReadFile(ownerPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	beforePrefs, err := os.ReadFile(prefs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(handoff); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.daemonGuard.Release(); err != nil {
+		t.Fatal(err)
+	}
+	root := d.Root
+	guard, err := platform.TryLockNoFollow(root.DaemonLock())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer guard.Release()
+	restarted := compat.NewGlobalLock(ownerPath, root.InstallerLock(), root.LauncherLock())
+	err = restarted.ReconcileDaemonSourceCatalog(root, guard, func(a compat.ReserveRecoveryAuthority) error {
+		return RecoverSourceRefresh(d.Ctx, d, guard, a, true)
+	})
+	if err != nil || restarted.Busy() || compat.CheckSourceSyncWorkspaces(root) != nil {
+		t.Fatal("startup failed to hand off a proved publication", err)
+	}
+	first, err := os.ReadFile(handoff)
+	if err != nil || !bytes.Contains(first, []byte(`"pending":true`)) {
+		t.Fatal("durable pending rearm missing", err)
+	}
+	if err := platform.WriteFileAtomicNoFollow(ownerPath, owner, 0600); err != nil {
+		t.Fatal(err)
+	}
+	again := compat.NewGlobalLock(ownerPath, root.InstallerLock(), root.LauncherLock())
+	err = again.ReconcileDaemonReserveChecked(root, guard, false, func(a compat.ReserveRecoveryAuthority) error {
+		return RecoverSourceRefresh(d.Ctx, d, guard, a, false)
+	})
+	after, readErr := os.ReadFile(handoff)
+	prefsAfter, prefsErr := os.ReadFile(prefs)
+	status, ok := d.Queue.Lookup(nonce)
+	if err != nil || again.Busy() || readErr != nil || prefsErr != nil || !bytes.Equal(first, after) ||
+		!bytes.Equal(beforePrefs, prefsAfter) || servers.ActiveID(d) != active ||
+		!ok || status.RequestID != original.RequestID || status.State != original.State {
+		t.Fatal("repeat startup changed a proved handoff or the original selection/receipt", err)
+	}
+	stamp := time.Now().UTC()
+	rearmOwner, err := json.Marshal(compat.Holder{
+		Scope: "operations", Action: compat.SourceReserveRearmAction, BundleID: compat.ReserveOperationTarget,
+		StartedAt: stamp, UpdatedAt: stamp, DaemonOwnedReserve: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := platform.WriteFileAtomicNoFollow(ownerPath, rearmOwner, 0600); err != nil {
+		t.Fatal(err)
+	}
+	workerRestart := compat.NewGlobalLock(ownerPath, root.InstallerLock(), root.LauncherLock())
+	err = workerRestart.ReconcileDaemonReserveChecked(root, guard, false, func(a compat.ReserveRecoveryAuthority) error {
+		return servers.RecoverSourceRearmOwner(d.Ctx, d, guard, a)
+	})
+	final, readErr := os.ReadFile(handoff)
+	if err != nil || workerRestart.Busy() || readErr != nil || !bytes.Equal(first, final) {
+		t.Fatal("worker restart before native transaction lost pending rearm", err, readErr)
 	}
 }

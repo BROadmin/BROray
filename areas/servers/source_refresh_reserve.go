@@ -10,6 +10,28 @@ import (
 	"github.com/BROadmin/broray/modules/reserve"
 )
 
+type sourceRearmRevisionKey struct{}
+
+func sourceRearmBase(ctx context.Context, prefs reservePreferencesSnapshot) bool {
+	revision, ok := ctx.Value(sourceRearmRevisionKey{}).(string)
+	return ok && prefs.Exists && !prefs.Enabled && prefs.Revision == revision
+}
+
+func relatedSourceReserveRoster(before, current reservePreferences) bool {
+	if current.Emergency != nil || (current.PrimaryServerID != "" && current.PrimaryServerID != before.PrimaryServerID) {
+		return false
+	}
+	i := 0
+	for _, id := range current.BackupServerIDs {
+		index := slices.Index(before.BackupServerIDs[i:], id)
+		if index < 0 {
+			return false
+		}
+		i += index + 1
+	}
+	return true
+}
+
 func (s *svc) captureSourceRefreshReserve(ctx context.Context) (compat.SourceRefreshReserveRestore, error) {
 	if !s.reserveRuntimeFence(ctx) {
 		return nil, errReserveRuntime
@@ -36,14 +58,8 @@ func (s *svc) restoreSourceRefreshReserve(ctx context.Context, before reservePre
 	}
 	// Retain the former order. A refresh can prune these IDs but cannot give
 	// authority to an unrelated roster, an emergency selection or a user edit.
-	if !current.Exists || current.Emergency != nil ||
-		(current.PrimaryServerID != "" && current.PrimaryServerID != before.PrimaryServerID) {
+	if !current.Exists || !relatedSourceReserveRoster(before.reservePreferences, current.reservePreferences) {
 		return true, errReserveRuntime
-	}
-	for _, id := range current.BackupServerIDs {
-		if !slices.Contains(before.BackupServerIDs, id) {
-			return true, errReserveRuntime
-		}
 	}
 	process := s.d.App.Xray
 	running := process.RuntimeSnapshot()
@@ -63,19 +79,14 @@ func (s *svc) restoreSourceRefreshReserve(ctx context.Context, before reservePre
 		return err == nil && actual.Revision == want.Revision && s.reserveRuntimeFence(ctx) &&
 			s.d.App.Xray == process && process.RuntimeSnapshot() == running && s.runtimeContext(active) == activeContext
 	}
-	probeCtx, cancel := context.WithTimeout(ctx, 22*time.Second)
+	rearmCtx := context.WithValue(ctx, sourceRearmRevisionKey{}, current.Revision)
+	probeCtx, cancel := context.WithTimeout(rearmCtx, 22*time.Second)
 	defer cancel()
 	if health, _, _ := s.activeMeasure(probeCtx, active); health != "true" || !stable(current) {
 		return true, nil
 	}
-	if next.PrimaryServerID != current.PrimaryServerID || !slices.Equal(next.BackupServerIDs, current.BackupServerIDs) {
-		current, err = s.writeReserveRoster(next)
-		if err != nil {
-			return true, err
-		}
-	}
-	// The stock probe binds each retained spare to this exact revision and
-	// owned process. Do not start a second Xray instance on the traffic port.
+	// Each spare is probed under the current disabled revision. Only the
+	// native enable journal can publish the prospective roster.
 	healthySpare := false
 	for _, id := range append([]string{next.PrimaryServerID}, next.BackupServerIDs...) {
 		if id == active {
@@ -101,7 +112,7 @@ func (s *svc) restoreSourceRefreshReserve(ctx context.Context, before reservePre
 	if !healthySpare || probeCtx.Err() != nil || !stable(current) {
 		return true, nil
 	}
-	if err := s.applyReserveSelection(ctx, current.Revision, reserveSelection{keepProcess: true}); err != nil {
+	if err := s.applyReserveSelection(rearmCtx, current.Revision, reserveSelection{keepProcess: true, sourceRearm: true}); err != nil {
 		if errors.Is(err, errReserveTransactionPending) {
 			return true, err
 		}

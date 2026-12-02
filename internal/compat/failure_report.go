@@ -100,7 +100,7 @@ func diagnosticCause(err error, budget *int) string {
 
 func diagnosticAction(action string) any {
 	switch action {
-	case ReserveModeAction, ReserveSelectAction, ReserveSwitchAction, SourceRefreshAction, SourceRemovalAction, SourceProfileApplyAction,
+	case ReserveModeAction, ReserveSelectAction, ReserveSwitchAction, SourceRefreshAction, SourceRemovalAction, SourceProfileApplyAction, SourceReserveRearmAction,
 		"servers:activate", "servers:deactivate", "servers:active-health", "servers:check", "servers:failover",
 		"servers:quality", "routes:geodata", "routes:policy":
 		return action

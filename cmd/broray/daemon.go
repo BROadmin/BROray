@@ -169,10 +169,22 @@ func runDaemon(root platform.Root) int {
 			if !pendingReserve && authority.Action == compat.SourceRefreshAction {
 				return subscriptions.RecoverSourceRefresh(recoveryCtx, deps, lock, authority, false)
 			}
+			if !pendingReserve && authority.Action == compat.SourceReserveRearmAction {
+				return servers.RecoverSourceRearmOwner(recoveryCtx, deps, lock, authority)
+			}
 			restore := func(ctx context.Context, record reserve.TransactionRecord, current []byte, check func() error) error {
 				return keeneticArea.RestoreReserveInterface(ctx, deps, lock, record, current, check)
 			}
-			return reserve.RecoverRequiredTransactionChecked(recoveryCtx, root, lock, reserve.RecoveryAuthority{Check: authority.Check, ValidateIntent: authority.ValidateIntent, Restore: restore})
+			validate := authority.ValidateIntent
+			if authority.Action == compat.SourceReserveRearmAction {
+				validate = func(r reserve.TransactionRecord) error {
+					if err := authority.ValidateIntent(r); err != nil {
+						return err
+					}
+					return servers.ValidateSourceRearmJournal(deps, r)
+				}
+			}
+			return reserve.RecoverRequiredTransactionChecked(recoveryCtx, root, lock, reserve.RecoveryAuthority{Check: authority.Check, ValidateIntent: validate, Restore: restore})
 		})
 	}
 	if reserveErr == nil {

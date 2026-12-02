@@ -22,6 +22,8 @@ func (s *svc) defineReserveActions() {
 	s.d.Queue.Define(compat.ActionSpec{Name: compat.ReserveModeAction, Type: "server_operation", Priority: map[string]int{"*": 1}, Stages: []compat.Stage{{Name: "mode", Phase: "switching", Global: true, Protected: true, Run: s.reserveModeStep}}})
 	s.d.Queue.Define(compat.ActionSpec{Name: compat.ReserveSwitchAction, Type: "server_operation", Priority: map[string]int{"*": 1}, Stages: []compat.Stage{{Name: "monitor", Phase: "checking", Global: true, Protected: true, Run: s.reserveMonitorStep}}})
 	s.d.Queue.Define(compat.ActionSpec{Name: compat.ReserveSelectAction, Type: "server_operation", Priority: map[string]int{"USER": 1}, Stages: []compat.Stage{{Name: "activate", Phase: "switching", Global: true, Protected: true, Run: s.reserveSelectStep}}})
+	s.d.Queue.Define(compat.ActionSpec{Name: compat.SourceReserveRearmAction, Type: "server_operation", Priority: map[string]int{"*": 3},
+		Stages: []compat.Stage{{Name: "rearm", Phase: "checking", Global: true, Protected: true, Run: s.resumeSourceReserve}}})
 }
 
 func reserveOutsideRosterError() *cgi.APIError {
@@ -132,6 +134,11 @@ func (s *svc) reserveModeStep(t *compat.Task) error {
 		return stepError(t, "SETTINGS_CHANGED", "Настройки резервирования изменились. Обновите состояние.")
 	}
 	want := parts[0] == "on"
+	if !want && t.Source == "USER" {
+		if err := s.cancelSourceRearm(); err != nil {
+			return s.reserveQueueError(t, err)
+		}
+	}
 	if want == prefs.Enabled {
 		if !want {
 			t.Result("Режим резервирования уже установлен.", "")
@@ -304,13 +311,27 @@ func (s *svc) enqueueReserveDue() error {
 func (s *svc) reserveLoop(ctx context.Context) {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
+	var nextSourceRearm time.Time
 	for {
 		if _, pending := s.d.Lock.PendingReserveTransaction(); pending {
 			if !s.d.Queue.Paused() {
 				_ = s.recoverReserveSwitch(ctx, true, "")
 			}
-		} else if err := s.enqueueReserveDue(); err != nil {
-			s.logf("RESERVE_MONITOR_ENQUEUE=UNCONFIRMED")
+		} else {
+			now := s.now()
+			if !now.Before(nextSourceRearm) && !s.d.Queue.Paused() && !s.d.Lock.Busy() &&
+				!s.coreMaintenanceBlocked() && s.d.App != nil && s.d.App.Xray != nil && s.d.App.Xray.Running() {
+				if rearm, raw, err := readSourceRearm(s.d); err == nil && rearm.Pending {
+					nextSourceRearm = now.Add(30 * time.Second)
+					if _, err := s.d.Queue.Enqueue(compat.SourceReserveRearmAction, compat.ReserveOperationTarget,
+						compat.SourceReserveRearmOwner, compat.SHA256Hex(raw)); err != nil {
+						s.logf("SOURCE_RESERVE_REARM_ENQUEUE=UNCONFIRMED")
+					}
+				}
+			}
+			if err := s.enqueueReserveDue(); err != nil {
+				s.logf("RESERVE_MONITOR_ENQUEUE=UNCONFIRMED")
+			}
 		}
 		select {
 		case <-ctx.Done():
@@ -342,6 +363,9 @@ func (s *svc) reserveStatus() (any, error) {
 		"transactionRecoveryAvailable": switchPending,
 		"recoveryAction":               owner.Action, "recoveryReason": "", "recoveryNextStep": "",
 		"autoSwitchEnabled": s.reserveStatusAutoSwitch(), "checking": true, "state": nil}
+	if rearm, _, err := readSourceRearm(s.d); err == nil && rearm.Pending {
+		status["sourceRearmPending"] = true
+	}
 	if event := s.d.Queue.Journal().LastReserveEvent(); event != nil {
 		status["lastEvent"] = event
 	}

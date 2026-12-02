@@ -636,6 +636,7 @@ func (s *svc) syncCatalogCommit(ctx context.Context, subID string, stage []serve
 		return rollback(errors.New("source snapshot changed before owner preparation"))
 	}
 	var restoreReserve compat.SourceRefreshReserveRestore
+	var reserveBefore []byte
 	allReserveMembersRemoved := false
 	if protected && apply == nil && enabled && p.result.Policy == "replace" && len(p.changed) > 0 && s.d.Svc.ServersCaptureSourceRefreshReserve != nil {
 		restoreReserve, err = s.d.Svc.ServersCaptureSourceRefreshReserve(ctx)
@@ -650,6 +651,13 @@ func (s *svc) syncCatalogCommit(ctx context.Context, subID string, stage []serve
 			allReserveMembersRemoved = wasEnabled && len(roster) > 0 && slices.IndexFunc(roster, func(id string) bool {
 				return !slices.Contains(p.removed, id)
 			}) == -1
+			if wasEnabled && !allReserveMembersRemoved && preparedSnapshot != nil {
+				prefs, err := readDeletionImageLimit(profileRecoveryPreferences(s.d), false, 4096)
+				if err != nil {
+					return rollback(err)
+				}
+				reserveBefore = prefs.raw
+			}
 		}
 	}
 	if protected && apply == nil {
@@ -776,6 +784,7 @@ func (s *svc) syncCatalogCommit(ctx context.Context, subID string, stage []serve
 		if err != nil {
 			return pending(err)
 		}
+		publication.ReserveBefore = reserveBefore
 		if err := s.writeSourceRefreshPublication(publication); err != nil {
 			return pending(err)
 		}
@@ -828,6 +837,20 @@ func (s *svc) syncCatalogCommit(ctx context.Context, subID string, stage []serve
 			return pending(errors.Join(err, errors.New("publication proof changed before reserve restoration")))
 		}
 	}
+	if publication.ReservePending && len(publication.ReserveBefore) != 0 {
+		image, err := readDeletionImageLimit(s.sourceRefreshPublicationPath(), false, 8192)
+		want, marshalErr := json.Marshal(publication)
+		if err != nil || marshalErr != nil || !bytes.Equal(image.raw, want) {
+			return pending(errors.Join(err, marshalErr, compat.ErrSourceSyncRecoveryPending))
+		}
+		staged, err := servers.StageSourceReserveRearm(s.d, compat.SHA256Hex(image.raw), publication.ReserveBefore)
+		if err != nil {
+			return pending(err)
+		}
+		if staged {
+			restoreReserve = nil
+		}
+	}
 	if restoreReserve != nil {
 		needsAttention, err := restoreReserve(ctx, strings.TrimSpace(string(active.raw)))
 		if err != nil {
@@ -841,6 +864,7 @@ func (s *svc) syncCatalogCommit(ctx context.Context, subID string, stage []serve
 		}
 		if preparedSnapshot != nil {
 			publication.ReservePending = false
+			publication.ReserveBefore = nil
 			publication.Snapshot, err = s.sourceRefreshSnapshot(subID, active, members)
 			if err != nil {
 				return pending(err)

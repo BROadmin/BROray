@@ -56,7 +56,8 @@ func (s *svc) probeReserveCandidate(ctx context.Context, id string, outsideRoste
 		return sample, errReserveRuntime
 	}
 	prefs, err := readReservePreferences(s.d)
-	if err != nil || !prefs.Configured || outsideRoster == reserveRosterContains(prefs, id) {
+	sourceRearm := sourceRearmBase(ctx, prefs)
+	if err != nil || (!prefs.Configured && !sourceRearm) || outsideRoster == reserveRosterContains(prefs, id) {
 		return sample, errReserveRuntime
 	}
 	record, err := reserveRuntimeFile(RecordPath(s.d, id), 1<<20)
@@ -76,7 +77,8 @@ func (s *svc) probeReserveCandidate(ctx context.Context, id string, outsideRoste
 	if err != nil {
 		return sample, errReserveRuntime
 	}
-	plan = reserveRuntimePlan{owner: s, node: reserve.Node{ID: id, Fingerprint: compat.SHA256Hex(base)}, revision: prefs.Revision, recordSHA: compat.SHA256Hex(record), settingsSHA: settings, outsideRoster: outsideRoster}
+	plan = reserveRuntimePlan{owner: s, node: reserve.Node{ID: id, Fingerprint: compat.SHA256Hex(base)}, revision: prefs.Revision,
+		recordSHA: compat.SHA256Hex(record), settingsSHA: settings, outsideRoster: outsideRoster, sourceRearm: sourceRearm}
 	valid := func() bool {
 		if !s.reservePlanInputs(ctx, plan, false, false) || s.d.App.Xray != main || main.RuntimeSnapshot() != mainSnapshot {
 			return false

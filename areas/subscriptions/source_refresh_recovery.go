@@ -26,7 +26,8 @@ type sourceRefreshPrepared struct {
 
 type sourceRefreshPublication struct {
 	sourceRefreshPrepared
-	ReservePending bool `json:"reservePending"`
+	ReservePending bool   `json:"reservePending"`
+	ReserveBefore  []byte `json:"reserveBefore,omitempty"`
 }
 
 func sourceRefreshImageDigest(image deletionImage) string {
@@ -187,15 +188,26 @@ func (s *svc) recoverSourceRefresh(authority compat.ReserveRecoveryAuthority, ch
 	} else if err := compat.CheckSourceSyncWorkspaces(s.d.Root); err != nil {
 		return err
 	}
-	recipe, err := readDeletionImageLimit(s.sourceRefreshPublicationPath(), false, 1024)
+	recipe, err := readDeletionImageLimit(s.sourceRefreshPublicationPath(), false, 8192)
 	if err != nil {
 		return fail
 	}
 	published, ok := readSourceRefreshProof(recipe, authority, true)
-	if !ok || published.ReservePending || markerPending && string(marker.raw) != published.SourceID+"\n" ||
+	if !ok || markerPending && string(marker.raw) != published.SourceID+"\n" ||
 		!s.sourceRefreshProofMatches(published.sourceRefreshPrepared) ||
 		check() != nil || authority.Check() != nil || !recipe.unchanged() {
 		return fail
+	}
+	if published.ReservePending {
+		if len(published.ReserveBefore) == 0 {
+			return fail
+		}
+		if _, err := servers.StageSourceReserveRearm(s.d, compat.SHA256Hex(recipe.raw), published.ReserveBefore); err != nil {
+			return err
+		}
+		if check() != nil || authority.Check() != nil || !recipe.unchanged() {
+			return fail
+		}
 	}
 	if markerPending {
 		return discardPendingProfile(marker)
@@ -216,13 +228,20 @@ func readSourceRefreshProof(recipe deletionImage, authority compat.ReserveRecove
 		if _, ok := fields["reservePending"].(bool); !ok {
 			return r, false
 		}
+		if _, exists := fields["reserveBefore"]; exists {
+			size++
+			if _, ok := fields["reserveBefore"].(string); !ok {
+				return r, false
+			}
+		}
 	}
 	if err != nil || !ok || len(fields) != size || fields["schemaVersion"] == nil ||
 		fields["sourceId"] == nil || fields["ownerStart"] == nil || fields["snapshot"] == nil {
 		return r, false
 	}
 	if json.Unmarshal(recipe.raw, &r) != nil || r.SchemaVersion != 1 || !validSourceRemovalID(r.SourceID) ||
-		!r.OwnerStart.Equal(authority.StartedAt) || !exactApplyHex(r.Snapshot, 64) {
+		!r.OwnerStart.Equal(authority.StartedAt) || !exactApplyHex(r.Snapshot, 64) ||
+		len(r.ReserveBefore) > 4096 || len(r.ReserveBefore) != 0 && !r.ReservePending {
 		return r, false
 	}
 	return r, true

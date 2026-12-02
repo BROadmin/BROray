@@ -13,7 +13,7 @@ import (
 var ErrReserveTransactionPending = errors.New("RESERVE_TRANSACTION_RECOVERY_REQUIRED")
 
 func reserveQueueAction(action string) bool {
-	return action == ReserveModeAction || action == ReserveSwitchAction || action == ReserveSelectAction || action == SourceRemovalAction || action == SourceRefreshAction || action == SourceProfileApplyAction || action == DPIProfileAction
+	return action == ReserveModeAction || action == ReserveSwitchAction || action == ReserveSelectAction || action == SourceRemovalAction || action == SourceRefreshAction || action == SourceProfileApplyAction || action == SourceReserveRearmAction || action == DPIProfileAction
 }
 
 // Check both the in-process generation and the exact persisted owner. Never
@@ -95,6 +95,9 @@ func (c *Coordinator) finishReserveQueue(ctx context.Context, action string, tok
 func validReserveQueueShape(r *Request, s ActionSpec) bool {
 	if r.Action != SourceRefreshAction {
 		targetValid := r.Target == ReserveOperationTarget
+		if r.Action == SourceReserveRearmAction {
+			targetValid = targetValid && r.Source == SourceReserveRearmOwner
+		}
 		if r.Action == ReserveSelectAction || r.Action == SourceProfileApplyAction {
 			sourceValid := r.Source == "USER" || (r.Action == SourceProfileApplyAction && r.Source == "SCHEDULER")
 			targetValid = sourceValid && r.Target != ReserveOperationTarget && reQueueID.MatchString(r.Target)

@@ -14,6 +14,7 @@ type reserveSelection struct {
 	mode        string
 	remove      string
 	keepProcess bool
+	sourceRearm bool
 }
 
 func proposedReserveSelection(prefs reservePreferencesSnapshot, choice reserveSelection) (reservePreferences, *cgi.APIError) {

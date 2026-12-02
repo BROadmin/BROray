@@ -8,9 +8,11 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/BROadmin/broray/internal/compat"
+	"github.com/BROadmin/broray/internal/platform"
 	"github.com/BROadmin/broray/modules/reserve"
 	"github.com/BROadmin/broray/modules/xray"
 )
@@ -20,7 +22,7 @@ type sourceRefreshPreparer interface {
 }
 
 func TestSourceRefreshOwnerIntegration(t *testing.T) {
-	for _, kind := range []string{"enabled-active", "enabled-active-surviving-backup", "enabled-active-unhealthy-backup", "enabled-active-mixed-backups", "enabled-active-unconfirmed-cleanup", "all-reserve-removed", "all-reserve-removed-rejected", "enabled-unexpected", "selection-failure", "enabled-stopped", "enabled-backup", "unrelated", "disabled-active", "empty", "all-rejected", "foreign-candidate", "absent-preferences", "foreign-member", "foreign-interface", "unfenced"} {
+	for _, kind := range []string{"enabled-active", "enabled-active-surviving-backup", "enabled-active-unhealthy-backup", "enabled-active-mixed-backups", "enabled-active-unconfirmed-cleanup", "source-rearm-worker", "source-rearm-manual-off", "all-reserve-removed", "all-reserve-removed-rejected", "enabled-unexpected", "selection-failure", "enabled-stopped", "enabled-backup", "unrelated", "disabled-active", "empty", "all-rejected", "foreign-candidate", "absent-preferences", "foreign-member", "foreign-interface", "unfenced"} {
 		t.Run(kind, func(t *testing.T) {
 			f, description := reserveDisableFixture(t)
 			owner, ok := any(f.e.d.Svc).(sourceRefreshPreparer)
@@ -33,7 +35,9 @@ func TestSourceRefreshOwnerIntegration(t *testing.T) {
 			noReachableBackup := kind == "enabled-active-unhealthy-backup"
 			allReserveRemoved := kind == "all-reserve-removed" || kind == "all-reserve-removed-rejected"
 			candidatesRejected := kind == "all-rejected" || kind == "all-reserve-removed-rejected"
-			verifyReserveRestore := kind == "enabled-active-surviving-backup" || noReachableBackup || mixedBackups
+			manualOff := kind == "source-rearm-manual-off"
+			viaQueue := kind == "source-rearm-worker" || manualOff
+			verifyReserveRestore := kind == "enabled-active-surviving-backup" || noReachableBackup || mixedBackups || viaQueue
 			sourceID := "refreshed-source"
 			third := f.e.addServer(t, "trojan://pw@127.0.0.1:3#C")
 			setSource := func(id string) {
@@ -67,6 +71,7 @@ func TestSourceRefreshOwnerIntegration(t *testing.T) {
 			}
 			restoredBackups := []string{third}
 			unhealthy := ""
+			var prunedPrefs reservePreferencesSnapshot
 			if verifyReserveRestore {
 				other := f.e.addServer(t, "trojan://pw@127.0.0.1:4#Other")
 				if mixedBackups {
@@ -86,6 +91,10 @@ func TestSourceRefreshOwnerIntegration(t *testing.T) {
 					return pid, start, ok
 				}
 				f.e.s.reserveReadinessProbe = func(ctx context.Context, id string) (reserve.Sample, error) {
+					prefsAtProbe, err := readReservePreferences(f.e.d)
+					if err != nil || prunedPrefs.Revision == "" || prefsAtProbe.Revision != prunedPrefs.Revision {
+						t.Error("reserve preference changed before readiness and native transaction", err)
+					}
 					if uncertainCleanup && id == unhealthy {
 						return reserve.Sample{}, errReserveProbeCleanup
 					}
@@ -203,7 +212,12 @@ func TestSourceRefreshOwnerIntegration(t *testing.T) {
 				ctx = context.Background()
 			}
 			var restore compat.SourceRefreshReserveRestore
+			var reserveBefore []byte
 			if verifyReserveRestore {
+				reserveBefore, err = readReservePreferencesBytes(reservePreferencesFile(f.e.d))
+				if err != nil {
+					t.Fatal(err)
+				}
 				restore, err = f.e.s.captureSourceRefreshReserve(ctx)
 				if err != nil || restore == nil {
 					t.Fatal("could not capture enabled reserve", err)
@@ -221,11 +235,19 @@ func TestSourceRefreshOwnerIntegration(t *testing.T) {
 				t.Fatal("preparation result", kind, chosen, err)
 			}
 			if restore != nil {
+				prunedPrefs, err = readReservePreferences(f.e.d)
+				if err != nil || prunedPrefs.Enabled || prunedPrefs.PrimaryServerID != "" {
+					t.Fatal("precondition: disabled pruned roster with no primary", err)
+				}
 				working := f.process.RuntimeSnapshot()
-				needsAttention, err := restore(ctx, chosen)
-				if needsAttention != (noReachableBackup || uncertainCleanup) ||
-					(!uncertainCleanup && err != nil) || (uncertainCleanup && !errors.Is(err, errReserveProbeCleanup)) {
-					t.Fatal("reserve restoration outcome", needsAttention, err)
+				if viaQueue {
+					runSourceRearmQueueFixture(t, f, reserveBefore, prunedPrefs, manualOff)
+				} else {
+					needsAttention, err := restore(ctx, chosen)
+					if needsAttention != (noReachableBackup || uncertainCleanup) ||
+						(!uncertainCleanup && err != nil) || (uncertainCleanup && !errors.Is(err, errReserveProbeCleanup)) {
+						t.Fatal("reserve restoration outcome", needsAttention, err)
+					}
 				}
 				if f.process.RuntimeSnapshot() != working {
 					t.Fatal("reserve restoration interrupted the verified replacement")
@@ -253,7 +275,11 @@ func TestSourceRefreshOwnerIntegration(t *testing.T) {
 					if chosen != ActiveID(f.e.d) || chosen == oldID || !after.Running || !after.Wanted {
 						t.Fatal("the refreshed source did not leave a working replacement")
 					}
-					if prefs.Enabled == (noReachableBackup || uncertainCleanup) || prefs.PrimaryServerID != chosen || !slices.Equal(prefs.BackupServerIDs, restoredBackups) {
+					if noReachableBackup || uncertainCleanup || manualOff {
+						if prefs.Revision != prunedPrefs.Revision {
+							t.Fatal("failed readiness wrote prospective reserve preferences")
+						}
+					} else if !prefs.Enabled || prefs.PrimaryServerID != chosen || !slices.Equal(prefs.BackupServerIDs, restoredBackups) {
 						t.Fatalf("complete refresh silently disabled a viable previously enabled reserve: enabled=%v backups=%d", prefs.Enabled, len(prefs.BackupServerIDs))
 					}
 					for _, id := range removed {
@@ -313,6 +339,53 @@ func TestSourceRefreshOwnerIntegration(t *testing.T) {
 				t.Fatal("unexpected transaction", pending, e)
 			}
 		})
+	}
+}
+
+func runSourceRearmQueueFixture(t *testing.T, f reserveRuntimeFixture, before []byte, pruned reservePreferencesSnapshot, cancel bool) {
+	t.Helper()
+	origin := strings.Repeat("a", 64)
+	for range 2 {
+		staged, err := StageSourceReserveRearm(f.e.d, origin, before)
+		if err != nil || !staged {
+			t.Fatal("stage reserve restoration", staged, err)
+		}
+	}
+	plan, raw, err := readSourceRearm(f.e.d)
+	if err != nil || !plan.Pending {
+		t.Fatal("pending rearm missing", err)
+	}
+	f.release()
+	root := f.e.d.Root
+	guard, err := platform.TryLockNoFollow(root.DaemonLock())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer guard.Release()
+	if err := f.e.d.Lock.ReconcileDaemonReserve(root, guard, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	f.e.d.DaemonGuard = guard
+	req, err := f.e.d.Queue.Enqueue(compat.SourceReserveRearmAction, compat.ReserveOperationTarget, compat.SourceReserveRearmOwner, compat.SHA256Hex(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	manualNonce := strings.Repeat("86", 16)
+	if cancel {
+		if reply := reserveModeRequest(t, false, pruned.Revision, manualNonce); reply.Code != 202 {
+			t.Fatal(reply.Code, reply.Raw)
+		}
+	}
+	ctx, stop := context.WithCancel(f.e.d.Ctx)
+	defer stop()
+	go f.e.d.Queue.Run(ctx)
+	if cancel {
+		waitReq(t, f.e, "q-"+manualNonce, "completed")
+	}
+	waitReq(t, f.e, req.RequestID, "completed")
+	after, _, err := readSourceRearm(f.e.d)
+	if err != nil || after.Pending {
+		t.Fatal("confirmed rearm or manual off left a queued intent", after.Pending, err)
 	}
 }
 

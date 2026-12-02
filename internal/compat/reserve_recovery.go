@@ -22,6 +22,8 @@ const DPIProfileAction = "servers:dpi-profile"
 const SourceRemovalAction = "subscriptions:remove-source"
 const SourceRefreshAction = "subscriptions:refresh"
 const SourceProfileApplyAction = "subscriptions:apply-profile"
+const SourceReserveRearmAction = "servers:source-reserve-rearm"
+const SourceReserveRearmOwner = "SOURCE_RESERVE_REARM"
 const ReserveOperationTarget = "reserve"
 
 // PendingReserveTransaction reports every retained reserve-domain owner. It
@@ -163,6 +165,8 @@ func (a ReserveRecoveryAuthority) ValidateIntent(r reserve.TransactionRecord) er
 		allowed = r.Intent.Action == "enable" || r.Intent.Action == "exit-switch"
 	case ReserveSwitchAction:
 		allowed = r.Intent.Action == "switch"
+	case SourceReserveRearmAction:
+		allowed = r.Intent.Action == "enable"
 	case SourceRemovalAction, SourceRefreshAction, SourceProfileApplyAction:
 		allowed = r.Intent.Action == "source-withdraw" || r.Intent.Action == "source-replace" || r.Intent.Action == reserve.SourceProfileTransactionAction || r.Intent.Action == reserve.SourceEmergencyProfileTransactionAction
 	}

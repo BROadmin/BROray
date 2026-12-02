@@ -79,12 +79,14 @@
     }
     function blocked() { return !latest || latest.paused || latest.recoveryRequired || busy || repairBusy || unknown || receiptError; }
     function repairRequired() { return !!latest && latest.runtimeRepairRequired === true; }
+    function sourceRearmPending() { return !!latest && !latest.settings.enabled && latest.sourceRearmPending === true; }
     function transactionRecoveryAvailable() { return !!latest && latest.transactionRecoveryAvailable === true; }
     function automationMode() {
         if (unknown || receiptError) return {label: "Режим не подтверждён", tone: "unknown"};
         if (latest && latest.recoveryRequired) return {label: "Требуется восстановление", tone: "warning"};
         if (pending) return {label: "Ожидание операции", tone: "loading"};
         if (!latest) return {label: "Получение состояния…", tone: "loading"};
+        if (sourceRearmPending()) return {label: "Резервирование · ожидает восстановления", tone: "warning"};
         var label;
         if (latest.settings.enabled) {
             if (repairRequired()) return {label: "Резервирование · требуется восстановление", tone: "warning"};
@@ -200,17 +202,18 @@
         renderLastEvent();
         renderReadiness();
         if (!ready) return;
-        var enabled = !!(latest && latest.settings.enabled), disabled = blocked(), needsRepair = repairRequired();
+        var enabled = !!(latest && latest.settings.enabled), requested = enabled || sourceRearmPending();
+        var disabled = blocked(), needsRepair = repairRequired();
         element("server-reserve-section").setAttribute("aria-busy", busy ? "true" : "false");
-        element("reserve-enabled").disabled = disabled || needsRepair || (!enabled && (!latest.settings.configured || dirty));
-        element("reserve-enabled").checked = pending && desired !== null ? desired : enabled;
+        element("reserve-enabled").disabled = disabled || needsRepair || (!requested && (!latest.settings.configured || dirty));
+        element("reserve-enabled").checked = pending && desired !== null ? desired : requested;
         element("reserve-enabled").indeterminate = unknown || receiptError;
         selects.forEach(function (id) {
-            var locked = disabled || enabled || !summary;
+            var locked = disabled || requested || !summary;
             element(id).disabled = locked;
             element(id + "-source").disabled = locked;
         });
-        element("reserve-save").disabled = disabled || enabled || !dirty || !summary;
+        element("reserve-save").disabled = disabled || requested || !dirty || !summary;
         element("reserve-cancel").disabled = busy || !dirty;
         var transaction = transactionRecoveryAvailable();
         element("reserve-repair").hidden = offerOperatorRecovery || !transaction && !needsRepair;
@@ -226,6 +229,7 @@
         if (transactionRecoveryAvailable()) return latest.recoveryNextStep || "Переключение осталось незавершённым. Можно проверить восстановление без прерывания VPN.";
         if (latest.recoveryRequired) return latest.recoveryNextStep || "Требуется восстановление незавершённой операции. Изменения временно недоступны.";
         if (latest.paused) return "Операции временно приостановлены.";
+        if (sourceRearmPending()) return "BROray восстановит резервирование, когда проверит текущее подключение и доступный резерв.";
         if (repairRequired()) {
             if (outsideRoster(latest.activeServerId)) return "Служебная проверка отсутствует. При восстановлении BROray проверит серверы сохранённого состава по порядку и подключит первый доступный.";
             return "Служебная проверка соединения отсутствует. Восстановите резервирование, чтобы возобновить автоматическое переключение.";
@@ -309,6 +313,8 @@
         if (blocked() || repairRequired() || (enabled && (dirty || !latest.settings.configured))) { render(); return; }
         if (!enabled && latest.settings.enabled &&
             !await confirmReserveExit("Отключить резервирование", "Текущий сервер и сохранённый состав останутся на месте.")) return;
+        if (!enabled && sourceRearmPending() &&
+            !await confirmReserveExit("Отменить восстановление резервирования", "Текущее подключение сохранится.")) return;
         await follow(enabled, latest.settings.revision);
     }
     async function confirmReserveExit(title, description) {

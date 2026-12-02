@@ -38,7 +38,9 @@ func (s *svc) applyReserveSelection(ctx context.Context, revision string, reques
 		return errors.Join(errReserveTransactionPending, err)
 	}
 	prefs, err := readReservePreferences(s.d)
-	if err != nil || !prefs.Configured || prefs.Revision != revision {
+	sourceRearm := request.sourceRearm && sourceRearmBase(ctx, prefs)
+	if err != nil || (!prefs.Configured && !sourceRearm) || prefs.Revision != revision ||
+		(request.sourceRearm && (!sourceRearm || !request.keepProcess || request.server != "" || request.mode != "" || request.remove != "")) {
 		return errReserveRuntime
 	}
 	prefBytes, err := readReservePreferencesBytes(reservePreferencesFile(s.d))
@@ -63,6 +65,13 @@ func (s *svc) applyReserveSelection(ctx context.Context, revision string, reques
 	manual := request.server != ""
 	disableHot := request.mode == "disable-hot"
 	newPrefs := prefs.reservePreferences
+	if sourceRearm {
+		newPrefs = refreshedReserveRoster(prefs, previousID)
+		if newPrefs.PrimaryServerID == "" || len(newPrefs.BackupServerIDs) == 0 ||
+			s.validateReserveRoster(newPrefs.PrimaryServerID, newPrefs.BackupServerIDs, true) != nil {
+			return errReserveRuntime
+		}
+	}
 	if manual {
 		if !prefs.Enabled || !hasEndpoint {
 			return errReserveRuntime
@@ -161,8 +170,11 @@ func (s *svc) applyReserveSelection(ctx context.Context, revision string, reques
 	}
 	plans := map[string]reserveRuntimePlan{}
 	roster := append([]string{prefs.PrimaryServerID}, prefs.BackupServerIDs...)
+	if sourceRearm {
+		roster = append([]string{newPrefs.PrimaryServerID}, newPrefs.BackupServerIDs...)
+	}
 	for _, id := range roster {
-		plan, err := s.prepareReserveRuntime(ctx, id, endpoint)
+		plan, err := s.prepareReserveRuntimeFor(ctx, id, endpoint, sourceRearm && !reserveRosterContains(prefs, id))
 		if err != nil || plan.revision != revision {
 			return errReserveRuntime
 		}
@@ -239,7 +251,7 @@ func (s *svc) applyReserveSelection(ctx context.Context, revision string, reques
 		if choice.ServerID == "" {
 			return errReserveNoReachable
 		}
-	} else if !reserveRosterContains(prefs, selected) {
+	} else if !sourceRearm && !reserveRosterContains(prefs, selected) {
 		selected = prefs.PrimaryServerID
 	}
 	next := plans[selected]
