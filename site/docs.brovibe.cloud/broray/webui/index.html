@@ -30,9 +30,8 @@
 </header>
 <div class="layout"><aside class="sidebar product-sidebar" aria-label="Разделы документации"><p class="sidebar-title">Документация</p><a href="/broray/">Обзор</a><a href="/broray/start/">Установка</a><a href="/broray/update/">Обновление</a><a href="/broray/webui/" aria-current="page">WebUI</a><a href="/broray/scenarios/">Сценарии</a><a href="/broray/maintenance/">Обслуживание</a><a href="/broray/faq/">FAQ</a><a href="/broray/troubleshooting/">Решение проблем</a><a href="/broray/releases/">История версий</a><a href="/broray/reference/">Справочник</a><a class="sidebar-channel" href="https://t.me/myBROvibe" target="_blank" rel="noopener noreferrer">Telegram @myBROvibe ↗</a></aside>
 <main class="content" id="content">
-<div class="note"><p>Пересборка r17-cache1 обновляет адреса ресурсов интерфейса, чтобы браузер получил исправления восстановления при обычном кеше. В WebUI версия и ревизия остаются3.5.10/r17. Если установлена первая сборка r17, выполните штатную переустановку текущей версии; настройки сохраняются. Новые архивы и исходник имеют отдельные имена и хеши, прежние файлы сохранены.</p></div>
 <style>.content [id]{scroll-margin-top:6rem}@media(max-width:760px){.content [id]{scroll-margin-top:13rem}}</style>
-<section class="page-hero"><div><p class="eyebrow">BROray · 3.5.10-r17 · Stable</p><h1>WebUI BROray</h1><p class="lead">Как подключить VPN и что можно сделать на каждой странице BROray 3.5.10.</p></div></section><p><a href="/broray/releases/3.5.10/">Быстрая настройка, Premium и фоновые обновления в 3.5.10</a></p><p><a href="https://github.com/BROadmin/BROray/blob/main/docs/USER-GUIDE-3.5.9.md">Архивные скриншоты 3.5.9</a> · <a href="https://github.com/BROadmin/BROray/releases/download/v3.5.9/broray-3.5.9-guide.zip">Архивный офлайн-гайд 3.5.9</a> · <a href="https://github.com/BROadmin/BROray/releases/tag/v3.5.10">Релиз на GitHub</a></p>
+<section class="page-hero"><div><p class="eyebrow">BROray · 3.5.10-r20 · Stable</p><h1>WebUI BROray</h1><p class="lead">Как подключить VPN и что можно сделать на каждой странице BROray 3.5.10.</p></div></section><p><a href="/broray/releases/3.5.10/">Быстрая настройка, Premium и фоновые обновления в 3.5.10</a></p><p><a href="https://github.com/BROadmin/BROray/blob/main/docs/USER-GUIDE-3.5.9.md">Архивные скриншоты 3.5.9</a> · <a href="https://github.com/BROadmin/BROray/releases/download/v3.5.9/broray-3.5.9-guide.zip">Архивный офлайн-гайд 3.5.9</a> · <a href="https://github.com/BROadmin/BROray/releases/tag/v3.5.10">Релиз на GitHub</a></p>
 <nav aria-label="На этой странице"><div class="link-list">
 <a href="#login">Вход и навигация</a>
 <a href="#home">Главная</a>
@@ -86,7 +85,7 @@
 
 <p>В обычном цикле связь проверяется каждые 15 секунд, переключение происходит после трёх неудачных проверок. При обычном возврате с резерва на основной нужны три успешные проверки и минимум десять минут с момента переключения.</p>
 
-<p>Если при включённом резервировании выбрать сервер вне состава, карточка подключения предложит <strong>Сделать основным</strong> или <strong>Отключить резервирование и подключить</strong>. При заполненном составе для первого действия выберите, кого исключить. Если карточка сообщает о сбое, нажмите <strong>Восстановить резервирование</strong>. Временное рабочее соединение сохраняется, если проверка не нашла доступного сервера из сохранённого состава. В r17 незавершённое переключение может восстановиться автоматически. Если требуется перезапуск Xray, BROray запросит отдельное подтверждение.</p>
+<p>Если при включённом резервировании выбрать сервер вне состава, карточка подключения предложит <strong>Сделать основным</strong> или <strong>Отключить резервирование и подключить</strong>. При заполненном составе для первого действия выберите, кого исключить. Если карточка сообщает о сбое, нажмите <strong>Восстановить резервирование</strong>. Временное рабочее соединение сохраняется, если проверка не нашла доступного сервера из сохранённого состава. Если операция прервалась, BROray сначала пытается восстановить работу самостоятельно. Если операция заблокировала очередь, откройте предложенный план на экране «Восстановление». При недоступном WebUI используйте <a href="/broray/troubleshooting/#reserve-queue-recovery">проверку через терминал Entware</a>.</p>
 
 <h3>Обход DPI</h3>
 
@@ -178,7 +177,7 @@
 <h2 id="operations">BROray</h2>
 
 <ul>
-<li><strong>Обновление приложения.</strong> Нажмите <strong>Проверить обновление</strong>. Для любой установленной версии от 3.5.0 до 3.5.9 WebUI предложит <strong>Установить обновление</strong>. Для перехода с 3.5.10-r15 на r17 выберите <strong>Переустановить текущую версию</strong>.</li>
+<li><strong>Обновление приложения.</strong> Нажмите <strong>Проверить обновление</strong>. Для любой установленной версии от 3.5.0 до 3.5.9 WebUI предложит <strong>Установить обновление</strong>. Если уже установлена 3.5.10 более ранней ревизии, выберите <strong>Переустановить текущую версию</strong> и затем проверьте, что в карточке указана ревизия <strong>r20</strong>. <a href="/broray/update/#reinstall-3510">Порядок перехода</a>.</li>
 <li><strong>Безопасная очистка.</strong> Нажмите <strong>Проверить очистку</strong>, посмотрите список и объём, затем подтвердите <strong>Очистить</strong>, пока результат проверки действителен. BROray сохраняет активную версию, последнюю версию для отката и защищённые копии. Одинаковые файлы GeoIP и GeoSite могут храниться в одном экземпляре с сохранением истории отката.</li>
 <li><strong>Резервная копия настроек.</strong> Скачайте копию перед обновлением или переносом настроек. Для файла можно задать пароль. Перед восстановлением загрузите файл и прочитайте предварительный результат. Отмена импорта доступна, когда сохранена предыдущая проверенная копия.</li>
 <li><strong>Операции и журнал.</strong> В очереди видны ожидающие, выполняемые и завершённые задания. Если операция ожидает выполнения, проверьте очередь перед повторным нажатием. Фоновую работу можно остановить и возобновить. Чтобы посмотреть события, откройте <strong>Журнал BROray → Показать журнал</strong>. При необходимости скачайте диагностический отчёт.</li>
@@ -191,5 +190,5 @@
 <span>BROvibe Docs · BROray · WebUI</span>
 <div class="link-list footer-links"><a href="https://t.me/myBROvibe" target="_blank" rel="noopener noreferrer">Telegram @myBROvibe</a><a href="#content">Наверх ↑</a></div>
 </div></footer>
-<script src="/site.js?v=20261108-broray352-docs-fix"></script>
+<script src="/site.js?v=20261201-r20"></script>
 </body></html>

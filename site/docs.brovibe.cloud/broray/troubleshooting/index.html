@@ -32,7 +32,7 @@
 <div class="layout"><aside class="sidebar product-sidebar" aria-label="Разделы документации"><p class="sidebar-title">Документация</p><a href="/broray/">Обзор</a><a href="/broray/start/">Установка</a><a href="/broray/update/">Обновление</a><a href="/broray/webui/">WebUI</a><a href="/broray/scenarios/">Сценарии</a><a href="/broray/maintenance/">Обслуживание</a><a href="/broray/faq/">FAQ</a><a href="/broray/troubleshooting/" aria-current="page">Решение проблем</a><a href="/broray/releases/">История версий</a><a href="/broray/reference/">Справочник</a><a class="sidebar-channel" href="https://t.me/myBROvibe" target="_blank" rel="noopener noreferrer">Telegram @myBROvibe ↗</a></aside>
 <main class="content" id="content">
 <style>.content [id]{scroll-margin-top:6rem}@media(max-width:760px){.content [id]{scroll-margin-top:13rem}}</style>
-<section class="page-hero"><div><p class="eyebrow">BROray · 3.5.10-r16 · Stable</p><h1>Решение проблем BROray</h1><p class="lead">Начните с симптома и сообщения в интерфейсе. Повторная установка и перезагрузка — не первый шаг диагностики.</p></div></section>
+<section class="page-hero"><div><p class="eyebrow">BROray · 3.5.10-r20 · Stable</p><h1>Решение проблем BROray</h1><p class="lead">Начните с симптома и сообщения в интерфейсе. Повторная установка и перезагрузка — не первый шаг диагностики.</p></div></section>
 <h2 id="webui">WebUI не открывается</h2>
 
 <p>Проверьте подключение к домашней сети и адрес с портом 8080. Для KeenDNS сначала проверьте локальный вход: внешний адрес и само приложение могут иметь разную доступность. Убедитесь, что Entware запущен. В терминале используйте <code>/opt/bin/broray ctl ping</code>.</p>
@@ -43,7 +43,7 @@
 
 <h3 id="keeneticos-52-short-password">FAQ: В Keenetic войти получается, а в BROray — нет</h3>
 
-<p>На KeeneticOS 5.2 старый короткий пароль может продолжать работать в штатной панели через NDW2. BROray 3.5.9 предпочитает новый механизм NDW4, которому нужен пароль администратора не менее 8 символов. В исследованном случае со старым коротким паролем BROray возвращал <code>502 KEENETIC_AUTH_PROTOCOL_ERROR</code>.</p>
+<p>На KeeneticOS 5.2 старый короткий пароль может продолжать работать в штатной панели через NDW2. При входе через NDW4 нужен пароль администратора не менее 8 символов. В исследованном случае со старым коротким паролем BROray возвращал <code>502 KEENETIC_AUTH_PROTOCOL_ERROR</code>.</p>
 <p>Это требование нового механизма NDW4, а не общее ограничение всех старых версий KeeneticOS и авторизации NDW2.</p>
 <blockquote><p>Для входа через новый механизм авторизации KeeneticOS 5.2 нужен пароль администратора длиной не менее 8 символов. Измените пароль в разделе “Пользователи и доступ” веб-интерфейса роутера, сохраните изменения и повторите вход в BROray.</p></blockquote>
 <p>Порядок действий:</p>
@@ -66,7 +66,8 @@
 
 <h2 id="space">Не хватает места</h2>
 
-<p>Установщик требует 60 МиБ свободного места в /opt. Сам объём flash не равен свободному месту. Проверьте накопитель Entware; при необходимости используйте USB. Не удаляйте чужие файлы и не обходите проверку места.</p>
+<p>Для чистой установки нужно 60 МиБ свободного места в <code>/opt</code>. Объём flash и свободное место могут различаться. Проверьте накопитель Entware командой <code>df -Pk /opt</code>.</p>
+<p>У обновления и переустановки отдельная проверка места. Если BROray сообщает «Недостаточно места для обновления», ориентируйтесь на требуемый объём в сообщении. Откройте на странице «BROray» <a href="/broray/maintenance/#cleanup">«Безопасную очистку»</a> и сначала проверьте список кандидатов. Если в плане только ненужная неактивная версия BROray, перед подтверждением сохраните её копию. Дождитесь окончания очистки, ещё раз проверьте свободное место и повторите обновление или переустановку. Если очистка не освобождает нужный объём, используйте накопитель Entware с достаточным свободным местом.</p>
 
 <h2 id="traffic">Сервер активен, но нужный сервис не открывается</h2>
 
@@ -96,6 +97,38 @@
 
 <p>Откройте журнал и статус текущей операции. Не запускайте дубликат и не удаляйте файлы блокировки операции вручную. Используйте предлагаемый сценарий восстановления; <a href="https://docs.brovibe.cloud/broray/maintenance/#recover">инструкция по обслуживанию</a>.</p>
 
+
+<h3 id="reserve-queue-recovery">Очередь заблокирована после операции резервирования</h3>
+<p>Если WebUI доступен, откройте «Восстановление» и проверьте предложенный план. В BROray 3.5.10 r18 и r20 тот же тип блокировки можно проверить из терминала Entware.</p>
+<ol>
+<li><p>Проверьте, есть ли подтверждённый план восстановления. Команда не меняет настройки и не останавливает BROray.</p>
+<pre><code>/opt/bin/broray recovery plan</code></pre></li>
+<li><p>Если в ответе есть <code>"ok": true</code> и <code>planHash</code>, скопируйте хеш плана. Замените <code>&lt;planHash&gt;</code> этим хешем, а <code>&lt;nonce&gt;</code> — новым идентификатором из 32 шестнадцатеричных символов (0–9, a–f). Сохраните идентификатор. Восстановление может временно остановить BROray. Выполняйте его через локальную сеть или через другой канал управления, который не зависит от BROray.</p>
+<pre><code>/opt/bin/broray recovery repair --plan '&lt;planHash&gt;' --nonce '&lt;nonce&gt;' --confirm --restart</code></pre></li>
+<li><p>Если соединение оборвалось или результат не отобразился, проверьте квитанцию с тем же идентификатором.</p>
+<pre><code>/opt/bin/broray recovery status --nonce '&lt;nonce&gt;'</code></pre></li>
+</ol>
+<p>Если план не подтвердился, команда отсутствует или квитанция не подтверждает завершение, сохраните вывод для диагностики и обратитесь за помощью. Уберите из отчёта секреты перед отправкой. Не запускайте восстановление с новым идентификатором и не удаляйте файлы блокировки вручную.</p>
+<p>После подтверждённого восстановления <a href="/broray/releases/3.5.10/#update">обновите BROray до r20</a>. Для уже установленной 3.5.10 используйте «Переустановить текущую версию».</p>
+
+
+<h4 id="reserve-switch-r16">Незавершённое автопереключение на резерв в 3.5.10 r16</h4>
+<p>Если в r16 после автопереключения очередь осталась заблокированной, а кнопка «Восстановить резервирование» не подтвердила результат, проверьте состояние в терминале Entware. Эти команды читают данные:</p>
+<pre><code>/opt/bin/broray version --build-json
+/opt/bin/broray ctl get /api/operations/report.cgi
+/opt/bin/broray ctl get /api/servers/reserve-status.cgi
+test -f /opt/broray/run/global-operation.json &amp;&amp; test ! -L /opt/broray/run/global-operation.json &amp;&amp; cat /opt/broray/run/global-operation.json</code></pre>
+<p>Порядок ниже подходит для 3.5.10 r16, когда одновременно выполнены все условия:</p>
+<ul>
+<li>В отчёте <code>global</code> имеет значение <code>managed_stale</code>, <code>domainPending</code> — <code>pending</code>, а <code>updaterRequest</code> — <code>absent</code>.</li>
+<li>В файле владельца <code>scope</code> имеет значение <code>operations</code>, <code>action</code> — <code>servers:reserve-switch</code>, <code>pending</code> и <code>daemonOwnedReserve</code> — <code>true</code>.</li>
+<li>В статусе резервирования <code>recoveryRequired</code> и <code>transactionRecoveryAvailable</code> имеют значение <code>true</code>.</li>
+</ul>
+<p>Сохраните резервную копию настроек и отчёт. Используйте локальный доступ или канал управления, который сохранится при остановке BROray. Штатный запуск проверит незавершённую операцию по её журналу:</p>
+<pre><code>/opt/etc/init.d/S24broray stop &amp;&amp; /opt/etc/init.d/S24broray start</code></pre>
+<p>После запуска снова запросите отчёт и проверьте VPN. При успешном восстановлении <code>domainPending</code> станет <code>clear</code>, а <code>recoveryRequired</code> — <code>false</code>. Дождитесь освобождения очереди перед <a href="/broray/update/#reinstall-3510">переустановкой на r20</a>.</p>
+<p>Если действие отличается, идёт обновление или очередь после запуска остаётся заблокированной, сохраните вывод для диагностики и обратитесь за помощью. Не повторяйте перезапуск и не удаляйте файлы блокировки вручную.</p>
+
 <h2 id="legacy">Ошибки старой ветки 3.2</h2>
 
 <p>Коды owner-publication-incomplete и RUNNING_SNAPSHOT_FAILED из старой документации относятся к прежней системе обновления. <a href="https://github.com/BROadmin/BROray/tree/v3.2.0-r12/docs">Архив документации 3.2</a>. Не применяйте её команды восстановления к 3.5.</p>
@@ -119,7 +152,7 @@
 
 <h2 id="stale-cache">После установки видна старая страница или не работает вход</h2>
 
-<p>После замены 3.2 на 3.5 браузер может показать сохранённый HTML старой версии. Выполните Ctrl+F5 или Ctrl+Shift+R в Firefox; при необходимости проверьте адрес в новой приватной вкладке. Затем на странице «BROray» сверьте версию 3.5.10. Если установлена r15, <a href="/broray/update/#r15-to-r16">перейдите на r16 через WebUI</a>. Для входа используйте учётную запись администратора основной панели, а не пароль root Entware. Если свежая страница также отказывает во входе, сохраните код ошибки и версию прошивки; не повторяйте пароль многократно.</p>
+<p>После замены 3.2 на 3.5 браузер может показать сохранённый HTML старой версии. Выполните Ctrl+F5 или Ctrl+Shift+R в Firefox; при необходимости проверьте адрес в новой приватной вкладке. Затем на странице «BROray» сверьте версию 3.5.10 и ревизию r20. Если установлена более ранняя ревизия 3.5.10, <a href="/broray/update/#reinstall-3510">выполните штатную переустановку</a>. Для входа используйте учётную запись администратора основной панели, а не пароль root Entware. Если свежая страница также отказывает во входе, сохраните код ошибки и версию прошивки; не повторяйте пароль многократно.</p>
 
 <h2 id="first-empty">Xray установлен, но подключения ещё нет</h2>
 
@@ -136,5 +169,5 @@
 <span>BROvibe Docs · BROray · Проблемы и восстановление</span>
 <div class="link-list footer-links"><a href="https://t.me/myBROvibe" target="_blank" rel="noopener noreferrer">Telegram @myBROvibe</a><a href="#content">Наверх ↑</a></div>
 </div></footer>
-<script src="/site.js?v=20261108-broray352-docs-fix"></script>
+<script src="/site.js?v=20261201-r20"></script>
 </body></html>
