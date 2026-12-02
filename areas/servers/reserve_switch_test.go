@@ -244,6 +244,39 @@ func TestReserveSwitchTransactionWaitsForRouterConvergence(t *testing.T) {
 	}
 }
 
+func TestReserveSwitchAllowsSecondSlowNativeProof(t *testing.T) {
+	f, m, result := reserveSwitchFixture(t)
+	verify := f.e.d.Svc.KeeneticVerifyInterfaceTarget
+	reads := 0
+	f.e.d.Svc.KeeneticVerifyInterfaceTarget = func(ctx context.Context, description string) (compat.OwnedInterfaceTarget, error) {
+		if ActiveID(f.e.d) == result.Intent.To {
+			reads++
+			if reads <= 2 {
+				timer := time.NewTimer(6 * time.Second)
+				defer timer.Stop()
+				select {
+				case <-ctx.Done():
+					return compat.OwnedInterfaceTarget{}, ctx.Err()
+				case <-timer.C:
+				}
+				if reads == 1 {
+					return compat.OwnedInterfaceTarget{}, errors.New("router still reconnecting")
+				}
+			}
+		}
+		return verify(ctx, description)
+	}
+	if err := f.e.s.switchReserve(f.ctx, m, result); err != nil {
+		t.Fatal("fresh native proof within the selection window did not commit", err)
+	}
+	if reads < 3 || ActiveID(f.e.d) != f.backup || m.state.Reason != "switched" {
+		t.Fatal("switch did not require a complete retry and retain the selected backup", reads, m.state.Reason)
+	}
+	if pending, err := reserve.TransactionPending(f.ctx, f.e.d.Root); err != nil || pending {
+		t.Fatal("the verified switch retained an unfinished journal", pending, err)
+	}
+}
+
 func TestReserveSwitchCommitRejectsReplacedCore(t *testing.T) {
 	f, _, _ := reserveSwitchFixture(t)
 	previous := f.binding

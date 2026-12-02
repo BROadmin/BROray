@@ -300,7 +300,7 @@ func (s *svc) switchReserve(ctx context.Context, m *reserveMonitor, result reser
 }
 
 func (s *svc) verifyReserveSwitchCommit(ctx context.Context, previous, next reserveActiveBinding, target compat.OwnedInterfaceTarget) error {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, reserveSelectionConfirmTimeout)
 	defer cancel()
 	valid := func() bool {
 		return previous.process != nil && next.process == previous.process &&
