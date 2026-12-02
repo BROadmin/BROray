@@ -15,12 +15,18 @@ import (
 )
 
 const sourceRefreshPreparedFile = "refresh-prepared.json"
+const sourceRefreshPublicationFile = "subscription-refresh-publication.json"
 
 type sourceRefreshPrepared struct {
 	SchemaVersion int       `json:"schemaVersion"`
 	SourceID      string    `json:"sourceId"`
 	OwnerStart    time.Time `json:"ownerStart"`
 	Snapshot      string    `json:"snapshot"`
+}
+
+type sourceRefreshPublication struct {
+	sourceRefreshPrepared
+	ReservePending bool `json:"reservePending"`
 }
 
 func sourceRefreshImageDigest(image deletionImage) string {
@@ -102,10 +108,47 @@ func (s *svc) prepareSourceRefreshReceipt(subID string, p *refreshCatalogPlan) (
 	return json.Marshal(sourceRefreshPrepared{SchemaVersion: 1, SourceID: subID, OwnerStart: start, Snapshot: snapshot})
 }
 
-// RecoverPreparedSourceRefresh clears a pristine operation under the same
-// retained owner as its initial catalogue snapshot. The existing journal
-// guards prevent child/installer activity throughout the verification.
-func RecoverPreparedSourceRefresh(ctx context.Context, d *compat.Deps, guard *platform.Lock, authority compat.ReserveRecoveryAuthority) error {
+func (s *svc) sourceRefreshPublicationPath() string {
+	return s.d.RunPath(sourceRefreshPublicationFile)
+}
+
+func (s *svc) writeSourceRefreshPublication(p sourceRefreshPublication) error {
+	data, err := json.Marshal(p)
+	if err != nil {
+		return err
+	}
+	return platform.WriteFileAtomicNoFollow(s.sourceRefreshPublicationPath(), data, 0600)
+}
+
+func (s *svc) planSourceRefreshPublication(prepared []byte, target string, active deletionImage, final []servers.Record,
+	expected map[string]deletionImage, reservePending bool) (sourceRefreshPublication, error) {
+	var p sourceRefreshPublication
+	if err := json.Unmarshal(prepared, &p.sourceRefreshPrepared); err != nil {
+		return p, err
+	}
+	members := make([]deletionMember, 0, len(final))
+	for _, entry := range final {
+		id := jqRaw(entry["id"])
+		record, ok := expected[filepath.Join(target, id+".json")]
+		if !ok || record.info == nil || !record.unchanged() {
+			return p, compat.ErrSourceSyncRecoveryPending
+		}
+		quality, err := readDeletionImage(servers.QualityPath(s.d, id), true)
+		if err != nil {
+			return p, err
+		}
+		members = append(members, deletionMember{id: id, record: record, quality: quality})
+	}
+	p.ReservePending = reservePending
+	var err error
+	p.Snapshot, err = s.sourceRefreshSnapshot(p.SourceID, active, members)
+	return p, err
+}
+
+// RecoverSourceRefresh uses a fingerprint under the retained source owner.
+// The proof can outlive marker retirement so another start can safely finish
+// releasing the same owner.
+func RecoverSourceRefresh(ctx context.Context, d *compat.Deps, guard *platform.Lock, authority compat.ReserveRecoveryAuthority, markerPending bool) error {
 	fail := compat.ErrSourceSyncRecoveryPending
 	if authority.Action != compat.SourceRefreshAction || authority.Check == nil || authority.StartedAt.IsZero() {
 		return fail
@@ -115,45 +158,85 @@ func RecoverPreparedSourceRefresh(ctx context.Context, d *compat.Deps, guard *pl
 			if native != nil {
 				return fail
 			}
-			return newSvc(d).recoverPreparedSourceRefresh(authority, check)
+			return newSvc(d).recoverSourceRefresh(authority, check, markerPending)
 		})
 }
 
-func (s *svc) recoverPreparedSourceRefresh(authority compat.ReserveRecoveryAuthority, check func() error) error {
+func (s *svc) recoverSourceRefresh(authority compat.ReserveRecoveryAuthority, check func() error, markerPending bool) error {
 	fail := compat.ErrSourceSyncRecoveryPending
-	marker, err := sourceCatalogRecoveryMarker(s.d.Root)
-	if err != nil {
+	var marker deletionImage
+	if markerPending {
+		var err error
+		marker, err = sourceCatalogRecoveryMarker(s.d.Root)
+		if err != nil {
+			return err
+		}
+		recipe, err := readDeletionImageLimit(filepath.Join(filepath.Dir(marker.path), sourceRefreshPreparedFile), false, 1024)
+		if err == nil && os.SameFile(marker.parent, recipe.parent) {
+			prior, ok := readSourceRefreshProof(recipe, authority, false)
+			if ok && string(marker.raw) == prior.SourceID+"\n" && s.sourceRefreshProofMatches(prior.sourceRefreshPrepared) {
+				if check() != nil || authority.Check() != nil || !recipe.unchanged() || !marker.unchanged() {
+					return fail
+				}
+				if err := s.writeSourceRefreshPublication(prior); err != nil {
+					return err
+				}
+				return discardPendingProfile(marker)
+			}
+		}
+	} else if err := compat.CheckSourceSyncWorkspaces(s.d.Root); err != nil {
 		return err
 	}
-	recipe, err := readDeletionImageLimit(filepath.Join(filepath.Dir(marker.path), sourceRefreshPreparedFile), false, 1024)
-	if err != nil || recipe.info.Mode().Perm() != 0600 || !os.SameFile(marker.parent, recipe.parent) {
+	recipe, err := readDeletionImageLimit(s.sourceRefreshPublicationPath(), false, 1024)
+	if err != nil {
 		return fail
+	}
+	published, ok := readSourceRefreshProof(recipe, authority, true)
+	if !ok || published.ReservePending || markerPending && string(marker.raw) != published.SourceID+"\n" ||
+		!s.sourceRefreshProofMatches(published.sourceRefreshPrepared) ||
+		check() != nil || authority.Check() != nil || !recipe.unchanged() {
+		return fail
+	}
+	if markerPending {
+		return discardPendingProfile(marker)
+	}
+	return nil
+}
+
+func readSourceRefreshProof(recipe deletionImage, authority compat.ReserveRecoveryAuthority, publication bool) (sourceRefreshPublication, bool) {
+	var r sourceRefreshPublication
+	if recipe.info == nil || recipe.info.Mode().Perm() != 0600 {
+		return r, false
 	}
 	value, err := strictjson.Decode(recipe.raw)
 	fields, ok := value.(map[string]any)
-	if err != nil || !ok || len(fields) != 4 || fields["schemaVersion"] == nil ||
+	size := 4
+	if publication {
+		size++
+		if _, ok := fields["reservePending"].(bool); !ok {
+			return r, false
+		}
+	}
+	if err != nil || !ok || len(fields) != size || fields["schemaVersion"] == nil ||
 		fields["sourceId"] == nil || fields["ownerStart"] == nil || fields["snapshot"] == nil {
-		return fail
+		return r, false
 	}
-	var r sourceRefreshPrepared
 	if json.Unmarshal(recipe.raw, &r) != nil || r.SchemaVersion != 1 || !validSourceRemovalID(r.SourceID) ||
-		!r.OwnerStart.Equal(authority.StartedAt) || !exactApplyHex(r.Snapshot, 64) || string(marker.raw) != r.SourceID+"\n" {
-		return fail
+		!r.OwnerStart.Equal(authority.StartedAt) || !exactApplyHex(r.Snapshot, 64) {
+		return r, false
 	}
+	return r, true
+}
+
+func (s *svc) sourceRefreshProofMatches(r sourceRefreshPrepared) bool {
 	active, err := readDeletionImageLimit(servers.ActiveFile(s.d), true, 4096)
 	if err != nil {
-		return fail
+		return false
 	}
 	members, err := s.deletionMembers(r.SourceID)
 	if err != nil {
-		return fail
+		return false
 	}
 	actual, err := s.sourceRefreshSnapshot(r.SourceID, active, members)
-	if err != nil || actual != r.Snapshot || check() != nil || authority.Check() != nil ||
-		!recipe.unchanged() || !marker.unchanged() {
-		return fail
-	}
-	// No persisted runtime or catalogue input needs to be rewritten. Keep the
-	// backup available even after retiring the one exact marker.
-	return discardPendingProfile(marker)
+	return err == nil && actual == r.Snapshot
 }

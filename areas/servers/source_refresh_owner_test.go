@@ -20,7 +20,7 @@ type sourceRefreshPreparer interface {
 }
 
 func TestSourceRefreshOwnerIntegration(t *testing.T) {
-	for _, kind := range []string{"enabled-active", "enabled-active-surviving-backup", "enabled-active-unhealthy-backup", "enabled-active-mixed-backups", "enabled-active-unconfirmed-cleanup", "enabled-unexpected", "selection-failure", "enabled-stopped", "enabled-backup", "unrelated", "disabled-active", "empty", "all-rejected", "foreign-candidate", "absent-preferences", "foreign-member", "foreign-interface", "unfenced"} {
+	for _, kind := range []string{"enabled-active", "enabled-active-surviving-backup", "enabled-active-unhealthy-backup", "enabled-active-mixed-backups", "enabled-active-unconfirmed-cleanup", "all-reserve-removed", "all-reserve-removed-rejected", "enabled-unexpected", "selection-failure", "enabled-stopped", "enabled-backup", "unrelated", "disabled-active", "empty", "all-rejected", "foreign-candidate", "absent-preferences", "foreign-member", "foreign-interface", "unfenced"} {
 		t.Run(kind, func(t *testing.T) {
 			f, description := reserveDisableFixture(t)
 			owner, ok := any(f.e.d.Svc).(sourceRefreshPreparer)
@@ -31,6 +31,8 @@ func TestSourceRefreshOwnerIntegration(t *testing.T) {
 			uncertainCleanup := kind == "enabled-active-unconfirmed-cleanup"
 			mixedBackups := kind == "enabled-active-mixed-backups" || uncertainCleanup
 			noReachableBackup := kind == "enabled-active-unhealthy-backup"
+			allReserveRemoved := kind == "all-reserve-removed" || kind == "all-reserve-removed-rejected"
+			candidatesRejected := kind == "all-rejected" || kind == "all-reserve-removed-rejected"
 			verifyReserveRestore := kind == "enabled-active-surviving-backup" || noReachableBackup || mixedBackups
 			sourceID := "refreshed-source"
 			third := f.e.addServer(t, "trojan://pw@127.0.0.1:3#C")
@@ -55,6 +57,14 @@ func TestSourceRefreshOwnerIntegration(t *testing.T) {
 				}
 			}
 			removed, candidates := []string{oldID}, []string{nextID, third}
+			if allReserveRemoved {
+				other := f.e.addServer(t, "trojan://pw@127.0.0.1:4#Other")
+				removed, candidates = []string{oldID, third, other}, []string{nextID}
+				prefs := reservePreferences{SchemaVersion: 1, Enabled: true, PrimaryServerID: oldID, BackupServerIDs: []string{third, other}}
+				if err := compat.WriteJSON(reservePreferencesFile(f.e.d), prefs); err != nil {
+					t.Fatal(err)
+				}
+			}
 			restoredBackups := []string{third}
 			unhealthy := ""
 			if verifyReserveRestore {
@@ -165,7 +175,7 @@ func TestSourceRefreshOwnerIntegration(t *testing.T) {
 				if kind == "selection-failure" {
 					return errors.New("validator unavailable")
 				}
-				if kind == "all-rejected" {
+				if candidatesRejected {
 					return compat.ErrXrayCandidateRejected
 				}
 				p := filepath.Join(t.TempDir(), "candidate.json")
@@ -203,10 +213,10 @@ func TestSourceRefreshOwnerIntegration(t *testing.T) {
 				}
 			}
 			chosen, err := owner.PrepareSourceRefresh(ctx, sourceID, removed, candidates)
-			if (kind == "all-rejected" || kind == "empty") && !errors.Is(err, compat.ErrXrayCandidateRejected) {
+			if (candidatesRejected || kind == "empty") && !errors.Is(err, compat.ErrXrayCandidateRejected) {
 				t.Fatal("refresh caller cannot distinguish exhausted candidates", err)
 			}
-			failed := kind == "empty" || kind == "all-rejected" || kind == "foreign-candidate" || kind == "selection-failure" || kind == "foreign-member" || kind == "foreign-interface" || kind == "unfenced"
+			failed := kind == "empty" || candidatesRejected || kind == "foreign-candidate" || kind == "selection-failure" || kind == "foreign-member" || kind == "foreign-interface" || kind == "unfenced"
 			if (err != nil) != failed {
 				t.Fatal("preparation result", kind, chosen, err)
 			}
@@ -227,7 +237,7 @@ func TestSourceRefreshOwnerIntegration(t *testing.T) {
 			}
 			after := f.process.RuntimeSnapshot()
 			if failed {
-				if kind == "selection-failure" || kind == "empty" || kind == "all-rejected" {
+				if kind == "selection-failure" || kind == "empty" || candidatesRejected {
 					if prefs.Enabled || prefs.PrimaryServerID != prefsBefore.PrimaryServerID || len(prefs.BackupServerIDs) != len(prefsBefore.BackupServerIDs) || !reserveRosterContains(prefs, oldID) || after != before || ActiveID(f.e.d) != oldID {
 						t.Fatal("post-disable failure pruned/restarted/lost catalog authority")
 					}
@@ -254,6 +264,9 @@ func TestSourceRefreshOwnerIntegration(t *testing.T) {
 				} else {
 					if prefs.Enabled {
 						t.Fatal("affected reserve left enabled")
+					}
+					if allReserveRemoved && (prefs.PrimaryServerID != "" || len(prefs.BackupServerIDs) != 0) {
+						t.Fatal("confirmed removal did not empty the reserve roster")
 					}
 					for _, id := range removed {
 						if reserveRosterContains(prefs, id) {

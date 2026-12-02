@@ -636,10 +636,20 @@ func (s *svc) syncCatalogCommit(ctx context.Context, subID string, stage []serve
 		return rollback(errors.New("source snapshot changed before owner preparation"))
 	}
 	var restoreReserve compat.SourceRefreshReserveRestore
-	if protected && apply == nil && enabled && policy == "replace" && len(p.changed) > 0 && s.d.Svc.ServersCaptureSourceRefreshReserve != nil {
+	allReserveMembersRemoved := false
+	if protected && apply == nil && enabled && p.result.Policy == "replace" && len(p.changed) > 0 && s.d.Svc.ServersCaptureSourceRefreshReserve != nil {
 		restoreReserve, err = s.d.Svc.ServersCaptureSourceRefreshReserve(ctx)
 		if err != nil {
 			return rollback(err)
+		}
+		if restoreReserve != nil {
+			wasEnabled, roster, err := servers.SourceReserveRoster(s.d)
+			if err != nil {
+				return rollback(err)
+			}
+			allReserveMembersRemoved = wasEnabled && len(roster) > 0 && slices.IndexFunc(roster, func(id string) bool {
+				return !slices.Contains(p.removed, id)
+			}) == -1
 		}
 	}
 	if protected && apply == nil {
@@ -746,9 +756,29 @@ func (s *svc) syncCatalogCommit(ctx context.Context, subID string, stage []serve
 	if !verify(active) {
 		return pending(errors.New("source snapshot changed after native transition"))
 	}
+	if allReserveMembersRemoved {
+		stillEnabled, roster, err := servers.SourceReserveRoster(s.d)
+		if err != nil || stillEnabled || len(roster) != 0 {
+			return pending(errors.Join(err, errors.New("retirement of obsolete reserve roster unconfirmed")))
+		}
+		// The native owner selected the replacement before pruning the
+		// obsolete catalog. An empty old roster has no reserve to rearm.
+		restoreReserve = nil
+		p.result.Warnings = append(p.result.Warnings, "Резервирование отключено: все серверы состава удалены из подписки. Настройте новый состав на странице «Серверы».")
+	}
 	keep := map[string]bool{}
 	for _, r := range p.final {
 		keep[jqRaw(r["id"])] = true
+	}
+	var publication sourceRefreshPublication
+	if preparedSnapshot != nil {
+		publication, err = s.planSourceRefreshPublication(preparedSnapshot, target, active, p.final, expected, restoreReserve != nil)
+		if err != nil {
+			return pending(err)
+		}
+		if err := s.writeSourceRefreshPublication(publication); err != nil {
+			return pending(err)
+		}
 	}
 	// Runtime ownership has committed. A cleanup error must retain current staged
 	// profiles, selection and the marker; generic rollback would violate intent.
@@ -792,6 +822,12 @@ func (s *svc) syncCatalogCommit(ctx context.Context, subID string, stage []serve
 	if pendingProfile != nil && !expected[pendingProfile.before.path].unchanged() {
 		return pending(errors.New("pending profile changed at catalog commit"))
 	}
+	if preparedSnapshot != nil {
+		got, err := s.sourceRefreshSnapshot(subID, active, members)
+		if err != nil || got != publication.Snapshot {
+			return pending(errors.Join(err, errors.New("publication proof changed before reserve restoration")))
+		}
+	}
 	if restoreReserve != nil {
 		needsAttention, err := restoreReserve(ctx, strings.TrimSpace(string(active.raw)))
 		if err != nil {
@@ -802,6 +838,16 @@ func (s *svc) syncCatalogCommit(ctx context.Context, subID string, stage []serve
 		}
 		if needsAttention {
 			p.result.Warnings = append(p.result.Warnings, "Подписка обновлена. Резервирование не восстановлено: проверьте доступность и состав резерва на странице «Серверы».")
+		}
+		if preparedSnapshot != nil {
+			publication.ReservePending = false
+			publication.Snapshot, err = s.sourceRefreshSnapshot(subID, active, members)
+			if err != nil {
+				return pending(err)
+			}
+			if err := s.writeSourceRefreshPublication(publication); err != nil {
+				return pending(err)
+			}
 		}
 	}
 	var journal *reserve.TransactionJournal

@@ -140,6 +140,20 @@ func SavedBackupIDs(d *compat.Deps) ([]string, error) {
 	return prefs.BackupServerIDs, err
 }
 
+// SourceReserveRoster gives the subscription owner an exact view of the
+// configured roster, including the primary and a temporarily disabled mode.
+func SourceReserveRoster(d *compat.Deps) (bool, []string, error) {
+	prefs, err := readReservePreferences(d)
+	if err != nil {
+		return false, nil, err
+	}
+	var ids []string
+	if prefs.PrimaryServerID != "" {
+		ids = append(ids, prefs.PrimaryServerID)
+	}
+	return prefs.Enabled, append(ids, prefs.BackupServerIDs...), nil
+}
+
 func readReservePreferencesBytes(path string) ([]byte, error) {
 	parent, err := platform.OpenDirNoFollow(filepath.Dir(path))
 	if err != nil {
