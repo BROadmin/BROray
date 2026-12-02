@@ -458,9 +458,18 @@ func TestCheckSpace(t *testing.T) {
 
 func TestR3511UpdateSpacePreviewSharesTheLauncherCalculation(t *testing.T) {
 	root := platform.Root{Dir: t.TempDir()}
-	art := Artifact{Format: "tar.gz", Size: 1024, UnpackedSize: 2048}
+	var fs syscall.Statfs_t
+	if err := syscall.Statfs(root.Dir, &fs); err != nil {
+		t.Fatal(err)
+	}
+	fragment := int64(fs.Frsize)
+	if fragment <= 0 {
+		fragment = int64(fs.Bsize)
+	}
+	art := Artifact{Format: "tar.gz", Size: 1, UnpackedSize: fragment + 1}
 	preview := InspectArtifactSpace(root, art, "3.5.11", false)
-	if len(preview.Filesystems) != 1 || preview.Filesystems[0].RequiredBytes != uint64(SpaceMargin+2*2048) {
+	// Each staging copy is allocated as two fragments.
+	if len(preview.Filesystems) != 1 || preview.Filesystems[0].RequiredBytes != uint64(SpaceMargin+4*fragment) {
 		t.Fatalf("unexpected space calculation: %+v", preview)
 	}
 	if _, err := os.Stat(root.Tmp()); !errors.Is(err, os.ErrNotExist) {
@@ -519,7 +528,7 @@ func TestR3511UpdateSpaceSeparateReinstallVolume(t *testing.T) {
 	if len(update.Filesystems) != 1 || update.Filesystems[0].RequiredBytes != SpaceMargin+(4<<20) {
 		t.Fatalf("a new version should stage on the parent filesystem: %+v", update)
 	}
-	art.UnpackedSize = 25 << 20
+	art.UnpackedSize = (32 << 20) - SpaceMargin + 1
 	wantCode(t, requireSpace(artifactSpaceFilesystems(root, art, version, true)), ErrSpaceRequired)
 }
 

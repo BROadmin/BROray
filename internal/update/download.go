@@ -157,7 +157,7 @@ type SpaceReport struct {
 
 type spaceRequest struct {
 	dir   string
-	bytes [2]uint64 // download and extraction, then installation staging
+	files [2][]uint64 // download and extraction, then installation staging
 }
 
 func artifactSpaceFilesystems(root platform.Root, art Artifact, version string, reinstall bool) ([]SpaceFilesystem, error) {
@@ -184,15 +184,16 @@ func artifactSpaceFilesystems(root platform.Root, art Artifact, version string, 
 	if art.Size <= 0 || art.InstalledSize() <= 0 {
 		return nil, fmt.Errorf("invalid installer size")
 	}
-	download, installed := uint64(art.Size), uint64(art.InstalledSize())
+	installed := uint64(art.InstalledSize())
+	working := spaceRequest{dir: temporary, files: [2][]uint64{{uint64(art.Size)}, {installed}}}
 	if art.Format == "tar.gz" {
-		download += installed
+		working.files[0] = append(working.files[0], installed)
 	}
 	// The verified archive is removed before the installer stages the second
 	// copy. The previous binary already occupies space at the start.
 	return spaceFilesystems([]spaceRequest{
-		{dir: temporary, bytes: [2]uint64{download, installed}},
-		{dir: destination, bytes: [2]uint64{0, installed}},
+		working,
+		{dir: destination, files: [2][]uint64{nil, {installed}}},
 		{dir: root.Dir}, // control files and journal
 		{dir: state},
 	})
@@ -241,7 +242,7 @@ func CheckSpace(need map[string]int64) error {
 		if bytes < 0 {
 			return fmt.Errorf("invalid update staging size: %s", dir)
 		}
-		requests = append(requests, spaceRequest{dir: dir, bytes: [2]uint64{uint64(bytes), 0}})
+		requests = append(requests, spaceRequest{dir: dir, files: [2][]uint64{{uint64(bytes)}, nil}})
 	}
 	return requireSpace(spaceFilesystems(requests))
 }
@@ -262,7 +263,8 @@ func requireSpace(filesystems []SpaceFilesystem, err error) error {
 func spaceFilesystems(requests []spaceRequest) ([]SpaceFilesystem, error) {
 	type usage struct {
 		SpaceFilesystem
-		phases [2]uint64
+		phases   [2]uint64
+		fragment uint64
 	}
 	byDev := map[uint64]*usage{}
 	for _, request := range requests {
@@ -281,14 +283,30 @@ func spaceFilesystems(requests []spaceRequest) ([]SpaceFilesystem, error) {
 			if err := syscall.Statfs(dir, &sf); err != nil {
 				return nil, err
 			}
-			e = &usage{SpaceFilesystem: SpaceFilesystem{FreeBytes: uint64(sf.Bavail) * uint64(sf.Bsize)}}
+			fragment := sf.Frsize
+			if fragment <= 0 {
+				fragment = sf.Bsize
+			}
+			if fragment <= 0 {
+				return nil, fmt.Errorf("unknown allocation unit for update directory: %s", dir)
+			}
+			e = &usage{
+				SpaceFilesystem: SpaceFilesystem{FreeBytes: uint64(sf.Bavail) * uint64(fragment)},
+				fragment:        uint64(fragment),
+			}
 			byDev[dev] = e
 		}
 		if !slices.Contains(e.Paths, dir) {
 			e.Paths = append(e.Paths, dir)
 		}
-		for i, bytes := range request.bytes {
-			e.phases[i] += bytes
+		for i, files := range request.files {
+			// A temporary installer and its staged copy allocate blocks
+			// independently even when both reside on the same filesystem.
+			for _, bytes := range files {
+				if bytes != 0 {
+					e.phases[i] += ((bytes-1)/e.fragment + 1) * e.fragment
+				}
+			}
 		}
 	}
 	var result []SpaceFilesystem
