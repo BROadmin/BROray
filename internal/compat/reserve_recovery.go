@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/BROadmin/broray/internal/platform"
 	"github.com/BROadmin/broray/internal/strictjson"
@@ -144,8 +145,9 @@ func (g *GlobalLock) ReconcileDaemonReserve(root platform.Root, guard *platform.
 }
 
 type ReserveRecoveryAuthority struct {
-	Action string
-	Check  func() error
+	Action    string
+	StartedAt time.Time
+	Check     func() error
 }
 
 // ValidateIntent preserves each action's actual journal contract. Mode's hot
@@ -181,13 +183,13 @@ func (g *GlobalLock) ReconcileDaemonDPI(root platform.Root, guard *platform.Lock
 	return g.reconcileDaemonReserve(root, guard, pending, true, false, recoverProfile)
 }
 
-// ReconcileDaemonSourceProfile permits only the exact protected profile-apply
-// owner to resolve an explicit catalog recovery workspace.
-func (g *GlobalLock) ReconcileDaemonSourceProfile(root platform.Root, guard *platform.Lock, recoverSource func() error) error {
-	return g.reconcileDaemonReserve(root, guard, true, false, true, recoverSource)
+// ReconcileDaemonSourceCatalog holds the exact persisted source owner while
+// the corresponding subscription handler proves and retires its marker.
+func (g *GlobalLock) ReconcileDaemonSourceCatalog(root platform.Root, guard *platform.Lock, recoverSource func(ReserveRecoveryAuthority) error) error {
+	return g.reconcileDaemonReserve(root, guard, true, false, true, nil, recoverSource)
 }
 
-func (g *GlobalLock) reconcileDaemonReserve(root platform.Root, guard *platform.Lock, pending, profile, sourceProfile bool, recoverReserve func() error, bound ...func(ReserveRecoveryAuthority) error) error {
+func (g *GlobalLock) reconcileDaemonReserve(root platform.Root, guard *platform.Lock, pending, profile, sourceCatalog bool, recoverReserve func() error, bound ...func(ReserveRecoveryAuthority) error) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	fail := errors.New("reserve recovery ownership not confirmed")
@@ -195,7 +197,7 @@ func (g *GlobalLock) reconcileDaemonReserve(root platform.Root, guard *platform.
 		return fail
 	}
 	hasRecovery := recoverReserve != nil || len(bound) == 1
-	runRecovery := func(expected os.FileInfo, raw []byte, action string) error {
+	runRecovery := func(expected os.FileInfo, raw []byte, action string, startedAt time.Time) error {
 		if len(bound) == 0 {
 			return recoverReserve()
 		}
@@ -218,18 +220,18 @@ func (g *GlobalLock) reconcileDaemonReserve(root platform.Root, guard *platform.
 		if err := check(); err != nil {
 			return err
 		}
-		return bound[0](ReserveRecoveryAuthority{Action: action, Check: check})
+		return bound[0](ReserveRecoveryAuthority{Action: action, StartedAt: startedAt, Check: check})
 	}
 	if !guard.Owns(root.DaemonLock()) || filepath.Clean(g.file) != filepath.Join(root.Run(), "global-operation.json") {
 		return fail
 	}
-	if err := CheckSourceSyncWorkspaces(root); err != nil && !sourceProfile {
+	if err := CheckSourceSyncWorkspaces(root); err != nil && !sourceCatalog {
 		return err
 	}
 	g.daemonOwned = true
 	st, data, err := readGlobalLockRecord(g.file)
 	if errors.Is(err, os.ErrNotExist) {
-		if sourceProfile || g.ambiguous || g.cur != nil {
+		if sourceCatalog || g.ambiguous || g.cur != nil {
 			return fail
 		}
 		if !pending {
@@ -238,7 +240,7 @@ func (g *GlobalLock) reconcileDaemonReserve(root platform.Root, guard *platform.
 		if !hasRecovery || g.externalBusyLocked() {
 			return fail
 		}
-		if err := runRecovery(nil, nil, ""); err != nil {
+		if err := runRecovery(nil, nil, "", time.Time{}); err != nil {
 			return err
 		}
 		if err := CheckSourceSyncWorkspaces(root); err != nil {
@@ -282,11 +284,11 @@ func (g *GlobalLock) reconcileDaemonReserve(root platform.Root, guard *platform.
 	if !h.DaemonOwnedReserve || !daemonReserveHolder(&h) || (h.Action == DPIProfileAction) != profile || h.StartedAt.IsZero() || h.UpdatedAt.IsZero() {
 		return fail
 	}
-	if sourceProfile && h.Action != SourceProfileApplyAction {
+	if sourceCatalog && h.Action != SourceProfileApplyAction && h.Action != SourceRefreshAction {
 		return fail
 	}
 	// Absence is not a commit/rollback receipt for a retained selection owner.
-	if !pending && !profile && !sourceProfile && (h.Action == ReserveModeAction || h.Action == ReserveSelectAction || h.Action == ReserveSwitchAction) {
+	if !pending && !profile && !sourceCatalog && (h.Action == ReserveModeAction || h.Action == ReserveSelectAction || h.Action == ReserveSwitchAction) {
 		return errors.New("reserve recovery journal absent; retained owner requires diagnosis")
 	}
 	if g.cur != nil {
@@ -299,7 +301,7 @@ func (g *GlobalLock) reconcileDaemonReserve(root platform.Root, guard *platform.
 	if !hasRecovery || g.externalBusyLocked() {
 		return fail
 	}
-	if err := runRecovery(st, data, h.Action); err != nil {
+	if err := runRecovery(st, data, h.Action, h.StartedAt); err != nil {
 		return err
 	}
 	if err := CheckSourceSyncWorkspaces(root); err != nil {

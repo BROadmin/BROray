@@ -441,6 +441,21 @@ func (s *svc) syncCatalogCommit(ctx context.Context, subID string, stage []serve
 	}
 	recoveryAuthority := ""
 	var recipe deletionImage
+	var preparedSnapshot []byte
+	if apply == nil && protected && enabled {
+		preparedSnapshot, err = s.prepareSourceRefreshReceipt(subID, p)
+		if err != nil {
+			return nil, failRefresh(err)
+		}
+		if preparedSnapshot != nil {
+			if err := platform.WriteNewRegularAtNoFollow(work, sourceRefreshPreparedFile, preparedSnapshot, 0600); err != nil {
+				return nil, failRefresh(err)
+			}
+			if err := tmp.Sync(); err != nil {
+				return nil, failRefresh(err)
+			}
+		}
+	}
 	if apply != nil {
 		recoveryBytes, err := s.prepareProfileRecovery(subID, apply)
 		if err != nil {
@@ -542,6 +557,28 @@ func (s *svc) syncCatalogCommit(ctx context.Context, subID string, stage []serve
 		currentBackup, e := readWork("backup.json", data)
 		if e != nil || !os.SameFile(backupInfo, currentBackup) {
 			return errors.Join(e, errors.New("refresh backup replaced"))
+		}
+		if preparedSnapshot != nil {
+			if _, e := readWork(sourceRefreshPreparedFile, preparedSnapshot); e != nil {
+				return e
+			}
+			if e := unix.Unlinkat(int(work.Fd()), sourceRecoveryMarker, 0); e != nil {
+				return e
+			}
+			if e := work.Sync(); e != nil {
+				return e
+			}
+			// The catalog has already been checked and the marker retired.
+			// A later failure may leave only inert backup artifacts.
+			for _, file := range []string{sourceRefreshPreparedFile, "backup.json"} {
+				if e := unix.Unlinkat(int(work.Fd()), file, 0); e != nil {
+					s.d.Log.Printf("subscriptions: settled refresh artifact retained: %v", e)
+				}
+			}
+			if sameWork() {
+				_ = unix.Unlinkat(int(tmp.Fd()), name, unix.AT_REMOVEDIR)
+			}
+			return tmp.Sync()
 		}
 		if e := unix.Unlinkat(int(work.Fd()), "backup.json", 0); e != nil {
 			return e

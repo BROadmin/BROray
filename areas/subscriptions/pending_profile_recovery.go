@@ -51,21 +51,21 @@ func profileRecoveryPreferences(d *compat.Deps) string {
 	return d.Path("config", "system", "server-reserve.json")
 }
 
-func sourceProfileRecoveryRecord(root platform.Root) (deletionImage, deletionImage, error) {
+func sourceCatalogRecoveryMarker(root platform.Root) (deletionImage, error) {
+	var marker deletionImage
 	tmp, err := platform.OpenDirNoFollow(root.Tmp())
 	if err != nil {
-		return deletionImage{}, deletionImage{}, err
+		return marker, err
 	}
 	defer tmp.Close()
 	legacy, err := readDeletionImageLimit(filepath.Join(root.Run(), "server-subscription.lock"), true, 128)
 	if err != nil || legacy.info != nil {
-		return deletionImage{}, deletionImage{}, compat.ErrSourceSyncRecoveryPending
+		return marker, compat.ErrSourceSyncRecoveryPending
 	}
-	var marker deletionImage
 	for {
 		entries, err := tmp.ReadDir(128)
 		if err != nil && !errors.Is(err, io.EOF) {
-			return marker, deletionImage{}, err
+			return marker, err
 		}
 		for _, entry := range entries {
 			if !strings.HasPrefix(entry.Name(), sourceRecoveryPrefix) {
@@ -74,7 +74,7 @@ func sourceProfileRecoveryRecord(root platform.Root) (deletionImage, deletionIma
 			path := filepath.Join(root.Tmp(), entry.Name(), sourceRecoveryMarker)
 			image, e := readDeletionImageLimit(path, true, 128)
 			if e != nil || image.parent == nil {
-				return marker, deletionImage{}, compat.ErrSourceSyncRecoveryPending
+				return marker, compat.ErrSourceSyncRecoveryPending
 			}
 			if image.info == nil {
 				continue
@@ -82,7 +82,7 @@ func sourceProfileRecoveryRecord(root platform.Root) (deletionImage, deletionIma
 			token := strings.TrimPrefix(entry.Name(), sourceRecoveryPrefix)
 			if marker.info != nil || !exactApplyHex(token, 32) || image.info.Mode().Perm() != 0600 ||
 				image.parent.Mode().Perm() != 0700 {
-				return marker, deletionImage{}, compat.ErrSourceSyncRecoveryPending
+				return marker, compat.ErrSourceSyncRecoveryPending
 			}
 			marker = image
 		}
@@ -91,7 +91,15 @@ func sourceProfileRecoveryRecord(root platform.Root) (deletionImage, deletionIma
 		}
 	}
 	if marker.info == nil {
-		return marker, deletionImage{}, compat.ErrSourceSyncRecoveryPending
+		return marker, compat.ErrSourceSyncRecoveryPending
+	}
+	return marker, nil
+}
+
+func sourceProfileRecoveryRecord(root platform.Root) (deletionImage, deletionImage, error) {
+	marker, err := sourceCatalogRecoveryMarker(root)
+	if err != nil {
+		return marker, deletionImage{}, err
 	}
 	record, err := readDeletionImageLimit(filepath.Join(filepath.Dir(marker.path), profileRecoveryFile), false, 3<<20)
 	if err != nil || record.info.Mode().Perm() != 0600 || !os.SameFile(marker.parent, record.parent) {

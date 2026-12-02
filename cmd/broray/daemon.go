@@ -153,9 +153,12 @@ func runDaemon(root platform.Root) int {
 		if pendingProfile {
 			reserveErr = reserve.ErrTransactionUnconfirmed
 		} else {
-			reserveErr = deps.Lock.ReconcileDaemonSourceProfile(root, lock, func() error {
+			reserveErr = deps.Lock.ReconcileDaemonSourceCatalog(root, lock, func(authority compat.ReserveRecoveryAuthority) error {
 				recoveryCtx, cancel := context.WithTimeout(compat.WithFence(ctx), 60*time.Second)
 				defer cancel()
+				if authority.Action == compat.SourceRefreshAction {
+					return subscriptions.RecoverPreparedSourceRefresh(recoveryCtx, deps, lock, authority)
+				}
 				return subscriptions.RecoverPendingProfileCatalog(recoveryCtx, deps, lock, restoreReserve)
 			})
 		}

@@ -3,6 +3,7 @@ package compat
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/BROadmin/broray/modules/reserve"
 )
@@ -21,6 +22,17 @@ func (g *GlobalLock) reserveQueueOwner(action string, token uint64) (uint64, err
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return g.reserveQueueOwnerLocked(action, token)
+}
+
+// SourceRefreshOwnerStart binds a new catalog receipt to the on-disk queue
+// owner. A direct or non-protected refresh cannot create that authority.
+func (g *GlobalLock) SourceRefreshOwnerStart() (time.Time, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if _, err := g.reserveQueueOwnerLocked(SourceRefreshAction, 0); err != nil {
+		return time.Time{}, err
+	}
+	return g.cur.StartedAt, nil
 }
 
 func (g *GlobalLock) reserveQueueOwnerLocked(action string, token uint64) (uint64, error) {
