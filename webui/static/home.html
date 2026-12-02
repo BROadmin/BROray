@@ -12,7 +12,7 @@
     <link rel="icon" type="image/png" sizes="16x16" href="/assets/images/branding/favicon-16.png?v=WebUI-3.5.9-c5">
     <link rel="apple-touch-icon" sizes="180x180" href="/assets/images/branding/apple-touch-icon.png?v=WebUI-3.5.9-c5">
     <link rel="manifest" href="/manifest.json?v=WebUI-3.5.9-c5">
-    <link rel="stylesheet" href="/assets/css/allpage.css?v=WebUI-3.5.11-connection">
+    <link rel="stylesheet" href="/assets/css/allpage.css?v=WebUI-3.5.11-wan1">
     <link rel="stylesheet" href="/assets/css/setup-wizard.css?v=WebUI-3.5.9-c10">
     <script src="/assets/js/theme-init.js?v=WebUI-3.5.9-c5"></script>
 </head>
@@ -161,6 +161,15 @@
      <summary>По ядрам</summary>
      <ul id="home-resource-cores-list"></ul>
     </details>
+   </article>
+   <article class="home-resource" aria-labelledby="home-resource-wan-title">
+    <h3 id="home-resource-wan-title"><span data-icon="routes" aria-hidden="true"></span>Интернет (WAN)</h3>
+    <p class="home-resource-value" id="home-resource-wan">Нет данных</p>
+    <dl class="home-resource-wan-rates" id="home-resource-wan-rates" hidden>
+     <div><dt>Приём</dt><dd id="home-resource-wan-download">—</dd></div>
+     <div><dt>Передача</dt><dd id="home-resource-wan-upload">—</dd></div>
+    </dl>
+    <p class="home-resource-detail" id="home-resource-wan-detail" hidden></p>
    </article>
   </div>
  </section>
@@ -459,6 +468,6 @@
     <script src="/assets/js/theme.js?v=WebUI-3.5.9-c5"></script>
     <script src="/assets/js/dialogs.js?v=WebUI-3.5.9-c5"></script>
     <script src="/assets/js/connection-advice.js?v=WebUI-3.5.11-connection"></script>
-    <script src="/assets/js/home.js?v=WebUI-3.5.11-connection"></script>
+    <script src="/assets/js/home.js?v=WebUI-3.5.11-connection-wan1"></script>
 </body>
 </html>

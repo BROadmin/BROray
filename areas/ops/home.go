@@ -48,6 +48,9 @@ func (a *area) collectLoop(ctx context.Context) {
 		case <-t.C:
 		}
 		a.collectAll(ctx)
+		if ctx.Err() == nil {
+			a.collectWAN(ctx)
+		}
 		t.Reset(snapshotInterval)
 	}
 }

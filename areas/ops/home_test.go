@@ -93,6 +93,15 @@ func TestR3511HomeSummaryReportsResourcesSeparately(t *testing.T) {
 	}
 }
 
+func TestR3511HomeSummaryUsesExplicitNullForUnmeasuredWAN(t *testing.T) {
+	testArea(t)
+	r := call(t, "GET", "/api/home/summary.cgi", "", nil)
+	resources, _ := data(r)["resources"].(map[string]any)
+	if value, present := resources["wan"]; r.Code != 200 || !present || value != nil {
+		t.Fatalf("expected an explicit unavailable WAN observation: %+v", resources)
+	}
+}
+
 func TestHomeSummaryFreshnessAndAggregation(t *testing.T) {
 	a := testArea(t)
 	fixed := time.Now()

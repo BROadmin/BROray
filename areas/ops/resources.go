@@ -37,14 +37,16 @@ type homeResources struct {
 	Storage          *resourceValue `json:"storage"`
 	Memory           *resourceValue `json:"memory"`
 	CPU              *cpuValue      `json:"cpu"`
+	WAN              *wanValue      `json:"wan"`
 	StorageShortfall bool           `json:"storageShortfall,omitempty"`
 }
 
 type resourceSampler struct {
-	mu       sync.Mutex
-	last     homeResources
-	ticks    map[int]cpuTicks
-	tickedAt time.Time
+	mu          sync.Mutex
+	last        homeResources
+	ticks       map[int]cpuTicks
+	tickedAt    time.Time
+	wanBaseline *wanSample
 }
 
 func readCapacity(previous *resourceValue, current platform.Capacity, err error, now time.Time) *resourceValue {
@@ -72,6 +74,16 @@ func (a *area) homeResources() homeResources {
 		c.sampleCPU(now)
 	}
 	result := c.last
+	if wan := result.WAN; wan != nil {
+		age := now.Sub(wan.CheckedAt)
+		if age < 0 || age > snapshotExpire*time.Second {
+			result.WAN = nil
+		} else if age > snapshotFresh*time.Second && !wan.Stale {
+			stale := *wan
+			stale.Stale = true
+			result.WAN = &stale
+		}
+	}
 	if result.Storage != nil && !result.Storage.Stale {
 		chk, _, fresh := a.checkCache()
 		if fresh {

@@ -84,6 +84,23 @@
             row.textContent = "Ядро " + core.core + " · " + core.percent + "%";
             list.appendChild(row);
         });
+        renderWAN(resources.wan, connectionLost);
+    }
+
+    function renderWAN(reading, connectionLost) {
+        var empty = byId("home-resource-wan");
+        if (!empty) return;
+        var rates = byId("home-resource-wan-rates");
+        var detail = byId("home-resource-wan-detail");
+        var valid = reading && Number.isFinite(reading.downloadMbps) && reading.downloadMbps >= 0 &&
+            Number.isFinite(reading.uploadMbps) && reading.uploadMbps >= 0 && Number.isFinite(Date.parse(reading.checkedAt));
+        empty.hidden = Boolean(valid);
+        rates.hidden = detail.hidden = !valid;
+        if (!valid) return;
+        var format = new Intl.NumberFormat("ru-RU", {maximumFractionDigits: 2});
+        setText("home-resource-wan-download", format.format(reading.downloadMbps) + " Мбит/с");
+        setText("home-resource-wan-upload", format.format(reading.uploadMbps) + " Мбит/с");
+        detail.textContent = ((connectionLost || reading.stale) ? "Устарело: " : "") + formatDate(reading.checkedAt);
     }
     function healthOf(data) {
         return data && data.health && typeof data.health === "object" ? data.health : null;

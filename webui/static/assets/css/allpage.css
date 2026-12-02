@@ -1658,7 +1658,7 @@ pre {
 .home-connection-action:not([hidden]) { margin-top: 8px; }
 .home-resource-grid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 10px;
     margin-top: 12px;
 }
@@ -1694,7 +1694,22 @@ pre {
 .home-resource details ul { padding-left: 18px; margin: 5px 0 0; }
 .home-resource-warning { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; font-size: .82rem; }
 .home-resource-warning[hidden], .home-resource-meter[hidden] { display: none; }
-@container (max-width: 580px) {
+.home-resource-wan-rates { margin: 0; }
+.home-resource-wan-rates > div {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 2px 6px;
+    align-items: baseline;
+}
+.home-resource-wan-rates dt { color: var(--ui-text-muted); font-size: .82rem; }
+.home-resource-wan-rates dd {
+    margin: 0;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+@container (max-width: 760px) {
     .home-resource-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @container (max-width: 250px) {
