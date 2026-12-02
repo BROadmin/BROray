@@ -32,6 +32,8 @@ var diagnosticErrorText = map[string]string{
 	"SUBSCRIPTION_PROFILE_APPLY_FAILED":     "Не удалось применить ожидающие параметры подписки.",
 	"SUBSCRIPTION_PROFILE_VPN_ROLLED_BACK":  "Связь с новыми параметрами подписки не подтверждена.",
 	"SUBSCRIPTION_FETCH_FAILED":             "Не удалось получить данные подписки.",
+	"HTTP_ERROR":                            "Не удалось скачать подписку.",
+	"DOWNLOAD_TIMEOUT":                      "Сервер подписки не ответил вовремя.",
 	"SUBSCRIPTION_DEVICE_LIMIT_REACHED":     "Достигнут лимит устройств подписки.",
 	"SUBSCRIPTION_DEVICE_ID_REJECTED":       "Провайдер отклонил идентификатор клиента подписки.",
 	"ROUTING_POLICY_INVALID":                "Не удалось сформировать действующую политику маршрутизации.",
@@ -58,7 +60,7 @@ func PreserveXrayRollback(original, public error) error {
 	return public
 }
 
-func diagnosticCause(err error, budget *int) string {
+func diagnosticCause(err error, action string, budget *int) string {
 	if err == nil || *budget <= 0 {
 		return ""
 	}
@@ -72,7 +74,7 @@ func diagnosticCause(err error, budget *int) string {
 	case interface{ Unwrap() []error }:
 		fallback := ""
 		for _, cause := range nested.Unwrap() {
-			if code := diagnosticCause(cause, budget); code != "" {
+			if code := diagnosticCause(cause, action, budget); code != "" {
 				if code != "RESERVE_TRANSACTION_RECOVERY_REQUIRED" {
 					return code
 				}
@@ -84,7 +86,7 @@ func diagnosticCause(err error, budget *int) string {
 		}
 		return fallback
 	case interface{ Unwrap() error }:
-		if code := diagnosticCause(nested.Unwrap(), budget); code != "" {
+		if code := diagnosticCause(nested.Unwrap(), action, budget); code != "" {
 			return code
 		}
 	}
@@ -92,6 +94,9 @@ func diagnosticCause(err error, budget *int) string {
 		return "OPERATION_TIMEOUT"
 	}
 	code, _, _ := strings.Cut(err.Error(), ":")
+	if (code == "HTTP_ERROR" || code == "DOWNLOAD_TIMEOUT") && action != SourceRefreshAction {
+		return ""
+	}
 	if code != "OPERATION_FAILED" && diagnosticErrorText[code] != "" {
 		return code
 	}

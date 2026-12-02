@@ -186,7 +186,7 @@ func (o *Operation) Finish(err error) {
 			o.ErrorCode = codeOf(err)
 		}
 		budget := 24
-		o.failureCode = diagnosticCause(err, &budget)
+		o.failureCode = diagnosticCause(err, o.ActionName, &budget)
 		o.failedPhase = o.PhaseName
 		var configRollback *XrayConfigRollback
 		if o.rollback == "" && errors.As(err, &configRollback) {

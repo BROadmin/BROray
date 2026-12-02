@@ -10,6 +10,45 @@ import (
 	"github.com/BROadmin/broray/internal/compat"
 )
 
+func TestReportRetainsSafeSubscriptionDownloadCause(t *testing.T) {
+	tests := []struct {
+		code string
+		text string
+	}{
+		{code: "HTTP_ERROR", text: "Не удалось скачать подписку."},
+		{code: "DOWNLOAD_TIMEOUT", text: "Сервер подписки не ответил вовремя."},
+	}
+	for _, tt := range tests {
+		t.Run(tt.code, func(t *testing.T) {
+			a := testArea(t)
+			const opID = "op-q-2cad16eb16f94148ae524f9bc51cb188"
+			const privateCause = "https://private-fixture.example/sub?token=private-fixture-secret"
+			op := a.d.Queue.StartOperation(opID, "subscription_update", compat.SourceRefreshAction, "USER", "cooperative", "")
+			op.Phase("committing")
+			op.Finish(errors.Join(fmt.Errorf("%s: %s", tt.code, privateCause), errors.New("secondary test error")))
+			a.d.Queue = compat.NewCoordinator(a.d)
+
+			rep := call(t, "GET", "/api/operations/report.cgi", "", nil)
+			rows, ok := rep.Body["operationFailures"].([]any)
+			if rep.Code != 200 || !ok || len(rows) != 1 {
+				t.Fatalf("download failure missing after reload: status %d, rows %v", rep.Code, rows)
+			}
+			row := rows[0].(map[string]any)
+			if row["operationId"] != opID || row["action"] != compat.SourceRefreshAction ||
+				row["errorCode"] != tt.code || row["errorText"] != tt.text {
+				t.Fatalf("wrong download failure: %v", row)
+			}
+			journal, err := os.ReadFile(a.d.Path("state", "operation-events", "events.jsonl"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(rep.Raw, "private-fixture") || strings.Contains(string(journal), "private-fixture") {
+				t.Fatal("private provider details reached the report or journal")
+			}
+		})
+	}
+}
+
 func TestReportFailuresFollowOperationAcrossRestart(t *testing.T) {
 	a := testArea(t)
 	q := a.d.Queue
@@ -20,7 +59,7 @@ func TestReportFailuresFollowOperationAcrossRestart(t *testing.T) {
 		fmt.Errorf("%w: https://private-fixture.example/sub?password=raw-fixture-password", compat.ErrXrayCandidateRejected)))
 	two := q.StartOperation(ids[1], "route_operation", "routes:geodata", "SCHEDULER", "protected", "")
 	two.Phase("committing")
-	two.Finish(errors.New("PRIVATE_FIXTURE_BEARER: UnlabeledPrivateCredential"))
+	two.Finish(errors.Join(errors.New("HTTP_ERROR: UnlabeledPrivateCredential"), errors.New("PRIVATE_FIXTURE_BEARER: UnlabeledPrivateCredential")))
 	q.StartOperation(ids[2], "server_operation", compat.ReserveSwitchAction, "SCHEDULER", "protected", "").Finish(nil)
 	raw, err := os.ReadFile(a.d.Path("state", "operation-events", "events.jsonl"))
 	if err != nil {
