@@ -133,6 +133,40 @@ func TestInstallStatsIdentifiesReleaseExecutables(t *testing.T) {
 	}
 }
 
+func TestInstallStatsIdentifiesOriginal350Archives(t *testing.T) {
+	ctx := context.Background()
+	missing := filepath.Join(t.TempDir(), "not-an-executable")
+	verified := map[string]string{
+		"arm64":            "afdc3f0624e6e2fda0585796b3adeb850acd64a2e4b22bac56a6d91bf3361c72",
+		"arm/7":            "cc18712d6426d418b8975abce4b1fcd8c3a28f46681ea54a6769dae5b304048c",
+		"mips/softfloat":   "2868a5cebfcc02db3d42227dc7ab680cf828c1eb94c7a3730e1fd4cb7b894a8e",
+		"mipsle/softfloat": "b3e630c578ce19cdf0d8c2bbd0957b8a7b93c3496f06bf7172db9af8bfc48a02",
+	}
+	for arch, digest := range verified {
+		previous, ok := ReadBinaryBuild(ctx, missing, "3.5.0", arch, digest)
+		if !ok || previous != (Build{"3.5.0", "base"}) {
+			t.Fatalf("%s: original release identity = %+v, %t", arch, previous, ok)
+		}
+		event, err := NewEvent("update", Build{"3.5.11", "r3"}, previous, arch, Identity{})
+		if err != nil || event.PreviousVersion != "3.5.0" || event.PreviousRevision != "base" {
+			t.Fatalf("%s: invalid update observation: %+v, %v", arch, event, err)
+		}
+		for other := range verified {
+			if other != arch {
+				if _, ok := ReadBinaryBuild(ctx, missing, "3.5.0", other, digest); ok {
+					t.Fatalf("%s was matched to the wrong ABI %s", arch, other)
+				}
+			}
+		}
+		if _, ok := ReadBinaryBuild(ctx, missing, "3.5.1", arch, digest); ok {
+			t.Fatalf("%s was matched to the wrong release", arch)
+		}
+		if _, ok := ReadBinaryBuild(ctx, missing, "3.5.0", arch, strings.Repeat("a", 64)); ok {
+			t.Fatalf("%s: unrecognized executable was assigned the base marker", arch)
+		}
+	}
+}
+
 func TestInstallStatsFirstInstallProofAndRecovery(t *testing.T) {
 	root := platform.Root{Dir: t.TempDir()}
 	queue := NewQueue(root)

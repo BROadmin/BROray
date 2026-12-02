@@ -25,6 +25,15 @@ var legacyR9 = map[string]string{
 	"mipsle/softfloat": "94d52cf64ee3df63c8a1ee37bd495ce81b1af7e2ed060b564d61edb5c8f75a2a",
 }
 
+// The published 3.5.0 release has no revision stamp. For these exact binaries
+// only, "base" records the original release in the existing statistics schema.
+var legacy350 = map[string]string{
+	"arm64":            "afdc3f0624e6e2fda0585796b3adeb850acd64a2e4b22bac56a6d91bf3361c72",
+	"arm/7":            "cc18712d6426d418b8975abce4b1fcd8c3a28f46681ea54a6769dae5b304048c",
+	"mips/softfloat":   "2868a5cebfcc02db3d42227dc7ab680cf828c1eb94c7a3730e1fd4cb7b894a8e",
+	"mipsle/softfloat": "b3e630c578ce19cdf0d8c2bbd0957b8a7b93c3496f06bf7172db9af8bfc48a02",
+}
+
 // ReadBinaryBuild reads metadata from a binary the installer has already
 // identified. The supplied digest is the hash from that ownership check.
 func ReadBinaryBuild(ctx context.Context, path, version, architecture, digest string) (Build, bool) {
@@ -33,6 +42,9 @@ func ReadBinaryBuild(ctx context.Context, path, version, architecture, digest st
 	}
 	if version == "3.5.9" && legacyR9[architecture] == digest {
 		return Build{version, "r9"}, true
+	}
+	if version == "3.5.0" && legacy350[architecture] == digest {
+		return Build{version, "base"}, true
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
