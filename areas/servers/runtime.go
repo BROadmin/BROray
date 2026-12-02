@@ -49,6 +49,7 @@ type svc struct {
 	probePIDs        sync.Map // pids of temporary probe Xray processes
 	reserveMon       *reserveMonitor
 	reserveReadiness atomic.Pointer[reserveReadinessResult]
+	sourceOffGrants  sourceRearmOffGrants // accessed only within the protected queue
 }
 
 func newSvc(d *compat.Deps) *svc {

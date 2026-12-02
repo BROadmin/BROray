@@ -16,6 +16,24 @@ func reserveQueueAction(action string) bool {
 	return action == ReserveModeAction || action == ReserveSwitchAction || action == ReserveSelectAction || action == SourceRemovalAction || action == SourceRefreshAction || action == SourceProfileApplyAction || action == SourceReserveRearmAction || action == DPIProfileAction
 }
 
+// PendingReserveOffRequests snapshots explicit OFF requests already admitted
+// while the current source rearm holds the worker. They keep their own nonce.
+func (t *Task) PendingReserveOffRequests(revision string) map[string]bool {
+	if t.Action != SourceReserveRearmAction || t.Source != SourceReserveRearmOwner {
+		return nil
+	}
+	t.c.mu.Lock()
+	defer t.c.mu.Unlock()
+	ids := map[string]bool{}
+	for _, current := range t.c.live {
+		if current.State == "queued" && current.Source == "USER" && current.Action == ReserveModeAction &&
+			current.Target == ReserveOperationTarget && current.Context == "off:"+revision {
+			ids[current.RequestID] = true
+		}
+	}
+	return ids
+}
+
 // Check both the in-process generation and the exact persisted owner. Never
 // borrow an ordinary operation's fence or a replacement reserve operation.
 func (g *GlobalLock) reserveQueueOwner(action string, token uint64) (uint64, error) {

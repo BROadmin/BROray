@@ -27,6 +27,26 @@ type sourceRearmReceipt struct {
 	Records       map[string]string `json:"records"`
 }
 
+type sourceRearmOffGrants struct {
+	publication string
+	revision    string
+	requests    map[string]bool
+}
+
+func (s *svc) consumeSourceRearmOff(t *compat.Task, revision string) bool {
+	grants := &s.sourceOffGrants
+	if t.Source != "USER" || grants.revision != revision || !grants.requests[t.RequestID] {
+		return false
+	}
+	delete(grants.requests, t.RequestID)
+	current, _, err := readSourceRearm(s.d)
+	if err != nil || current.Pending || current.Publication != grants.publication {
+		return false
+	}
+	active, applied, err := current.rearmInputs(s.d)
+	return err == nil && active != "" && applied
+}
+
 func sourceRearmPath(d *compat.Deps) string {
 	return d.Path("config", "system", "subscription-reserve-rearm.json")
 }
@@ -217,6 +237,10 @@ func (s *svc) resumeSourceReserve(t *compat.Task) error {
 	if err != nil {
 		return s.reserveQueueError(t, err)
 	}
+	prefs, err := readReservePreferences(s.d)
+	if err != nil {
+		return s.reserveQueueError(t, err)
+	}
 	waiting, err := s.restoreSourceRefreshReserve(t.Ctx, reservePreferencesSnapshot{reservePreferences: previous}, active)
 	if err != nil {
 		return s.reserveQueueError(t, err)
@@ -227,6 +251,9 @@ func (s *svc) resumeSourceReserve(t *compat.Task) error {
 	}
 	if err := s.finishSourceRearm(r, raw); err != nil {
 		return errors.Join(compat.ErrReserveTransactionPending, err)
+	}
+	s.sourceOffGrants = sourceRearmOffGrants{
+		publication: r.Publication, revision: prefs.Revision, requests: t.PendingReserveOffRequests(prefs.Revision),
 	}
 	t.Result("Резервирование восстановлено после обновления подписки.", "")
 	return nil

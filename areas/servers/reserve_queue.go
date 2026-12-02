@@ -129,11 +129,11 @@ func (s *svc) reserveModeStep(t *compat.Task) error {
 	if len(parts) != 2 || (parts[0] != "on" && parts[0] != "off") {
 		return stepError(t, "INVALID_REQUEST", "Некорректный режим резервирования.")
 	}
+	want := parts[0] == "on"
 	prefs, err := readReservePreferences(s.d)
-	if err != nil || prefs.Revision != parts[1] {
+	if err != nil || prefs.Revision != parts[1] && (want || !s.consumeSourceRearmOff(t, parts[1])) {
 		return stepError(t, "SETTINGS_CHANGED", "Настройки резервирования изменились. Обновите состояние.")
 	}
-	want := parts[0] == "on"
 	if !want && t.Source == "USER" {
 		if err := s.cancelSourceRearm(); err != nil {
 			return s.reserveQueueError(t, err)

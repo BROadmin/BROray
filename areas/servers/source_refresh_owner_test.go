@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/BROadmin/broray/internal/compat"
 	"github.com/BROadmin/broray/internal/platform"
@@ -22,7 +23,7 @@ type sourceRefreshPreparer interface {
 }
 
 func TestSourceRefreshOwnerIntegration(t *testing.T) {
-	for _, kind := range []string{"enabled-active", "enabled-active-surviving-backup", "enabled-active-unhealthy-backup", "enabled-active-mixed-backups", "enabled-active-unconfirmed-cleanup", "source-rearm-worker", "source-rearm-manual-off", "all-reserve-removed", "all-reserve-removed-rejected", "enabled-unexpected", "selection-failure", "enabled-stopped", "enabled-backup", "unrelated", "disabled-active", "empty", "all-rejected", "foreign-candidate", "absent-preferences", "foreign-member", "foreign-interface", "unfenced"} {
+	for _, kind := range []string{"enabled-active", "enabled-active-surviving-backup", "enabled-active-unhealthy-backup", "enabled-active-mixed-backups", "enabled-active-unconfirmed-cleanup", "source-rearm-worker", "source-rearm-manual-off", "source-rearm-off-during-probe", "all-reserve-removed", "all-reserve-removed-rejected", "enabled-unexpected", "selection-failure", "enabled-stopped", "enabled-backup", "unrelated", "disabled-active", "empty", "all-rejected", "foreign-candidate", "absent-preferences", "foreign-member", "foreign-interface", "unfenced"} {
 		t.Run(kind, func(t *testing.T) {
 			f, description := reserveDisableFixture(t)
 			owner, ok := any(f.e.d.Svc).(sourceRefreshPreparer)
@@ -36,7 +37,8 @@ func TestSourceRefreshOwnerIntegration(t *testing.T) {
 			allReserveRemoved := kind == "all-reserve-removed" || kind == "all-reserve-removed-rejected"
 			candidatesRejected := kind == "all-rejected" || kind == "all-reserve-removed-rejected"
 			manualOff := kind == "source-rearm-manual-off"
-			viaQueue := kind == "source-rearm-worker" || manualOff
+			offDuringProbe := kind == "source-rearm-off-during-probe"
+			viaQueue := kind == "source-rearm-worker" || manualOff || offDuringProbe
 			verifyReserveRestore := kind == "enabled-active-surviving-backup" || noReachableBackup || mixedBackups || viaQueue
 			sourceID := "refreshed-source"
 			third := f.e.addServer(t, "trojan://pw@127.0.0.1:3#C")
@@ -241,7 +243,7 @@ func TestSourceRefreshOwnerIntegration(t *testing.T) {
 				}
 				working := f.process.RuntimeSnapshot()
 				if viaQueue {
-					runSourceRearmQueueFixture(t, f, reserveBefore, prunedPrefs, manualOff)
+					runSourceRearmQueueFixture(t, f, reserveBefore, prunedPrefs, manualOff, offDuringProbe)
 				} else {
 					needsAttention, err := restore(ctx, chosen)
 					if needsAttention != (noReachableBackup || uncertainCleanup) ||
@@ -279,7 +281,7 @@ func TestSourceRefreshOwnerIntegration(t *testing.T) {
 						if prefs.Revision != prunedPrefs.Revision {
 							t.Fatal("failed readiness wrote prospective reserve preferences")
 						}
-					} else if !prefs.Enabled || prefs.PrimaryServerID != chosen || !slices.Equal(prefs.BackupServerIDs, restoredBackups) {
+					} else if prefs.Enabled == offDuringProbe || prefs.PrimaryServerID != chosen || !slices.Equal(prefs.BackupServerIDs, restoredBackups) {
 						t.Fatalf("complete refresh silently disabled a viable previously enabled reserve: enabled=%v backups=%d", prefs.Enabled, len(prefs.BackupServerIDs))
 					}
 					for _, id := range removed {
@@ -342,7 +344,7 @@ func TestSourceRefreshOwnerIntegration(t *testing.T) {
 	}
 }
 
-func runSourceRearmQueueFixture(t *testing.T, f reserveRuntimeFixture, before []byte, pruned reservePreferencesSnapshot, cancel bool) {
+func runSourceRearmQueueFixture(t *testing.T, f reserveRuntimeFixture, before []byte, pruned reservePreferencesSnapshot, cancel, during bool) {
 	t.Helper()
 	origin := strings.Repeat("a", 64)
 	for range 2 {
@@ -378,14 +380,46 @@ func runSourceRearmQueueFixture(t *testing.T, f reserveRuntimeFixture, before []
 	}
 	ctx, stop := context.WithCancel(f.e.d.Ctx)
 	defer stop()
+	entered := make(chan struct{})
+	continueProbe := make(chan struct{})
+	if during {
+		probe := f.e.s.reserveReadinessProbe
+		f.e.s.reserveReadinessProbe = func(ctx context.Context, id string) (reserve.Sample, error) {
+			close(entered)
+			select {
+			case <-ctx.Done():
+				return reserve.Sample{}, ctx.Err()
+			case <-continueProbe:
+				return probe(ctx, id)
+			}
+		}
+	}
 	go f.e.d.Queue.Run(ctx)
-	if cancel {
+	if during {
+		select {
+		case <-entered:
+		case <-time.After(5 * time.Second):
+			t.Fatal("automatic rearm did not start its guarded probe")
+		}
+		reply := reserveModeRequest(t, false, pruned.Revision, manualNonce)
+		close(continueProbe)
+		if reply.Code != 202 {
+			t.Fatal(reply.Code, reply.Raw)
+		}
+	}
+	if cancel || during {
 		waitReq(t, f.e, "q-"+manualNonce, "completed")
 	}
 	waitReq(t, f.e, req.RequestID, "completed")
 	after, _, err := readSourceRearm(f.e.d)
 	if err != nil || after.Pending {
 		t.Fatal("confirmed rearm or manual off left a queued intent", after.Pending, err)
+	}
+	if !cancel && !during {
+		if reply := reserveModeRequest(t, false, pruned.Revision, manualNonce); reply.Code != 202 {
+			t.Fatal(reply.Code, reply.Raw)
+		}
+		waitReq(t, f.e, "q-"+manualNonce, "failed")
 	}
 }
 
