@@ -122,6 +122,50 @@ func TestUpdateScheduleCheckOnlyAndInstallAdmission(t *testing.T) {
 	}
 }
 
+func TestUpdateScheduleSkipsSameReleaseInOpenWindow(t *testing.T) {
+	for _, tc := range []struct {
+		current, target string
+		updateAvailable bool
+	}{
+		{current: "3.5.11", target: "3.5.11"},
+		{current: "3.5.11-r8", target: "3.5.11-r9", updateAvailable: true},
+	} {
+		t.Run(tc.current, func(t *testing.T) {
+			originalVersion := app.Version
+			app.Version = tc.current
+			t.Cleanup(func() { app.Version = originalVersion })
+			a := testArea(t)
+			installLayout(t, a, tc.current)
+			channel := newTestChannel(t, a)
+			t.Cleanup(update.TrustExtra(update.TrustedKey{Name: "schedule-revision-fixture", PublicKey: channel.key.Public().Encode(), Channels: []string{"stable"}}))
+			channel.config("stable", "file://"+filepath.Join(channel.dir, "manifest.json"))
+			channel.publish(func(m *update.Manifest) { m.Channel = "stable" }, tc.target)
+			spawn := &fakeSpawn{}
+			a.updater.spawn = spawn.spawn
+			a.updater.clock = func(context.Context) (time.Time, error) {
+				return time.Date(2026, 12, 2, 1, 30, 0, 0, time.UTC), nil
+			}
+			settings, err := update.ReadSchedule(a.d.Root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			settings, err = update.SaveSchedule(a.d.Root, settings.Revision, update.ScheduleSettings{
+				Mode: update.ScheduleInstall, WindowStart: "01:00", WindowEnd: "02:00",
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			a.updateScheduleCycle(a.d.Ctx)
+			run := a.readScheduleRun(settings.Revision)
+			if run.Reason != "no-new-release" || run.Check.Latest != tc.target ||
+				run.Check.ManifestSHA256 == "" || run.Check.UpdateAvailable != tc.updateAvailable ||
+				run.OperationID != "" || len(spawn.args) != 0 {
+				t.Fatalf("same release must be skipped before launcher admission: %+v, %v", run, spawn.args)
+			}
+		})
+	}
+}
+
 func TestUpdateScheduleRefusesAliasedSettingsStorage(t *testing.T) {
 	a := testArea(t)
 	const endpoint = "/api/broray/update-schedule.cgi"
