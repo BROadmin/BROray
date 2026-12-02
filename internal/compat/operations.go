@@ -339,7 +339,7 @@ func PublicType(s string) string {
 		return "dns_operation"
 	case strings.HasPrefix(s, "keenetic:"):
 		return "router_operation"
-	case routeAction(s):
+	case s == "route_policy" || routeAction(s):
 		return "route_operation"
 	}
 	return enumOr(s, "unknown", publicTypes...)

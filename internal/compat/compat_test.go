@@ -26,6 +26,37 @@ func testDeps(t *testing.T) *Deps {
 	return d
 }
 
+func TestRoutePolicyOperationUsesPublicRouteType(t *testing.T) {
+	c := testDeps(t).Queue
+	const action = "routes:geodata"
+	const publicType = "route_operation"
+	c.Define(ActionSpec{Name: action, Type: "route_policy", Stages: []Stage{{Name: "apply", Protected: true}}})
+	if _, err := c.Enqueue(action, "policy", "SCHEDULER", "{}"); err != nil {
+		t.Fatal(err)
+	}
+	if rows := c.QueueRows(); len(rows) != 1 || rows[0]["type"] != publicType {
+		t.Errorf("queued Geo update type: %v", rows)
+	}
+	op := c.StartOperation("", "route_policy", action, "SCHEDULER", "protected", "")
+	if row := op.Public(); row["type"] != publicType || row["cancelability"] != "protected" {
+		t.Errorf("running Geo update type or protection: %v", row)
+	}
+	op.Finish(errors.New("GEODATA_VPN_CHECK_FAILED"))
+	report := NewJournal(c.Journal().dir).ReportEvents()
+	for _, event := range report["events"].([]map[string]any) {
+		if event["operationType"] != publicType {
+			t.Errorf("saved Geo event type: %v", event)
+		}
+	}
+	if failures := report["failures"].([]map[string]any); len(failures) != 1 ||
+		failures[0]["operationType"] != publicType || failures[0]["action"] != action {
+		t.Errorf("Geo failure report lost the operation type or action: %v", failures)
+	}
+	if got := PublicType("unrecognized_type"); got != "unknown" {
+		t.Errorf("unrecognized operation type was exposed: %q", got)
+	}
+}
+
 func TestGlobalLockPending(t *testing.T) {
 	d := testDeps(t)
 	rel, ok := d.Lock.TryAcquire("routes", "export", "netflix")
