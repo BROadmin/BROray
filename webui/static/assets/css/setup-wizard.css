@@ -10,6 +10,10 @@
     padding: 18px 22px;
 }
 
+.page-broray .setup-entry {
+    margin-bottom: 18px;
+}
+
 .setup-entry[hidden],
 .setup-wizard [data-setup-step][hidden] {
     display: none;

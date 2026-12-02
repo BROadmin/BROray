@@ -13,7 +13,7 @@
     <link rel="apple-touch-icon" sizes="180x180" href="/assets/images/branding/apple-touch-icon.png?v=WebUI-3.5.9-c5">
     <link rel="manifest" href="/manifest.json?v=WebUI-3.5.9-c5">
     <link rel="stylesheet" href="/assets/css/allpage.css?v=06ddcd87eae92f20">
-    <link rel="stylesheet" href="/assets/css/setup-wizard.css?v=WebUI-3.5.9-c10">
+    <link rel="stylesheet" href="/assets/css/setup-wizard.css?v=5adddbfa5f81cac3">
     <link rel="stylesheet" href="/assets/css/background-operations.css?v=WebUI-3.5.9-c5-journal">
     <script src="/assets/js/theme-init.js?v=WebUI-3.5.9-c5"></script>
 </head>
@@ -184,12 +184,13 @@
             <h3 id="update-schedule-title">Автообновление</h3>
             <label class="field">
                 <span class="field-label">Режим</span>
-                <select id="schedule-mode" disabled>
+                <select id="schedule-mode" aria-describedby="schedule-mode-hint" disabled>
                     <option value="off">Выключено</option>
                     <option value="check">Только проверять</option>
                     <option value="install">Проверять и устанавливать</option>
                 </select>
             </label>
+            <p class="section-note" id="schedule-mode-hint" hidden></p>
             <div id="schedule-window" class="broray-schedule-window" hidden>
                 <p class="section-note">Ежедневное окно установки по времени роутера.</p>
                 <label class="field">
@@ -202,8 +203,8 @@
                 </label>
                 <p class="section-note">При установке VPN и WebUI могут быть кратковременно недоступны.</p>
             </div>
-            <p class="section-note" id="schedule-message" role="status" aria-live="polite"></p>
-            <button id="schedule-save" class="button button-secondary" type="submit" disabled>Сохранить расписание</button>
+            <p class="section-note" id="schedule-message" role="status" aria-live="polite" hidden></p>
+            <button id="schedule-save" class="button button-secondary" type="submit" disabled>Сохранить настройки</button>
         </form>
     </section>
 
@@ -569,7 +570,7 @@
     <script src="/assets/js/app-shell.js?v=WebUI-3.5.9-c8-premium-ip"></script>
     <script src="/assets/js/theme.js?v=WebUI-3.5.9-c5"></script>
     <script src="/assets/js/dialogs.js?v=WebUI-3.5.9-c5"></script>
-    <script src="/assets/js/broray.js?v=WebUI-3.5.9-c7-cleanup-r6-schedule1"></script>
+    <script src="/assets/js/broray.js?v=7380c07f3d95790a"></script>
     <script src="/assets/js/background-operations.js?v=WebUI-3.5.9-c7-journal&amp;build=r19"></script>
 </body>
 </html>

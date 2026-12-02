@@ -7,12 +7,14 @@ const root = new URL("./static/", import.meta.url);
 const assets = [
     "assets/css/allpage.css",
     "assets/css/routing-policy.css",
+    "assets/css/setup-wizard.css",
     "assets/js/common.js",
+    "assets/js/broray.js",
     "assets/js/recovery-console.js",
 ];
 const pages = readdirSync(root).filter(name => name.endsWith(".html"));
 
-test("changed shared assets use content-specific cache keys on every page", () => {
+test("updated assets use content-specific cache keys on every page that references them", () => {
     const uses = new Map(assets.map(asset => [asset, 0]));
     const expected = new Map(assets.map(asset => {
         const digest = createHash("sha256").update(readFileSync(new URL(asset, root))).digest("hex");

@@ -603,8 +603,17 @@
 
     function renderScheduleControls() {
         var editable = Boolean(state.schedule) && !state.scheduleBusy;
-        var install = byId("schedule-mode").value === "install";
-        byId("schedule-mode").disabled = !editable;
+        var select = byId("schedule-mode");
+        var install = select.value === "install";
+        var hint = byId("schedule-mode-hint");
+        if (hint) {
+            hint.textContent = {
+                check: "Проверка канала Stable обычно раз в 24 часа. При ошибке повтор примерно через минуту.",
+                install: "Проверка канала Stable каждые 5 минут в окне установки. При ошибке повтор примерно через минуту."
+            }[select.value] || "";
+            hint.hidden = !hint.textContent;
+        }
+        select.disabled = !editable;
         byId("schedule-window").hidden = !install;
         ["schedule-window-start", "schedule-window-end"].forEach(function (id) {
             var input = byId(id);
@@ -612,6 +621,12 @@
             input.required = install;
         });
         byId("schedule-save").disabled = !editable || !state.scheduleDirty;
+    }
+
+    function showScheduleMessage(text) {
+        var message = byId("schedule-message");
+        message.textContent = text;
+        message.hidden = !text;
     }
 
     function showSchedule(data) {
@@ -643,7 +658,7 @@
         if (data.reason === "available" && typeof data.availableVersion === "string" && data.availableVersion) {
             description += " " + data.availableVersion + ".";
         }
-        setText("schedule-message", description || (data.reason ? "Проверку автообновления завершить не удалось." : ""));
+        showScheduleMessage(description || (data.reason ? "Проверку автообновления завершить не удалось." : ""));
         renderScheduleControls();
     }
 
@@ -654,7 +669,7 @@
             var data = await request(scheduleURL);
             if (!state.scheduleDirty && !state.scheduleBusy) showSchedule(data);
         } catch (error) {
-            if (!state.scheduleDirty && !state.scheduleBusy) setText("schedule-message", errorMessage(error));
+            if (!state.scheduleDirty && !state.scheduleBusy) showScheduleMessage(errorMessage(error));
         } finally {
             state.scheduleRead = false;
         }
@@ -690,7 +705,7 @@
                 expectedRevision: state.schedule.revision
             })});
             showSchedule(data);
-            setText("schedule-message", "Расписание сохранено.");
+            showScheduleMessage("Настройки автообновления сохранены.");
         } catch (error) {
             if (error.code === "UPDATE_SCHEDULE_CHANGED") {
                 state.schedule = null;
@@ -698,7 +713,7 @@
                 state.scheduleBusy = false;
                 await loadSchedule();
             }
-            setText("schedule-message", errorMessage(error));
+            showScheduleMessage(errorMessage(error));
         } finally {
             state.scheduleBusy = false;
             renderScheduleControls();
