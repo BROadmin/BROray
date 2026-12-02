@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -144,13 +145,29 @@ func TestR3511UpdateCheckReportsSpaceBeforeStarting(t *testing.T) {
 	if r.Code != 200 || updateSpace["status"] != "available" || reinstallSpace["status"] != "available" || len(spawn.args) != 0 {
 		t.Fatalf("signed check should report both operations without starting either: %s", r.Raw)
 	}
-	filesystems, _ := updateSpace["filesystems"].([]any)
-	if len(filesystems) != 1 {
-		t.Fatalf("root and temporary directory share one filesystem: %s", r.Raw)
+	var space syscall.Statfs_t
+	if err := syscall.Statfs(a.d.Root.Dir, &space); err != nil {
+		t.Fatal(err)
 	}
-	fs := filesystems[0].(map[string]any)
-	if fs["requiredBytes"] != float64(update.SpaceMargin+6) || fs["shortfallBytes"] != float64(0) {
-		t.Fatalf("incorrect aggregate: %+v", fs)
+	fragment := int64(space.Frsize)
+	if fragment <= 0 {
+		fragment = int64(space.Bsize)
+	}
+	if fragment <= 0 {
+		t.Fatal("unknown filesystem allocation unit")
+	}
+	// The three-byte fixture installer needs two separately allocated copies.
+	installerBytes := ((3 + fragment - 1) / fragment) * fragment
+	required := float64(update.SpaceMargin + 2*installerBytes)
+	for _, report := range []map[string]any{updateSpace, reinstallSpace} {
+		filesystems, _ := report["filesystems"].([]any)
+		if len(filesystems) != 1 {
+			t.Fatalf("root and temporary directory share one filesystem: %s", r.Raw)
+		}
+		fs := filesystems[0].(map[string]any)
+		if fs["requiredBytes"] != required || fs["shortfallBytes"] != float64(0) {
+			t.Fatalf("expected %v bytes and no shortfall, got %+v", required, fs)
+		}
 	}
 	info := call(t, "GET", "/api/broray/info.cgi", "", nil)
 	if cached, _ := info.Body["updateSpace"].(map[string]any); cached["status"] != "available" {
