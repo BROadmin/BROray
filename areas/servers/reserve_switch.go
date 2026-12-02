@@ -231,12 +231,23 @@ func (s *svc) switchReserve(ctx context.Context, m *reserveMonitor, result reser
 	next.revision = nextRevision
 	committedGuard := guard
 	committedGuard.plan.revision = nextRevision
+	logFailure := func(check reserveProofError, err error) {
+		reason := "unconfirmed"
+		switch {
+		case errors.Is(err, context.DeadlineExceeded):
+			reason = "deadline"
+		case errors.Is(err, context.Canceled):
+			reason = "cancelled"
+		}
+		s.logf("RESERVE_SWITCH_CONFIRMATION=FAILED check=%s reason=%s", string(check), reason)
+	}
 	// The child can need a short interval to bind its sockets. A different
 	// generation is never accepted while waiting, including automatic restart.
 	var binding reserveActiveBinding
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		if guard.process.RuntimeSnapshot() != snapshot || !inputs(intent.To, nextRevision) || !sameReceipt() {
+			logFailure("binding-inputs", ctx.Err())
 			return errReserveRuntime
 		}
 		binding, err = s.bindReserveRuntime(ctx, next, nil)
@@ -244,10 +255,12 @@ func (s *svc) switchReserve(ctx context.Context, m *reserveMonitor, result reser
 			break
 		}
 		if !time.Now().Before(deadline) {
+			logFailure("xray-binding", context.DeadlineExceeded)
 			return errReserveRuntime
 		}
 		select {
 		case <-ctx.Done():
+			logFailure("xray-binding", ctx.Err())
 			return ctx.Err()
 		case <-time.After(20 * time.Millisecond):
 		}
@@ -255,10 +268,23 @@ func (s *svc) switchReserve(ctx context.Context, m *reserveMonitor, result reser
 	m.recovery.next = binding
 	err = j.Confirm(ctx, id, func(ctx context.Context, r reserve.TransactionRecord) error {
 		if !inputs(intent.To, nextRevision) || !autoPolicyCurrent() || !sameReceipt() || r.ID != id {
+			logFailure("confirmation-inputs", ctx.Err())
 			return errReserveRuntime
 		}
-		if err := s.verifyReserveSwitchCommit(ctx, committedGuard, binding, target); err != nil ||
-			!s.confirmReserveHotTraffic(ctx, binding) || !inputs(intent.To, nextRevision) || !sameReceipt() {
+		if err := s.verifyReserveSwitchCommit(ctx, committedGuard, binding, target); err != nil {
+			var check reserveProofError
+			if !errors.As(err, &check) {
+				check = "runtime-proof"
+			}
+			logFailure(check, err)
+			return errReserveRuntime
+		}
+		if !s.confirmReserveHotTraffic(ctx, binding) {
+			logFailure("vpn-probe", ctx.Err())
+			return errReserveRuntime
+		}
+		if !inputs(intent.To, nextRevision) || !sameReceipt() {
+			logFailure("confirmation-inputs-after", ctx.Err())
 			return errReserveRuntime
 		}
 		return nil
@@ -284,18 +310,21 @@ func (s *svc) verifyReserveSwitchCommit(ctx context.Context, previous, next rese
 	}
 	for {
 		if !valid() {
-			return errReserveRuntime
+			return errors.Join(reserveProofError("runtime-inputs"), ctx.Err())
 		}
 		proof, err := s.verifyReserveCommit(ctx, next, "BROray - mix-auto")
 		if err == nil {
-			if proof.Interface != target || !valid() {
-				return errReserveRuntime
+			if proof.Interface != target {
+				return errors.Join(reserveProofError("interface-target-changed"), ctx.Err())
+			}
+			if !valid() {
+				return errors.Join(reserveProofError("runtime-inputs-after"), ctx.Err())
 			}
 			return nil
 		}
 		select {
 		case <-ctx.Done():
-			return errReserveRuntime
+			return errors.Join(err, ctx.Err())
 		case <-time.After(200 * time.Millisecond):
 		}
 	}

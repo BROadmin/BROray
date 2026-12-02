@@ -7,12 +7,43 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/BROadmin/broray/internal/compat"
 	"github.com/BROadmin/broray/modules/reserve"
 )
+
+func TestReserveSwitchRecordsUnconfirmedNativeCheck(t *testing.T) {
+	f, m, result := reserveSwitchFixture(t)
+	ctx, cancel := context.WithCancel(f.ctx)
+	defer cancel()
+	verify := f.e.d.Svc.KeeneticVerifyInterfaceTarget
+	f.e.d.Svc.KeeneticVerifyInterfaceTarget = func(ctx context.Context, description string) (compat.OwnedInterfaceTarget, error) {
+		if ActiveID(f.e.d) == result.Intent.To {
+			cancel()
+			return compat.OwnedInterfaceTarget{}, errors.New("private native adapter details")
+		}
+		return verify(ctx, description)
+	}
+	err := f.e.s.switchReserve(ctx, m, result)
+	if !errors.Is(err, errReserveSwitchRolledBack) || !errors.Is(err, errReserveRuntime) || errors.Is(err, errReserveTransactionPending) {
+		t.Fatal("automatic switch did not preserve the unconfirmed rollback classification", err)
+	}
+	if ActiveID(f.e.d) != f.plan.node.ID {
+		t.Fatal("automatic switch did not restore the previous selection")
+	}
+	cfg, err := os.ReadFile(f.e.d.Root.XrayConfig())
+	if err != nil || !bytes.Equal(cfg, f.plan.config) {
+		t.Fatal("automatic switch did not restore the previous config", err)
+	}
+	log, err := os.ReadFile(f.e.s.logPath())
+	const diagnostic = "RESERVE_SWITCH_CONFIRMATION=FAILED check=native-interface reason=cancelled"
+	if err != nil || strings.Count(string(log), diagnostic) != 1 || strings.Contains(string(log), "private native adapter details") {
+		t.Fatal("automatic switch lost or overexposed the confirmation detail", err, string(log))
+	}
+}
 
 func TestReserveSwitchLiveRollbackRestoresVerifiedPrevious(t *testing.T) {
 	for _, exited := range []bool{false, true} {
