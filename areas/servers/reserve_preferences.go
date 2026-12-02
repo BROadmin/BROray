@@ -238,27 +238,35 @@ func (s *svc) handleReservePreferences(c *cgi.Req) (any, error) {
 	if err != nil {
 		return nil, invalid
 	}
+	next := reservePreferences{SchemaVersion: 1, PrimaryServerID: primary, BackupServerIDs: ids}
+	unchanged := reflect.DeepEqual(next, current.reservePreferences)
+	if err := s.validateReserveRoster(primary, ids, !unchanged); err != nil {
+		return nil, err
+	}
+	if unchanged {
+		return current, nil
+	}
+	return s.writeReserveRoster(next)
+}
+
+func (s *svc) validateReserveRoster(primary string, ids []string, checkDistinct bool) error {
 	for _, id := range append([]string{primary}, ids...) {
 		if id == "" {
 			continue
 		}
 		raw, err := platform.ReadRegularNoFollow(RecordPath(s.d, id))
 		if err != nil {
-			return nil, cgi.E(400, "SERVER_NOT_FOUND", "Выбранный сервер недоступен.")
+			return cgi.E(400, "SERVER_NOT_FOUND", "Выбранный сервер недоступен.")
 		}
 		record, err := DecodeBackupRecord(raw, "reserve")
 		if err != nil || record["id"] != id || requireConnectionSupport(record) != nil {
-			return nil, cgi.E(400, "SERVER_UNSUPPORTED", "Выбранный сервер не поддерживает подключение.")
+			return cgi.E(400, "SERVER_UNSUPPORTED", "Выбранный сервер не поддерживает подключение.")
 		}
 	}
-	next := reservePreferences{SchemaVersion: 1, PrimaryServerID: primary, BackupServerIDs: ids}
-	if reflect.DeepEqual(next, current.reservePreferences) {
-		return current, nil
-	}
-	if primary != "" && len(ids) > 0 || len(ids) > 1 {
+	if checkDistinct && ((primary != "" && len(ids) > 0) || len(ids) > 1) {
 		catalog, err := ListRecords(s.d)
 		if err != nil {
-			return nil, storageInvalid
+			return cgi.E(500, "CONFIG_INVALID", "Настройки резервирования недоступны; сохранённые данные не изменены.")
 		}
 		groups := newPresentationGroups()
 		for _, rec := range catalog {
@@ -271,21 +279,25 @@ func (s *svc) handleReservePreferences(c *cgi.Req) (any, error) {
 			}
 			group := groups.root(id)
 			if chosen[group] {
-				return nil, cgi.E(400, "RESERVE_DUPLICATE_SERVER", "Выберите разные серверы для основного подключения и резерва.")
+				return cgi.E(400, "RESERVE_DUPLICATE_SERVER", "Выберите разные серверы для основного подключения и резерва.")
 			}
 			chosen[group] = true
 		}
 	}
+	return nil
+}
+
+func (s *svc) writeReserveRoster(next reservePreferences) (reservePreferencesSnapshot, error) {
 	data, err := json.Marshal(next)
 	if err != nil {
-		return nil, storageInvalid
+		return reservePreferencesSnapshot{}, cgi.E(500, "CONFIG_INVALID", "Настройки резервирования недоступны; сохранённые данные не изменены.")
 	}
 	if err := platform.WriteFileAtomicNoFollow(reservePreferencesFile(s.d), data, 0600); err != nil {
-		return nil, cgi.E(500, "CONFIG_SAVE_UNCONFIRMED", "Результат сохранения не подтверждён. Обновите состояние.")
+		return reservePreferencesSnapshot{}, cgi.E(500, "CONFIG_SAVE_UNCONFIRMED", "Результат сохранения не подтверждён. Обновите состояние.")
 	}
 	confirmed, err := readReservePreferences(s.d)
 	if err != nil || !confirmed.Exists || !reflect.DeepEqual(confirmed.reservePreferences, next) {
-		return nil, cgi.E(500, "CONFIG_SAVE_UNCONFIRMED", "Результат сохранения не подтверждён. Обновите состояние.")
+		return reservePreferencesSnapshot{}, cgi.E(500, "CONFIG_SAVE_UNCONFIRMED", "Результат сохранения не подтверждён. Обновите состояние.")
 	}
 	return confirmed, nil
 }

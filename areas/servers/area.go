@@ -31,6 +31,7 @@ func setup(d *compat.Deps) error {
 	d.Svc.ServersPrepareSourceRemoval = s.PrepareSourceRemoval
 	d.Svc.ServersPrepareSourceRefresh = s.PrepareSourceRefresh
 	d.Svc.ServersPrepareSourceRefreshCatalog = s.PrepareSourceRefreshCatalog
+	d.Svc.ServersCaptureSourceRefreshReserve = s.captureSourceRefreshReserve
 	d.Svc.ServersReapplySourceRefresh = s.ReapplySourceRefresh
 	d.Svc.ServersRenameSourceRefresh = s.RenameSourceRefresh
 	d.Svc.ServersApplyPendingSourceProfile = s.ApplyPendingSourceProfile

@@ -10,9 +10,10 @@ import (
 )
 
 type reserveSelection struct {
-	server string
-	mode   string
-	remove string
+	server      string
+	mode        string
+	remove      string
+	keepProcess bool
 }
 
 func proposedReserveSelection(prefs reservePreferencesSnapshot, choice reserveSelection) (reservePreferences, *cgi.APIError) {

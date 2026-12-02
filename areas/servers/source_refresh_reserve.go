@@ -1,0 +1,118 @@
+package servers
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"time"
+
+	"github.com/BROadmin/broray/internal/compat"
+	"github.com/BROadmin/broray/modules/reserve"
+)
+
+func (s *svc) captureSourceRefreshReserve(ctx context.Context) (compat.SourceRefreshReserveRestore, error) {
+	if !s.reserveRuntimeFence(ctx) {
+		return nil, errReserveRuntime
+	}
+	before, err := readReservePreferences(s.d)
+	if err != nil || !before.Enabled {
+		return nil, err
+	}
+	return func(ctx context.Context, active string) (bool, error) {
+		return s.restoreSourceRefreshReserve(ctx, before, active)
+	}, nil
+}
+
+func (s *svc) restoreSourceRefreshReserve(ctx context.Context, before reservePreferencesSnapshot, active string) (bool, error) {
+	if !s.reserveRuntimeFence(ctx) || s.d.App == nil || s.d.App.Xray == nil || !BackupIDValid(active) {
+		return true, nil
+	}
+	if pending, err := reserve.TransactionPending(ctx, s.d.Root); pending || err != nil {
+		return true, errors.Join(errReserveTransactionPending, err)
+	}
+	current, err := readReservePreferences(s.d)
+	if err != nil || current.Enabled {
+		return false, err
+	}
+	// Retain the former order. A refresh can prune these IDs but cannot give
+	// authority to an unrelated roster, an emergency selection or a user edit.
+	if !current.Exists || current.Emergency != nil ||
+		(current.PrimaryServerID != "" && current.PrimaryServerID != before.PrimaryServerID) {
+		return true, errReserveRuntime
+	}
+	for _, id := range current.BackupServerIDs {
+		if !slices.Contains(before.BackupServerIDs, id) {
+			return true, errReserveRuntime
+		}
+	}
+	process := s.d.App.Xray
+	running := process.RuntimeSnapshot()
+	if !running.Running || !running.Wanted || before.Emergency != nil {
+		return true, nil
+	}
+	next := refreshedReserveRoster(current, active)
+	if len(next.BackupServerIDs) == 0 || s.validateReserveRoster(next.PrimaryServerID, next.BackupServerIDs, true) != nil {
+		return true, nil
+	}
+	stable := func(want reservePreferencesSnapshot) bool {
+		actual, err := readReservePreferences(s.d)
+		return err == nil && actual.Revision == want.Revision && s.reserveRuntimeFence(ctx) &&
+			s.d.App.Xray == process && process.RuntimeSnapshot() == running && ActiveID(s.d) == active
+	}
+	probeCtx, cancel := context.WithTimeout(ctx, 22*time.Second)
+	defer cancel()
+	if health, _, _ := s.activeMeasure(probeCtx, active); health != "true" || !stable(current) {
+		return true, nil
+	}
+	if next.PrimaryServerID != current.PrimaryServerID || !slices.Equal(next.BackupServerIDs, current.BackupServerIDs) {
+		current, err = s.writeReserveRoster(next)
+		if err != nil {
+			return true, err
+		}
+	}
+	// The stock probe binds each retained spare to this exact revision and
+	// owned process. Do not start a second Xray instance on the traffic port.
+	for _, id := range append([]string{next.PrimaryServerID}, next.BackupServerIDs...) {
+		if id == active {
+			continue
+		}
+		sample, err := s.reserveReadinessProbe(probeCtx, id)
+		if errors.Is(err, errReserveProbeCleanup) || errors.Is(err, reserve.ErrProbeWorkspaceUnconfirmed) {
+			return true, err
+		}
+		if err != nil || sample.ServerID != id || !sample.Verified || sample.Verdict != "healthy" || !stable(current) {
+			return true, nil
+		}
+	}
+	if !stable(current) {
+		return true, nil
+	}
+	if err := s.applyReserveSelection(ctx, current.Revision, reserveSelection{keepProcess: true}); err != nil {
+		if errors.Is(err, errReserveTransactionPending) {
+			return true, err
+		}
+		return true, nil
+	}
+	s.resetReserveMonitor()
+	return false, nil
+}
+
+func refreshedReserveRoster(current reservePreferencesSnapshot, active string) reservePreferences {
+	next := current.reservePreferences
+	if next.PrimaryServerID == "" {
+		next.PrimaryServerID = active
+	}
+	next.BackupServerIDs = make([]string, 0, 2)
+	for _, id := range current.BackupServerIDs {
+		if id != next.PrimaryServerID {
+			next.BackupServerIDs = append(next.BackupServerIDs, id)
+		}
+	}
+	if active != next.PrimaryServerID && !slices.Contains(next.BackupServerIDs, active) {
+		if len(next.BackupServerIDs) == 2 {
+			return reservePreferences{}
+		}
+		next.BackupServerIDs = append(next.BackupServerIDs, active)
+	}
+	return next
+}

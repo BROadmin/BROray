@@ -598,6 +598,13 @@ func (s *svc) syncCatalogCommit(ctx context.Context, subID string, stage []serve
 	if !verify(p.active) {
 		return rollback(errors.New("source snapshot changed before owner preparation"))
 	}
+	var restoreReserve compat.SourceRefreshReserveRestore
+	if protected && apply == nil && enabled && policy == "replace" && len(p.changed) > 0 && s.d.Svc.ServersCaptureSourceRefreshReserve != nil {
+		restoreReserve, err = s.d.Svc.ServersCaptureSourceRefreshReserve(ctx)
+		if err != nil {
+			return rollback(err)
+		}
+	}
 	if protected && apply == nil {
 		if err := s.d.Svc.PrepareSourceRefreshCatalog(ctx, subID, p.changed); err != nil {
 			if errors.Is(err, compat.ErrServiceUnavailable) {
@@ -747,6 +754,18 @@ func (s *svc) syncCatalogCommit(ctx context.Context, subID string, stage []serve
 	}
 	if pendingProfile != nil && !expected[pendingProfile.before.path].unchanged() {
 		return pending(errors.New("pending profile changed at catalog commit"))
+	}
+	if restoreReserve != nil {
+		needsAttention, err := restoreReserve(ctx, strings.TrimSpace(string(active.raw)))
+		if err != nil {
+			return pending(err)
+		}
+		if !allowed() || !active.unchanged() {
+			return pending(errors.New("selection changed while restoring reserve"))
+		}
+		if needsAttention {
+			p.result.Warnings = append(p.result.Warnings, "Подписка обновлена. Резервирование не восстановлено: проверьте доступность и состав резерва на странице «Серверы».")
+		}
 	}
 	var journal *reserve.TransactionJournal
 	if apply != nil {

@@ -19,7 +19,7 @@ type sourceRefreshPreparer interface {
 }
 
 func TestSourceRefreshOwnerIntegration(t *testing.T) {
-	for _, kind := range []string{"enabled-active", "enabled-unexpected", "selection-failure", "enabled-stopped", "enabled-backup", "unrelated", "disabled-active", "empty", "all-rejected", "foreign-candidate", "absent-preferences", "foreign-member", "foreign-interface", "unfenced"} {
+	for _, kind := range []string{"enabled-active", "enabled-active-surviving-backup", "enabled-active-unhealthy-backup", "enabled-unexpected", "selection-failure", "enabled-stopped", "enabled-backup", "unrelated", "disabled-active", "empty", "all-rejected", "foreign-candidate", "absent-preferences", "foreign-member", "foreign-interface", "unfenced"} {
 		t.Run(kind, func(t *testing.T) {
 			f, description := reserveDisableFixture(t)
 			owner, ok := any(f.e.d.Svc).(sourceRefreshPreparer)
@@ -27,6 +27,7 @@ func TestSourceRefreshOwnerIntegration(t *testing.T) {
 				t.Fatal("SOURCE_REFRESH_OWNER_ABSENT")
 			}
 			oldID, nextID := f.plan.node.ID, f.backup
+			verifyReserveRestore := kind == "enabled-active-surviving-backup" || kind == "enabled-active-unhealthy-backup"
 			sourceID := "refreshed-source"
 			third := f.e.addServer(t, "trojan://pw@127.0.0.1:3#C")
 			setSource := func(id string) {
@@ -50,6 +51,28 @@ func TestSourceRefreshOwnerIntegration(t *testing.T) {
 				}
 			}
 			removed, candidates := []string{oldID}, []string{nextID, third}
+			if verifyReserveRestore {
+				obsolete := f.e.addServer(t, "trojan://pw@127.0.0.1:4#Obsolete")
+				removed = append(removed, obsolete)
+				prefs := reservePreferences{SchemaVersion: 1, Enabled: true, PrimaryServerID: oldID, BackupServerIDs: []string{obsolete, third}}
+				if err := compat.WriteJSON(reservePreferencesFile(f.e.d), prefs); err != nil {
+					t.Fatal(err)
+				}
+				f.e.s.xrayProcess = func() (int, string, bool) {
+					pid := f.process.RuntimeSnapshot().PID
+					start, ok := procStart(pid)
+					return pid, start, ok
+				}
+				f.e.s.reserveReadinessProbe = func(ctx context.Context, id string) (reserve.Sample, error) {
+					return f.e.s.probeReserveBackupWith(ctx, id, func(ctx context.Context, target reserve.ProbeTarget) reserve.ProbeOutcome {
+						result := reserveVerifiedOutcome(ctx, target)
+						if kind == "enabled-active-unhealthy-backup" && result.Verdict == "healthy" {
+							result.Verdict = "unhealthy"
+						}
+						return result
+					})
+				}
+			}
 			if kind == "enabled-backup" {
 				removed = []string{nextID}
 				candidates = []string{oldID, third}
@@ -112,6 +135,15 @@ func TestSourceRefreshOwnerIntegration(t *testing.T) {
 				if ActiveID(f.e.d) == nextID {
 					*description = "BROray - B"
 				}
+				if verifyReserveRestore {
+					prefs, err := readReservePreferences(f.e.d)
+					if err != nil {
+						return err
+					}
+					if prefs.Enabled {
+						*description = "BROray - mix-auto"
+					}
+				}
 				return nil
 			}
 			f.e.d.Svc.XrayValidateConfig = func(ctx context.Context, cfg []byte) error {
@@ -145,6 +177,16 @@ func TestSourceRefreshOwnerIntegration(t *testing.T) {
 			if kind == "unfenced" {
 				ctx = context.Background()
 			}
+			var restore compat.SourceRefreshReserveRestore
+			if verifyReserveRestore {
+				restore, err = f.e.s.captureSourceRefreshReserve(ctx)
+				if err != nil || restore == nil {
+					t.Fatal("could not capture enabled reserve", err)
+				}
+				if err := f.e.s.PrepareSourceRefreshCatalog(ctx, sourceID, removed); err != nil {
+					t.Fatal("catalog pre-write preparation", err)
+				}
+			}
 			chosen, err := owner.PrepareSourceRefresh(ctx, sourceID, removed, candidates)
 			if (kind == "all-rejected" || kind == "empty") && !errors.Is(err, compat.ErrXrayCandidateRejected) {
 				t.Fatal("refresh caller cannot distinguish exhausted candidates", err)
@@ -152,6 +194,16 @@ func TestSourceRefreshOwnerIntegration(t *testing.T) {
 			failed := kind == "empty" || kind == "all-rejected" || kind == "foreign-candidate" || kind == "selection-failure" || kind == "foreign-member" || kind == "foreign-interface" || kind == "unfenced"
 			if (err != nil) != failed {
 				t.Fatal("preparation result", kind, chosen, err)
+			}
+			if restore != nil {
+				working := f.process.RuntimeSnapshot()
+				needsAttention, err := restore(ctx, chosen)
+				if err != nil || needsAttention != (kind == "enabled-active-unhealthy-backup") {
+					t.Fatal("reserve restoration outcome", needsAttention, err)
+				}
+				if f.process.RuntimeSnapshot() != working {
+					t.Fatal("reserve restoration interrupted the verified replacement")
+				}
 			}
 			prefs, e := readReservePreferences(f.e.d)
 			if e != nil {
@@ -170,6 +222,18 @@ func TestSourceRefreshOwnerIntegration(t *testing.T) {
 				if kind == "unrelated" {
 					if prefs.Revision != prefsBefore.Revision || !prefs.Enabled || after != before || chosen != oldID {
 						t.Fatal("unrelated source changed reserve")
+					}
+				} else if verifyReserveRestore {
+					if chosen != ActiveID(f.e.d) || chosen == oldID || !after.Running || !after.Wanted {
+						t.Fatal("the refreshed source did not leave a working replacement")
+					}
+					if prefs.Enabled != (kind == "enabled-active-surviving-backup") || prefs.PrimaryServerID != chosen || len(prefs.BackupServerIDs) != 1 || prefs.BackupServerIDs[0] != third {
+						t.Fatalf("complete refresh silently disabled a viable previously enabled reserve: enabled=%v backups=%d", prefs.Enabled, len(prefs.BackupServerIDs))
+					}
+					for _, id := range removed {
+						if reserveRosterContains(prefs, id) {
+							t.Fatal("removed source node remained in the refreshed roster")
+						}
 					}
 				} else {
 					if prefs.Enabled {

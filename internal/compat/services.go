@@ -103,6 +103,7 @@ type Services struct {
 	// Prepare vanished members while restricting replacement to the refreshed source.
 	ServersPrepareSourceRefresh        func(context.Context, string, []string, []string) (string, error)
 	ServersPrepareSourceRefreshCatalog func(context.Context, string, []string) error
+	ServersCaptureSourceRefreshReserve func(context.Context) (SourceRefreshReserveRestore, error)
 	ServersReapplySourceRefresh        func(context.Context, string, string, string) (string, error)
 	ServersRenameSourceRefresh         func(context.Context, string, string, string) (string, error)
 	ServersApplyPendingSourceProfile   func(context.Context, SourceProfileApply, *Operation) error
@@ -312,6 +313,12 @@ func (s *Services) PrepareSourceRefreshCatalog(ctx context.Context, sourceID str
 	}
 	return s.ServersPrepareSourceRefreshCatalog(ctx, sourceID, changedIDs)
 }
+
+// SourceRefreshReserveRestore finishes the existing reserve operation once
+// the refreshed selection and catalog have been verified. A true result
+// means that the connection is usable but reserve needs attention.
+type SourceRefreshReserveRestore func(context.Context, string) (bool, error)
+
 func (s *Services) ReapplySourceRefresh(ctx context.Context, sourceID, id, previousName string) (string, error) {
 	if s.ServersReapplySourceRefresh == nil {
 		return "", ErrServiceUnavailable

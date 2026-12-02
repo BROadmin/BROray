@@ -17,6 +17,7 @@ import (
 )
 
 var errReserveNoReachable = errors.New("RESERVE_NO_REACHABLE_SERVER")
+var errReserveRestartRequired = errors.New("RESERVE_RESTART_REQUIRED")
 
 // Two fresh native snapshots may each take over six seconds on supported
 // routers. Leave room for both and local/runtime traffic verification.
@@ -242,7 +243,7 @@ func (s *svc) applyReserveSelection(ctx context.Context, revision string, reques
 		selected = prefs.PrimaryServerID
 	}
 	next := plans[selected]
-	if !prefs.Enabled {
+	if !prefs.Enabled && !request.keepProcess {
 		next = s.initialReserveHotPlan(next, roster, plans)
 	}
 	if request.mode == "promote" && previousBinding.plan.hotSlot != "" && next.hotSlot != "" {
@@ -272,6 +273,9 @@ func (s *svc) applyReserveSelection(ctx context.Context, revision string, reques
 			return errReserveRuntime
 		}
 		action = "exit-switch"
+	}
+	if request.keepProcess && (selected != previousID || !bytes.Equal(previousConfig, next.config)) {
+		return errReserveRestartRequired
 	}
 	ready := func() bool { return !needsProbe || verifiedReserveSelection(choice, next) }
 	if !reservePrimaryMatches(next.config, before.Upstream) {
@@ -304,7 +308,7 @@ func (s *svc) applyReserveSelection(ctx context.Context, revision string, reques
 			return err
 		}
 	}
-	if selected != previousID || !prefs.Enabled {
+	if selected != previousID || !prefs.Enabled && !request.keepProcess {
 		nextActive = []byte(selected + "\n")
 	}
 	rollbackOwner, _ := s.d.Lock.Current()
