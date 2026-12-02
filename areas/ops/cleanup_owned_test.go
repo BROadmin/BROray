@@ -94,13 +94,20 @@ func TestCleanupOwnedVersionsAndImportCopies(t *testing.T) {
 			t.Fatalf("obsolete path %s remains: %v", path, err)
 		}
 	}
+	journal.OperationID, journal.Operation = "reinstall-fixture", "reinstall"
 	journal.Mode, journal.From, journal.PreviousTarget = "replace", active.Version, journal.NewTarget
+	journal.PreviousSHA256, journal.StagedSHA256 = active.SHA256, active.SHA256
 	if err := compat.WriteJSON(root.UpdateJournal(), journal); err != nil {
 		t.Fatal(err)
 	}
-	replacePlan := call(t, "POST", "/api/broray/cleanup-plan.cgi", cleanupTempOnly, brorayHdr)
-	if replacePlan.Code != 200 || data(replacePlan)["candidateCount"] != float64(1) ||
-		!strings.Contains(replacePlan.Raw, "versions/"+fallback.Version) {
-		t.Fatalf("obsolete generation after reinstall is missing: %s", replacePlan.Raw)
+	for _, options := range []string{
+		cleanupTempOnly,
+		`{"temp":false,"backups":false,"routeBackups":false,"logs":false,"previousVersion":true}`,
+	} {
+		replacePlan := call(t, "POST", "/api/broray/cleanup-plan.cgi", options, brorayHdr)
+		if replacePlan.Code != 200 || data(replacePlan)["candidateCount"] != float64(0) ||
+			strings.Contains(replacePlan.Raw, "versions/"+fallback.Version) {
+			t.Fatalf("legacy reinstall journal offered a version without a verified previous slot: %s", replacePlan.Raw)
+		}
 	}
 }

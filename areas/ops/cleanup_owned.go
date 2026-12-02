@@ -15,6 +15,7 @@ import (
 	"github.com/BROadmin/broray/internal/compat"
 	"github.com/BROadmin/broray/internal/installer"
 	"github.com/BROadmin/broray/internal/platform"
+	"github.com/BROadmin/broray/internal/strictjson"
 	"github.com/BROadmin/broray/modules/geodata"
 	"golang.org/x/sys/unix"
 )
@@ -64,11 +65,30 @@ func (a *area) addObsoleteVersions(lines *[]cleanupLine) {
 		return
 	}
 	var journal installer.Journal
-	if json.Unmarshal(raw, &journal) != nil || journal.SchemaVersion != 1 || journal.State != installer.JCommitted {
+	if _, err := strictjson.Decode(raw); err != nil || json.Unmarshal(raw, &journal) != nil ||
+		journal.SchemaVersion != 1 || journal.State != installer.JCommitted {
 		return
 	}
 	active, err := os.Readlink(a.d.Root.Current())
 	if err != nil || !cleanupVersionPattern.MatchString(journal.To) || active != filepath.Join("versions", journal.To) || active != journal.NewTarget {
+		return
+	}
+	previous := journal.From
+	switch journal.Mode {
+	case "replace":
+		// Current transaction fields describe the same release. A legacy
+		// journal without a distinct-release proof cannot classify older slots.
+		release := journal.PreviousReleaseForCleanup()
+		if release == nil {
+			return
+		}
+		previous = release.Version
+	case "switch":
+		if !cleanupVersionPattern.MatchString(previous) || previous == journal.To ||
+			journal.PreviousTarget != filepath.Join("versions", previous) {
+			return
+		}
+	default:
 		return
 	}
 	for _, record := range journal.OwnedVersions {
@@ -76,7 +96,7 @@ func (a *area) addObsoleteVersions(lines *[]cleanupLine) {
 			continue
 		}
 		rel := filepath.Join("versions", record.Version)
-		if rel == active || rel == journal.PreviousTarget || record.Version == journal.From {
+		if rel == active || record.Version == previous {
 			continue
 		}
 		var pinned []cleanupLine

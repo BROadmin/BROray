@@ -180,6 +180,7 @@ func Apply(o ApplyOptions) (res ApplyResult) {
 			"Не удалось проверить текущий бинарник BROray; обновление не начато."))
 	}
 	j.OwnedVersions = ownedVersionsForOperation(pj, from, j.PreviousSHA256, j.Mode == "switch")
+	j.PreviousRelease = pj.previousReleaseForActive(from)
 	receipts, receiptErr := planReceiptMigration(o.Root, oldBin, j.PreviousSHA256)
 	if receiptErr != nil {
 		return failed(JFailed, update.Errorf("UPDATE_RECEIPTS_UNCONFIRMED", receiptErr, "Квитанции запросов не подтверждены; обновление не начато. Сохраните диагностику."))

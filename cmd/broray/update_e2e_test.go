@@ -426,7 +426,13 @@ func TestUpdateEndToEnd(t *testing.T) {
 	}
 	e.state(v3, v2+" "+v3, v3)
 	verifyProtected()
-	if j := e.journal(); j.Mode != "replace" || j.State != installer.JCommitted {
+	fallback, err := os.ReadFile(filepath.Join(e.root.Versions(), v2, "broray"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if j := e.journal(); j.Mode != "replace" || j.State != installer.JCommitted || j.From != v3 ||
+		j.PreviousTarget != filepath.Join("versions", v3) || j.PreviousRelease == nil ||
+		j.PreviousRelease.Version != v2 || j.PreviousRelease.SHA256 != fmt.Sprintf("%x", sha256.Sum256(fallback)) {
 		t.Fatalf("%+v", j)
 	}
 	if _, err := os.Stat(filepath.Join(e.root.Versions(), v3, "broray.old")); err == nil {

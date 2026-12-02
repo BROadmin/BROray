@@ -86,14 +86,18 @@ func TestCleanupPreviousVersionRejectsLateExecution(t *testing.T) {
 }
 
 func TestCleanupPreviousVersionRequiresOptInAndCommittedJournal(t *testing.T) {
-	testCleanupPreviousVersion(t, false)
+	testCleanupPreviousVersion(t, false, false)
 }
 
 func TestCleanupPreviousVersionReportsSplitVolume(t *testing.T) {
-	testCleanupPreviousVersion(t, true)
+	testCleanupPreviousVersion(t, true, false)
 }
 
-func testCleanupPreviousVersion(t *testing.T, splitVolume bool) {
+func TestCleanupPreviousVersionSurvivesReinstallJournal(t *testing.T) {
+	testCleanupPreviousVersion(t, false, true)
+}
+
+func testCleanupPreviousVersion(t *testing.T, splitVolume, reinstalled bool) {
 	t.Helper()
 	a := testArea(t)
 	root := a.d.Root
@@ -130,6 +134,11 @@ func testCleanupPreviousVersion(t *testing.T, splitVolume bool) {
 	j := installer.Journal{SchemaVersion: 1, OperationID: "update-fixture", Operation: "update", Mode: "switch", State: installer.JCommitted,
 		From: old, To: current, PreviousTarget: "versions/" + old, NewTarget: "versions/" + current, PreviousSHA256: oldSHA, StagedSHA256: currentSHA,
 		OwnedVersions: []installer.OwnedVersion{{Version: old, SHA256: oldSHA}, {Version: current, SHA256: currentSHA}}}
+	if reinstalled {
+		j.OperationID, j.Operation, j.Mode = "reinstall-fixture", "reinstall", "replace"
+		j.From, j.PreviousTarget, j.PreviousSHA256 = current, j.NewTarget, currentSHA
+		j.PreviousRelease = &installer.OwnedVersion{Version: old, SHA256: oldSHA}
+	}
 	writeJournal := func() {
 		t.Helper()
 		if err := compat.WriteJSON(root.UpdateJournal(), j); err != nil {

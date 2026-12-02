@@ -32,6 +32,7 @@ type Journal struct {
 	PreviousSHA256     string               `json:"previousSha256,omitempty"`
 	StagedSHA256       string               `json:"stagedSha256,omitempty"`
 	OwnedVersions      []OwnedVersion       `json:"ownedVersions,omitempty"`
+	PreviousRelease    *OwnedVersion        `json:"previousRelease,omitempty"`
 	InitBackup         string               `json:"initBackup,omitempty"`
 	DaemonWasRunning   bool                 `json:"daemonWasRunning"`
 	State              string               `json:"state"`
@@ -51,6 +52,56 @@ type Journal struct {
 type OwnedVersion struct {
 	Version string `json:"version"`
 	SHA256  string `json:"sha256"`
+}
+
+// previousReleaseForActive follows the last successful release switch across
+// same-version reinstalls and failed attempts. PreviousTarget remains the
+// rollback target of the individual operation.
+func (j *Journal) previousReleaseForActive(active string) *OwnedVersion {
+	if j == nil || j.SchemaVersion != 1 || j.OperationID == "" || !priorJournalMatchesCurrent(j, active) {
+		return nil
+	}
+	previous := j.PreviousRelease
+	legacySwitch := false
+	if j.State == JCommitted && j.Mode == "switch" {
+		if j.Operation != "update" {
+			return nil
+		}
+		previous = &OwnedVersion{Version: j.From, SHA256: j.PreviousSHA256}
+		legacySwitch = true // Older successful switches did not store OwnedVersions.
+	}
+	if previous == nil || previous.Version == active || !validOwnedVersion(*previous) ||
+		!j.matchesOwnedRelease(*previous, legacySwitch) {
+		return nil
+	}
+	return previous
+}
+
+// PreviousReleaseForCleanup returns the previous release only for a
+// committed journal that records its exact owned version.
+func (j *Journal) PreviousReleaseForCleanup() *OwnedVersion {
+	if j == nil || j.State != JCommitted {
+		return nil
+	}
+	previous := j.previousReleaseForActive(j.To)
+	if previous == nil || !j.matchesOwnedRelease(*previous, false) {
+		return nil
+	}
+	return previous
+}
+
+func (j *Journal) matchesOwnedRelease(previous OwnedVersion, allowMissing bool) bool {
+	matched := false
+	for _, record := range j.OwnedVersions {
+		if record.Version != previous.Version {
+			continue
+		}
+		if matched || record != previous {
+			return false
+		}
+		matched = true
+	}
+	return matched || allowMissing
 }
 
 type JournalStep struct {

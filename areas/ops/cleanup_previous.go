@@ -49,34 +49,24 @@ func (a *area) addPreviousVersion(lines *[]cleanupLine) string {
 		return ""
 	}
 	var journal installer.Journal
-	if _, err := strictjson.Decode(raw); err != nil || json.Unmarshal(raw, &journal) != nil ||
-		journal.SchemaVersion != 1 || journal.State != installer.JCommitted || journal.Mode != "switch" ||
-		journal.Operation != "update" || journal.OperationID == "" || journal.From == journal.To ||
-		!cleanupVersionPattern.MatchString(journal.From) || !cleanupVersionPattern.MatchString(journal.To) {
+	if _, err := strictjson.Decode(raw); err != nil || json.Unmarshal(raw, &journal) != nil {
 		return ""
 	}
-	previous := filepath.Join("versions", journal.From)
+	release := journal.PreviousReleaseForCleanup()
+	if release == nil || !cleanupVersionPattern.MatchString(release.Version) ||
+		!cleanupVersionPattern.MatchString(journal.To) {
+		return ""
+	}
+	previous := filepath.Join("versions", release.Version)
 	current := filepath.Join("versions", journal.To)
 	active, err := os.Readlink(root.Current())
-	if err != nil || active != current || current != journal.NewTarget || previous != journal.PreviousTarget {
-		return ""
-	}
-	count := 0
-	for _, record := range journal.OwnedVersions {
-		if record.Version == journal.From {
-			if record.SHA256 != journal.PreviousSHA256 {
-				return ""
-			}
-			count++
-		}
-	}
-	if count != 1 {
+	if err != nil || active != current {
 		return ""
 	}
 	var pinned []cleanupLine
 	path := filepath.Join(root.Dir, previous)
 	a.candidate(&pinned, "previousVersion", path)
-	if len(pinned) != 1 || !cleanupUnmounted(path) || !a.verifiedObsoleteVersion(previous, journal.PreviousSHA256) {
+	if len(pinned) != 1 || !cleanupUnmounted(path) || !a.verifiedObsoleteVersion(previous, release.SHA256) {
 		return ""
 	}
 	currentBinary, err := platform.ReadRegularNoFollow(filepath.Join(root.Dir, current, "broray"))

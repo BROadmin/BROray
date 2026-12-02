@@ -144,11 +144,14 @@ func TestOwnedVersionProofSurvivesReinstallAndRecovery(t *testing.T) {
 	bBeforeHash := hex.EncodeToString(beforeSum[:])
 	bAfterHash := hex.EncodeToString(afterSum[:])
 	a, b, c := "3.4.0", "3.5.0-dev5", "3.5.0-dev6"
-	legacy := &Journal{State: JCommitted, Mode: "switch", From: a, To: b,
+	legacy := &Journal{SchemaVersion: 1, OperationID: "update-a-to-b", Operation: "update",
+		State: JCommitted, Mode: "switch", From: a, To: b,
 		PreviousTarget: filepath.Join("versions", a), NewTarget: filepath.Join("versions", b), PreviousSHA256: aHash}
-	reinstall := &Journal{State: JCommitted, Mode: "replace", From: b, To: b,
+	reinstall := &Journal{SchemaVersion: 1, OperationID: "reinstall-b", Operation: "reinstall",
+		State: JCommitted, Mode: "replace", From: b, To: b,
 		PreviousTarget: filepath.Join("versions", b), NewTarget: filepath.Join("versions", b),
-		OwnedVersions: ownedVersionsForOperation(legacy, b, bBeforeHash, false)}
+		OwnedVersions:   ownedVersionsForOperation(legacy, b, bBeforeHash, false),
+		PreviousRelease: legacy.previousReleaseForActive(b)}
 	if len(reinstall.OwnedVersions) != 1 || reinstall.OwnedVersions[0] != (OwnedVersion{Version: a, SHA256: aHash}) {
 		t.Fatalf("reinstall lost legacy A proof: %+v", reinstall.OwnedVersions)
 	}
@@ -160,18 +163,34 @@ func TestOwnedVersionProofSurvivesReinstallAndRecovery(t *testing.T) {
 	if err := json.Unmarshal(raw, &persisted); err != nil {
 		t.Fatal(err)
 	}
+	old := OwnedVersion{Version: a, SHA256: aHash}
+	if previous := persisted.PreviousReleaseForCleanup(); previous == nil || *previous != old {
+		t.Fatalf("reinstall lost A's cleanup proof: %+v", previous)
+	}
 	toC := ownedVersionsForOperation(&persisted, b, bAfterHash, true)
 	if len(toC) != 2 || toC[0] != (OwnedVersion{Version: a, SHA256: aHash}) ||
 		toC[1] != (OwnedVersion{Version: b, SHA256: bAfterHash}) {
 		t.Fatalf("B→C lost version proof: %+v", toC)
 	}
 	for _, state := range []string{JFailed, JRolledBack} {
-		interrupted := &Journal{State: state, Mode: "switch", From: b, To: c,
-			PreviousTarget: filepath.Join("versions", b), NewTarget: filepath.Join("versions", c), OwnedVersions: toC}
+		interrupted := &Journal{SchemaVersion: 1, OperationID: "update-b-to-c", Operation: "update",
+			State: state, Mode: "switch", From: b, To: c,
+			PreviousTarget: filepath.Join("versions", b), NewTarget: filepath.Join("versions", c),
+			OwnedVersions: toC, PreviousRelease: persisted.previousReleaseForActive(b)}
 		retry := ownedVersionsForOperation(interrupted, b, bAfterHash, true)
 		if len(retry) != 2 || retry[0] != toC[0] || retry[1] != toC[1] {
 			t.Fatalf("%s recovery lost version proof: %+v", state, retry)
 		}
+		if previous := interrupted.previousReleaseForActive(b); previous == nil || *previous != old {
+			t.Fatalf("%s recovery changed the previous committed release: %+v", state, previous)
+		}
+		if interrupted.PreviousReleaseForCleanup() != nil {
+			t.Fatalf("%s journal authorized explicit cleanup", state)
+		}
+	}
+	persisted.OwnedVersions = append(persisted.OwnedVersions, OwnedVersion{Version: a, SHA256: bBeforeHash})
+	if persisted.PreviousReleaseForCleanup() != nil || persisted.previousReleaseForActive(b) != nil {
+		t.Fatal("conflicting ownership records authorized cleanup or propagation")
 	}
 }
 
