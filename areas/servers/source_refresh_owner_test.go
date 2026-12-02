@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/BROadmin/broray/internal/compat"
@@ -19,7 +20,7 @@ type sourceRefreshPreparer interface {
 }
 
 func TestSourceRefreshOwnerIntegration(t *testing.T) {
-	for _, kind := range []string{"enabled-active", "enabled-active-surviving-backup", "enabled-active-unhealthy-backup", "enabled-unexpected", "selection-failure", "enabled-stopped", "enabled-backup", "unrelated", "disabled-active", "empty", "all-rejected", "foreign-candidate", "absent-preferences", "foreign-member", "foreign-interface", "unfenced"} {
+	for _, kind := range []string{"enabled-active", "enabled-active-surviving-backup", "enabled-active-unhealthy-backup", "enabled-active-mixed-backups", "enabled-active-unconfirmed-cleanup", "enabled-unexpected", "selection-failure", "enabled-stopped", "enabled-backup", "unrelated", "disabled-active", "empty", "all-rejected", "foreign-candidate", "absent-preferences", "foreign-member", "foreign-interface", "unfenced"} {
 		t.Run(kind, func(t *testing.T) {
 			f, description := reserveDisableFixture(t)
 			owner, ok := any(f.e.d.Svc).(sourceRefreshPreparer)
@@ -27,7 +28,10 @@ func TestSourceRefreshOwnerIntegration(t *testing.T) {
 				t.Fatal("SOURCE_REFRESH_OWNER_ABSENT")
 			}
 			oldID, nextID := f.plan.node.ID, f.backup
-			verifyReserveRestore := kind == "enabled-active-surviving-backup" || kind == "enabled-active-unhealthy-backup"
+			uncertainCleanup := kind == "enabled-active-unconfirmed-cleanup"
+			mixedBackups := kind == "enabled-active-mixed-backups" || uncertainCleanup
+			noReachableBackup := kind == "enabled-active-unhealthy-backup"
+			verifyReserveRestore := kind == "enabled-active-surviving-backup" || noReachableBackup || mixedBackups
 			sourceID := "refreshed-source"
 			third := f.e.addServer(t, "trojan://pw@127.0.0.1:3#C")
 			setSource := func(id string) {
@@ -51,10 +55,18 @@ func TestSourceRefreshOwnerIntegration(t *testing.T) {
 				}
 			}
 			removed, candidates := []string{oldID}, []string{nextID, third}
+			restoredBackups := []string{third}
+			unhealthy := ""
 			if verifyReserveRestore {
-				obsolete := f.e.addServer(t, "trojan://pw@127.0.0.1:4#Obsolete")
-				removed = append(removed, obsolete)
-				prefs := reservePreferences{SchemaVersion: 1, Enabled: true, PrimaryServerID: oldID, BackupServerIDs: []string{obsolete, third}}
+				other := f.e.addServer(t, "trojan://pw@127.0.0.1:4#Other")
+				if mixedBackups {
+					candidates = append(candidates, other)
+					restoredBackups = []string{other, third}
+					unhealthy = third
+				} else {
+					removed = append(removed, other)
+				}
+				prefs := reservePreferences{SchemaVersion: 1, Enabled: true, PrimaryServerID: oldID, BackupServerIDs: []string{other, third}}
 				if err := compat.WriteJSON(reservePreferencesFile(f.e.d), prefs); err != nil {
 					t.Fatal(err)
 				}
@@ -64,9 +76,12 @@ func TestSourceRefreshOwnerIntegration(t *testing.T) {
 					return pid, start, ok
 				}
 				f.e.s.reserveReadinessProbe = func(ctx context.Context, id string) (reserve.Sample, error) {
+					if uncertainCleanup && id == unhealthy {
+						return reserve.Sample{}, errReserveProbeCleanup
+					}
 					return f.e.s.probeReserveBackupWith(ctx, id, func(ctx context.Context, target reserve.ProbeTarget) reserve.ProbeOutcome {
 						result := reserveVerifiedOutcome(ctx, target)
-						if kind == "enabled-active-unhealthy-backup" && result.Verdict == "healthy" {
+						if (noReachableBackup || id == unhealthy) && result.Verdict == "healthy" {
 							result.Verdict = "unhealthy"
 						}
 						return result
@@ -198,7 +213,8 @@ func TestSourceRefreshOwnerIntegration(t *testing.T) {
 			if restore != nil {
 				working := f.process.RuntimeSnapshot()
 				needsAttention, err := restore(ctx, chosen)
-				if err != nil || needsAttention != (kind == "enabled-active-unhealthy-backup") {
+				if needsAttention != (noReachableBackup || uncertainCleanup) ||
+					(!uncertainCleanup && err != nil) || (uncertainCleanup && !errors.Is(err, errReserveProbeCleanup)) {
 					t.Fatal("reserve restoration outcome", needsAttention, err)
 				}
 				if f.process.RuntimeSnapshot() != working {
@@ -227,7 +243,7 @@ func TestSourceRefreshOwnerIntegration(t *testing.T) {
 					if chosen != ActiveID(f.e.d) || chosen == oldID || !after.Running || !after.Wanted {
 						t.Fatal("the refreshed source did not leave a working replacement")
 					}
-					if prefs.Enabled != (kind == "enabled-active-surviving-backup") || prefs.PrimaryServerID != chosen || len(prefs.BackupServerIDs) != 1 || prefs.BackupServerIDs[0] != third {
+					if prefs.Enabled == (noReachableBackup || uncertainCleanup) || prefs.PrimaryServerID != chosen || !slices.Equal(prefs.BackupServerIDs, restoredBackups) {
 						t.Fatalf("complete refresh silently disabled a viable previously enabled reserve: enabled=%v backups=%d", prefs.Enabled, len(prefs.BackupServerIDs))
 					}
 					for _, id := range removed {

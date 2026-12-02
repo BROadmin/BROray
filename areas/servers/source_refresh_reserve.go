@@ -54,10 +54,14 @@ func (s *svc) restoreSourceRefreshReserve(ctx context.Context, before reservePre
 	if len(next.BackupServerIDs) == 0 || s.validateReserveRoster(next.PrimaryServerID, next.BackupServerIDs, true) != nil {
 		return true, nil
 	}
+	activeContext := s.runtimeContext(active)
+	if activeContext == "" {
+		return true, nil
+	}
 	stable := func(want reservePreferencesSnapshot) bool {
 		actual, err := readReservePreferences(s.d)
 		return err == nil && actual.Revision == want.Revision && s.reserveRuntimeFence(ctx) &&
-			s.d.App.Xray == process && process.RuntimeSnapshot() == running && ActiveID(s.d) == active
+			s.d.App.Xray == process && process.RuntimeSnapshot() == running && s.runtimeContext(active) == activeContext
 	}
 	probeCtx, cancel := context.WithTimeout(ctx, 22*time.Second)
 	defer cancel()
@@ -72,6 +76,7 @@ func (s *svc) restoreSourceRefreshReserve(ctx context.Context, before reservePre
 	}
 	// The stock probe binds each retained spare to this exact revision and
 	// owned process. Do not start a second Xray instance on the traffic port.
+	healthySpare := false
 	for _, id := range append([]string{next.PrimaryServerID}, next.BackupServerIDs...) {
 		if id == active {
 			continue
@@ -80,11 +85,20 @@ func (s *svc) restoreSourceRefreshReserve(ctx context.Context, before reservePre
 		if errors.Is(err, errReserveProbeCleanup) || errors.Is(err, reserve.ErrProbeWorkspaceUnconfirmed) {
 			return true, err
 		}
-		if err != nil || sample.ServerID != id || !sample.Verified || sample.Verdict != "healthy" || !stable(current) {
+		if err != nil || sample.ServerID != id || !sample.Verified || probeCtx.Err() != nil || !stable(current) {
+			return true, nil
+		}
+		switch sample.Verdict {
+		case "healthy":
+			healthySpare = true
+		case "unhealthy":
+			// Keep the configured member. The monitor must verify it
+			// again before it can carry traffic.
+		default:
 			return true, nil
 		}
 	}
-	if !stable(current) {
+	if !healthySpare || probeCtx.Err() != nil || !stable(current) {
 		return true, nil
 	}
 	if err := s.applyReserveSelection(ctx, current.Revision, reserveSelection{keepProcess: true}); err != nil {
