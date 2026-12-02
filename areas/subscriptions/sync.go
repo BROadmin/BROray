@@ -206,7 +206,7 @@ type syncResult struct {
 	Policy, Impact                                                string
 	Warnings                                                      []string
 	ReserveImpact                                                 string
-	ReserveMissing                                                int
+	ReserveMissing, Ambiguous                                     int
 }
 
 // test hooks

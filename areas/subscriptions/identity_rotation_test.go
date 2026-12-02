@@ -103,3 +103,30 @@ func TestSyncRotationBoundaries(t *testing.T) {
 		t.Fatalf("disabled: %+v %v", r, err)
 	}
 }
+
+func TestSyncPartialIdentityAmbiguityPreservesActiveAndUpdatesIndependentNode(t *testing.T) {
+	e := newEnv(t)
+	first := "trojan://p1@ambiguous.example:443#First"
+	second := "trojan://p2@ambiguous.example:443#Second"
+	other := "trojan://pw@other.example:443#Old name"
+	if _, err := e.sync(t, "replace", first, second, other); err != nil {
+		t.Fatal(err)
+	}
+	orphan := stageLinks(t, true, first)[0]
+	id := jqRaw(orphan["id"])
+	if err := e.s.writeActive(id); err != nil {
+		t.Fatal(err)
+	}
+	before, err := servers.ReadRecord(e.d, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := e.sync(t, "replace", "trojan://p3@ambiguous.example:443#Unknown", "trojan://pw@other.example:443#New name")
+	if err != nil || r.Policy != "retain-unmatched" || r.Retained != 2 || r.Updated != 1 || r.Removed != 0 || r.Total != 3 {
+		t.Fatalf("ambiguous group should not block independent data: %+v %v", r, err)
+	}
+	after, err := servers.ReadRecord(e.d, id)
+	if err != nil || canonicalHash(before) != canonicalHash(after) || servers.ActiveID(e.d) != id || len(e.reapplied) != 0 {
+		t.Fatalf("active node changed: %v", err)
+	}
+}

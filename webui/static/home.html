@@ -12,7 +12,7 @@
     <link rel="icon" type="image/png" sizes="16x16" href="/assets/images/branding/favicon-16.png?v=WebUI-3.5.9-c5">
     <link rel="apple-touch-icon" sizes="180x180" href="/assets/images/branding/apple-touch-icon.png?v=WebUI-3.5.9-c5">
     <link rel="manifest" href="/manifest.json?v=WebUI-3.5.9-c5">
-    <link rel="stylesheet" href="/assets/css/allpage.css?v=06ddcd87eae92f20">
+    <link rel="stylesheet" href="/assets/css/allpage.css?v=8a9ea11b438a235a">
     <link rel="stylesheet" href="/assets/css/setup-wizard.css?v=5adddbfa5f81cac3">
     <script src="/assets/js/theme-init.js?v=WebUI-3.5.9-c5"></script>
 </head>
@@ -138,38 +138,56 @@
   <div class="home-resource-grid">
    <article class="home-resource">
     <h3><span data-icon="backup" aria-hidden="true"></span>Хранилище Entware</h3>
-    <p class="home-resource-value" id="home-resource-storage">Нет данных</p>
-    <p class="home-resource-detail" id="home-resource-storage-detail" hidden></p>
+    <div class="home-resource-body">
+     <p class="home-resource-value" id="home-resource-storage">Нет данных</p>
+     <p class="home-resource-detail" id="home-resource-storage-usage" hidden></p>
+    </div>
     <progress class="home-resource-meter" id="home-resource-storage-meter" max="100" value="0" aria-label="Занято в хранилище" hidden></progress>
-    <div class="home-resource-warning" id="home-resource-storage-warning" hidden>
-     <span class="status-badge status-warning" data-icon="notifications">Мало места</span>
-     <a href="/broray.html#broray-cleanup-title">Проверить очистку</a>
+    <div class="home-resource-footer">
+     <p class="home-resource-detail" id="home-resource-storage-detail" hidden></p>
+     <div class="home-resource-warning" id="home-resource-storage-warning" hidden>
+      <span class="status-badge status-warning" data-icon="notifications">Мало места</span>
+      <a href="/broray.html#broray-cleanup-title">Проверить очистку</a>
+     </div>
     </div>
    </article>
    <article class="home-resource">
     <h3><span data-icon="servers" aria-hidden="true"></span>Оперативная память</h3>
-    <p class="home-resource-value" id="home-resource-memory">Нет данных</p>
-    <p class="home-resource-detail" id="home-resource-memory-detail" hidden></p>
+    <div class="home-resource-body">
+     <p class="home-resource-value" id="home-resource-memory">Нет данных</p>
+     <p class="home-resource-detail" id="home-resource-memory-usage" hidden></p>
+    </div>
     <progress class="home-resource-meter" id="home-resource-memory-meter" max="100" value="0" aria-label="Занято оперативной памяти" hidden></progress>
+    <div class="home-resource-footer">
+     <p class="home-resource-detail" id="home-resource-memory-detail" hidden></p>
+    </div>
    </article>
    <article class="home-resource">
     <h3><span data-icon="status" aria-hidden="true"></span>Процессор</h3>
-    <p class="home-resource-value" id="home-resource-cpu">Нет данных</p>
-    <p class="home-resource-detail" id="home-resource-cpu-detail" hidden></p>
+    <div class="home-resource-body home-resource-cpu-summary" id="home-resource-cpu-summary">
+     <div>
+      <p class="home-resource-value" id="home-resource-cpu">Нет данных</p>
+      <p class="home-resource-detail" id="home-resource-cpu-usage" hidden>загрузка</p>
+     </div>
+     <ul class="home-resource-cores" id="home-resource-cores-list" aria-label="Загрузка по ядрам" hidden></ul>
+    </div>
     <progress class="home-resource-meter" id="home-resource-cpu-meter" max="100" value="0" aria-label="Загрузка процессора" hidden></progress>
-    <details id="home-resource-cores" hidden>
-     <summary>По ядрам</summary>
-     <ul id="home-resource-cores-list"></ul>
-    </details>
+    <div class="home-resource-footer">
+     <p class="home-resource-detail" id="home-resource-cpu-detail" hidden></p>
+    </div>
    </article>
    <article class="home-resource" aria-labelledby="home-resource-wan-title">
     <h3 id="home-resource-wan-title"><span data-icon="routes" aria-hidden="true"></span>Интернет (WAN)</h3>
-    <p class="home-resource-value" id="home-resource-wan">Нет данных</p>
-    <dl class="home-resource-wan-rates" id="home-resource-wan-rates" hidden>
-     <div><dt>Приём</dt><dd id="home-resource-wan-download">—</dd></div>
-     <div><dt>Передача</dt><dd id="home-resource-wan-upload">—</dd></div>
-    </dl>
-    <p class="home-resource-detail" id="home-resource-wan-detail" hidden></p>
+    <div class="home-resource-body">
+     <p class="home-resource-value" id="home-resource-wan">Нет данных</p>
+     <dl class="home-resource-wan-rates" id="home-resource-wan-rates" hidden>
+      <div><dt>Приём</dt><dd id="home-resource-wan-download">—</dd></div>
+      <div><dt>Передача</dt><dd id="home-resource-wan-upload">—</dd></div>
+     </dl>
+    </div>
+    <div class="home-resource-footer">
+     <p class="home-resource-detail" id="home-resource-wan-detail" hidden></p>
+    </div>
    </article>
   </div>
  </section>
@@ -468,6 +486,6 @@
     <script src="/assets/js/theme.js?v=WebUI-3.5.9-c5"></script>
     <script src="/assets/js/dialogs.js?v=WebUI-3.5.9-c5"></script>
     <script src="/assets/js/connection-advice.js?v=WebUI-3.5.11-connection"></script>
-    <script src="/assets/js/home.js?v=WebUI-3.5.11-connection-wan1"></script>
+    <script src="/assets/js/home.js?v=WebUI-3.5.11-resources1"></script>
 </body>
 </html>

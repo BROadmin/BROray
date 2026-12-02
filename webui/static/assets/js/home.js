@@ -63,27 +63,36 @@
                 ? Number.isFinite(reading.percent) && reading.percent >= 0 && reading.percent <= 100
                 : reading.totalBytes > 0 && reading.availableBytes >= 0 && reading.availableBytes <= reading.totalBytes);
             var detail = byId(prefix + "-detail");
+            var usage = byId(prefix + "-usage");
             var meter = byId(prefix + "-meter");
             setText(prefix, !valid ? "Нет данных" : isCPU ? reading.percent + "%" : resourceBytes(reading.availableBytes));
-            detail.hidden = meter.hidden = !valid;
+            usage.hidden = detail.hidden = meter.hidden = !valid;
             if (!valid) return;
             var percent = isCPU ? reading.percent : 100 * (1 - reading.availableBytes / reading.totalBytes);
             meter.value = Math.max(0, Math.min(100, percent));
-            detail.textContent = item[1] + (isCPU ? "" : " из " + resourceBytes(reading.totalBytes)) + " · "
-                + ((connectionLost || reading.stale) ? "Устарело: " : "") + formatDate(reading.checkedAt);
+            if (!isCPU) usage.textContent = item[1] + " из " + resourceBytes(reading.totalBytes);
+            detail.textContent = ((connectionLost || reading.stale) ? "Устарело: " : "Замер: ") + formatDate(reading.checkedAt);
         });
         var showWarning = !connectionLost && resources.storageShortfall === true && resources.storage && !resources.storage.stale;
         byId("home-resource-storage-warning").hidden = !showWarning;
         byId("home-resource-storage-meter").classList.toggle("is-warning", Boolean(showWarning));
         var cores = resources.cpu && resources.cpu.cores;
         var list = byId("home-resource-cores-list");
-        byId("home-resource-cores").hidden = !Array.isArray(cores) || cores.length === 0;
-        list.replaceChildren();
-        if (Array.isArray(cores)) cores.forEach(function (core) {
+        var samples = Array.isArray(cores) && !byId("home-resource-cpu-meter").hidden
+            ? cores.filter(function (core) {
+                return core && Number.isSafeInteger(core.core) && core.core >= 0
+                    && Number.isFinite(core.percent) && core.percent >= 0 && core.percent <= 100;
+            }).slice(0, 16) : [];
+        list.hidden = samples.length === 0;
+        list.classList.toggle("has-one-core", samples.length === 1);
+        byId("home-resource-cpu-summary").classList.toggle("has-many-cores", samples.length > 6);
+        list.replaceChildren(...samples.map(function (core) {
             var row = document.createElement("li");
-            row.textContent = "Ядро " + core.core + " · " + core.percent + "%";
-            list.appendChild(row);
-        });
+            row.textContent = core.percent + "%";
+            row.title = "Ядро " + core.core + " · " + row.textContent;
+            row.setAttribute("aria-label", row.title);
+            return row;
+        }));
         renderWAN(resources.wan, connectionLost);
     }
 

@@ -266,7 +266,7 @@ func (s *svc) update(ctx context.Context, op *compat.Operation, id, trigger stri
 	finished := now()
 	received, parsed, accepted, rejected := prep.counts()
 	status := "success"
-	if rejected > 0 {
+	if rejected > 0 || res.Ambiguous > 0 {
 		status = "partial"
 	}
 	warnings := []any{}
@@ -282,6 +282,10 @@ func (s *svc) update(ctx context.Context, op *compat.Operation, id, trigger stri
 		"added": res.Added, "updated": res.Updated, "unchanged": res.Unchanged, "removed": res.Removed, "retained": res.Retained,
 		"catalogTotal": res.Total, "deletionPolicy": res.Policy, "warnings": warnings,
 		"durationMs": (finished.Unix() - started.Unix()) * 1000, "trigger": trigger, "errorCode": nil, "activeServerImpact": res.Impact}
+	if res.Ambiguous > 0 {
+		result["accepted"] = res.Accepted
+		result["ambiguous"] = res.Ambiguous
+	}
 	if res.ReserveImpact != "" {
 		result["reserveImpact"] = res.ReserveImpact
 		result["reserveMissing"] = res.ReserveMissing

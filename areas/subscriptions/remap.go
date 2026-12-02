@@ -19,7 +19,7 @@ func containsKey(keys []string, key string) bool {
 // historical copies), then exact configurations, then unique continuity.
 // The caller supplies only records owned by one subscription. All lineage is
 // returned so partial responses cannot retain superseded copies as new nodes.
-func (s *svc) remap(olds []oldRow, stage []servers.Record) ([]newRow, string) {
+func (s *svc) remap(olds []oldRow, stage []servers.Record) ([]newRow, int, string) {
 	type entry struct {
 		key, storedKey, cont, rotation, id string
 		rec                                servers.Record
@@ -40,17 +40,17 @@ func (s *svc) remap(olds []oldRow, stage []servers.Record) ([]newRow, string) {
 	for _, old := range olds {
 		e, ok := makeEntry(old.file.rec)
 		if !ok || servers.Validate(old.file.rec, old.file.path) != nil || old.file.id != e.id {
-			return nil, "SERVER_SYNC_CONFLICT"
+			return nil, 0, "SERVER_SYNC_CONFLICT"
 		}
 		oldE = append(oldE, e)
 	}
 	for _, rec := range stage {
 		if _, local := rec["dpi"]; local {
-			return nil, "SERVER_SYNC_DPI_CONFLICT"
+			return nil, 0, "SERVER_SYNC_DPI_CONFLICT"
 		}
 		e, ok := makeEntry(rec)
 		if !ok || jqRaw(sourceOf(rec)["importKey"]) == "" {
-			return nil, "SERVER_SYNC_CONFLICT"
+			return nil, 0, "SERVER_SYNC_CONFLICT"
 		}
 		newE = append(newE, e)
 	}
@@ -60,7 +60,7 @@ func (s *svc) remap(olds []oldRow, stage []servers.Record) ([]newRow, string) {
 	newKeys := map[string]bool{}
 	for _, n := range newE {
 		if newKeys[n.key] {
-			return nil, "SERVER_SYNC_AMBIGUOUS_IDENTITY"
+			return nil, 0, "SERVER_SYNC_AMBIGUOUS_IDENTITY"
 		}
 		newKeys[n.key] = true
 		newRot[n.rotation]++
@@ -99,13 +99,17 @@ func (s *svc) remap(olds []oldRow, stage []servers.Record) ([]newRow, string) {
 			newCont[n.cont] = append(newCont[n.cont], i)
 		}
 	}
+	deferred := make([]bool, len(newE))
 	for cont, ni := range newCont {
 		oi := oldCont[cont]
 		if len(oi) == 0 {
 			continue
 		}
 		if len(oi) != 1 || len(ni) != 1 {
-			return nil, "SERVER_SYNC_AMBIGUOUS_IDENTITY"
+			for _, i := range ni {
+				deferred[i] = true
+			}
+			continue
 		}
 		matches[ni[0]] = oi
 	}
@@ -113,6 +117,9 @@ func (s *svc) remap(olds []oldRow, stage []servers.Record) ([]newRow, string) {
 	out := make([]newRow, 0, len(newE))
 	ids := map[string]bool{}
 	for i, n := range newE {
+		if deferred[i] {
+			continue
+		}
 		row := newRow{key: n.key, cont: n.cont, id: n.id, matchKey: n.key}
 		ms := matches[i]
 		var previous servers.Record
@@ -137,8 +144,12 @@ func (s *svc) remap(olds []oldRow, stage []servers.Record) ([]newRow, string) {
 			for _, j := range ms {
 				_, localDPI := oldE[j].rec["dpi"]
 				if localDPI != chosenDPI {
-					return nil, "SERVER_SYNC_AMBIGUOUS_IDENTITY"
+					deferred[i] = true
+					break
 				}
+			}
+			if deferred[i] {
+				continue
 			}
 			previous = oldE[chosen].rec
 			row.id, row.matchKey = oldE[chosen].id, oldE[chosen].storedKey
@@ -147,7 +158,7 @@ func (s *svc) remap(olds []oldRow, stage []servers.Record) ([]newRow, string) {
 			}
 		}
 		if ids[row.id] {
-			return nil, "SERVER_SYNC_CONFLICT"
+			return nil, 0, "SERVER_SYNC_CONFLICT"
 		}
 		ids[row.id] = true
 		rec := deepCopy(n.rec)
@@ -155,7 +166,7 @@ func (s *svc) remap(olds []oldRow, stage []servers.Record) ([]newRow, string) {
 			var err error
 			rec, err = servers.RefreshDPIRecord(previous, rec)
 			if err != nil {
-				return nil, "SERVER_SYNC_DPI_CONFLICT"
+				return nil, 0, "SERVER_SYNC_DPI_CONFLICT"
 			}
 		}
 		rec["id"] = row.id
@@ -163,5 +174,9 @@ func (s *svc) remap(olds []oldRow, stage []servers.Record) ([]newRow, string) {
 		row.rec = rec
 		out = append(out, row)
 	}
-	return out, ""
+	ambiguities := len(newE) - len(out)
+	if ambiguities > 0 && len(out) == 0 {
+		return nil, 0, "SERVER_SYNC_AMBIGUOUS_IDENTITY"
+	}
+	return out, ambiguities, ""
 }

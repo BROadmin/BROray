@@ -81,9 +81,17 @@ func (s *svc) planNativeRefresh(subID string, stage []servers.Record, enabled bo
 			p.previousName = nameOrID(rec)
 		}
 	}
-	news, code := s.remap(olds, stage)
+	news, ambiguous, code := s.remap(olds, stage)
 	if code != "" {
 		return nil, fail(code, errMap)
+	}
+	if ambiguous > 0 {
+		// No deletion can be justified by a catalog with unresolved identities.
+		policy = "retain-unmatched"
+		p.result.Policy = policy
+		p.result.Accepted = len(news)
+		p.result.Ambiguous = ambiguous
+		p.result.Warnings = append(p.result.Warnings, fmt.Sprintf("Не удалось однозначно сопоставить серверы: %d. Прежние записи для них сохранены.", ambiguous))
 	}
 	finalKeys := map[string]bool{}
 	ids := map[string]bool{}
@@ -185,7 +193,7 @@ func (s *svc) planNativeRefresh(subID string, stage []servers.Record, enabled bo
 	sort.Strings(p.removed)
 	sort.Strings(p.changed)
 	p.result.Total = len(p.final)
-	if p.result.Retained > 0 {
+	if p.result.Retained > 0 && ambiguous == 0 {
 		p.result.Warnings = append(p.result.Warnings, fmt.Sprintf("Сохранено прежних серверов: %d. Ответ разобран не полностью; их отсутствие не подтверждено.", p.result.Retained))
 	}
 	return p, nil
