@@ -53,6 +53,41 @@ func serve(t *testing.T, h http.Handler, method, path, body string, hdr map[stri
 
 var reCookie = regexp.MustCompile(`^BRORAY_SESSION=[0-9a-f]{64}; Path=/; HttpOnly; SameSite=Strict$`)
 
+func TestSessionCookieBrowserTransport(t *testing.T) {
+	testArea(t)
+	tests := []struct {
+		name, upstream, origin, forwarded string
+		secure                            bool
+	}{
+		{name: "HTTPS browser through HTTP relay", upstream: "http://panel.example.test", origin: "https://panel.example.test", secure: true},
+		{name: "direct HTTPS", upstream: "https://panel.example.test", secure: true},
+		{name: "explicit HTTPS proxy", upstream: "http://panel.example.test", forwarded: "https", secure: true},
+		{name: "local HTTP", upstream: "http://192.0.2.9", origin: "http://192.0.2.9"},
+		{name: "unrelated HTTPS origin", upstream: "http://panel.example.test", origin: "https://other.example.test"},
+		{name: "malformed origin", upstream: "http://panel.example.test", origin: "https://panel.example.test invalid"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := web.NewServer(nil, &fakeVerifier{})
+			headers := map[string]string{"Content-Type": "application/json", "Origin": tt.origin, "X-Forwarded-Proto": tt.forwarded}
+			login := serve(t, srv, "POST", tt.upstream+"/api/login.cgi", "{\"login\":\"admin\",\"password\":\"secret\"}", headers, "")
+			response := http.Response{Header: login.header}
+			cookies := response.Cookies()
+			if login.code != http.StatusOK || len(cookies) != 1 || cookies[0].Secure != tt.secure ||
+				!cookies[0].HttpOnly || cookies[0].SameSite != http.SameSiteStrictMode {
+				t.Fatalf("login cookie transport mismatch for status %d, want Secure=%t", login.code, tt.secure)
+			}
+			headers["Cookie"] = cookies[0].Name + "=" + cookies[0].Value
+			logout := serve(t, srv, "POST", tt.upstream+"/api/logout.cgi", "{}", headers, "")
+			response.Header = logout.header
+			deletions := response.Cookies()
+			if logout.code != http.StatusOK || len(deletions) != 1 || deletions[0].Secure != tt.secure || deletions[0].MaxAge >= 0 {
+				t.Fatalf("logout cookie transport mismatch for status %d, want Secure=%t", logout.code, tt.secure)
+			}
+		})
+	}
+}
+
 func TestAuthEndpoints(t *testing.T) {
 	testArea(t)
 	v := &fakeVerifier{}

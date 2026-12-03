@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -311,11 +312,14 @@ func (h *Auth) Require(w http.ResponseWriter, r *http.Request, secure bool) (ses
 	return h.sessions.Lookup(sessionToken(r))
 }
 
-// isSecure reports whether the request arrived over HTTPS (directly or via
-// the KeenDNS proxy, which terminates TLS and forwards plain HTTP).
+// isSecure decides whether to restrict the browser's session cookie to HTTPS.
+// The same-host Origin also covers a TLS relay that omits its protocol header.
 func isSecure(r *http.Request) bool {
-	if r.TLS != nil {
+	if r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
 		return true
 	}
-	return strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+	origin, err := url.Parse(r.Header.Get("Origin"))
+	return err == nil && origin.Scheme == "https" && origin.Host != "" && origin.User == nil &&
+		origin.Path == "" && origin.RawQuery == "" && !origin.ForceQuery && origin.Fragment == "" &&
+		hostOnly(origin.Host) == hostOnly(r.Host)
 }
