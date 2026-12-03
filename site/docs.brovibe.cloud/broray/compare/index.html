@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VPN для Keenetic и Netcraze с Entware — сравнение клиентов</title>
+<meta name="description" content="Сравнение BROray, KeenProxy, XKeen и VPN Routing UI для Keenetic и Netcraze. VLESS, WebUI, подписки, резервирование и маршрутизация по устройствам.">
+<link rel="canonical" href="https://docs.brovibe.cloud/broray/compare/">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+<link rel="shortcut icon" href="/favicon.ico">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site-manifest.json">
+<meta name="theme-color" content="#0d1213">
+<link rel="stylesheet" href="/styles.css?v=20260920-docs-r2">
+</head>
+<body>
+<a class="skip-link" href="#content">Перейти к содержанию</a>
+<header class="site-header">
+  <div class="header-inner">
+    <a class="brand" href="/"><span>BRO</span>vibe Docs</a>
+    <nav class="nav" aria-label="Основная навигация">
+      <a href="/">Главная</a>
+      <a href="/broray/" aria-current="page">BROray</a>
+      <a href="/broray-light/">BROray-Light</a>
+      <a class="nav-channel" href="https://t.me/myBROvibe" target="_blank" rel="noopener noreferrer">Telegram</a>
+      <button class="search-trigger" type="button" data-docs-search>Поиск</button>
+    </nav>
+  </div>
+</header>
+<div class="layout"><aside class="sidebar product-sidebar" aria-label="Разделы документации"><p class="sidebar-title">Документация</p><a href="/broray/">Обзор</a><a href="/broray/start/">Установка</a><a href="/broray/update/">Обновление</a><a href="/broray/webui/">WebUI</a><a href="/broray/scenarios/">Сценарии</a><a href="/broray/maintenance/">Обслуживание</a><a href="/broray/faq/">FAQ</a><a href="/broray/troubleshooting/">Решение проблем</a><a href="/broray/releases/">История версий</a><a href="/broray/reference/">Справочник</a><a href="/broray/compare/" aria-current="page">Сравнение клиентов</a><a class="sidebar-channel" href="https://t.me/myBROvibe" target="_blank" rel="noopener noreferrer">Telegram @myBROvibe ↗</a></aside>
+<main class="content" id="content">
+<section class="page-hero">
+<div><p class="eyebrow">Выбор решения</p>
+<h1>Как выбрать VPN-клиент для Keenetic и Netcraze</h1>
+<p class="lead">BROray — клиент Xray с веб-интерфейсом для Keenetic и Netcraze с Entware. Подходит, если нужно подключить VLESS-подписку, направить выбранные сайты через VPN и настроить автоматический резерв. Для работы нужен ключ сервера или подписка.</p>
+<div class="link-list"><a href="/broray/start/">Установить BROray</a> <a href="/broray/reference/#verified-models">Проверенные модели и сценарии</a></div>
+</div></section>
+<nav aria-label="На этой странице"><div class="link-list">
+<a href="#choose">Какой результат нужен</a> <a href="#comparison">Сравнение</a> <a href="#requirements">Требования</a> <a href="#first-connection">Первое подключение</a> <a href="#sources">Источники</a>
+</div></nav>
+
+<h2 id="choose">Какой результат нужен</h2>
+<ul>
+<li><strong>VLESS-подписка и резерв из одного интерфейса.</strong> BROray помогает импортировать подписку, выбрать активный сервер, настроить маршруты и сохранить резерв.</li>
+<li><strong>Несколько независимых выходов и правила по устройствам.</strong> KeenProxy позволяет назначать группам разные подключения. VPN Routing UI позволяет направить отдельное устройство через выбранный ProxyN.</li>
+<li><strong>Своя конфигурация Xray или Mihomo.</strong> XKeen даёт управление ядрами и политиками из терминала. Если переходите на BROray, проверьте, какие параметры импортируются, и добавьте правила, нужные для этой сети.</li>
+</ul>
+
+<h2 id="comparison">Сравнение четырёх клиентов</h2>
+<div class="table-wrap" role="region" aria-label="Сравнение клиентов" tabindex="0">
+<table style="min-width: 760px"><caption>Возможности клиентов на Keenetic и Netcraze</caption>
+<thead><tr><th scope="col">Критерий</th><th scope="col">BROray</th><th scope="col">KeenProxy</th><th scope="col">XKeen</th><th scope="col">VPN Routing UI</th></tr></thead>
+<tbody><tr><th scope="row">Первый запуск</th><td>Двухстрочная установка с проверкой SHA‑256, затем мастер</td><td>Установщик Entware, вход в панель по токену и настройка подключения</td><td>Установка и настройка с терминала, автоматическая установка доступна</td><td>Установка из GitHub, затем локальная панель</td></tr>
+<tr><th scope="row">Управление</th><td>WebUI для подписок, серверов, маршрутов и обслуживания</td><td>WebUI с черновиком правил, предпросмотром и применением</td><td>Терминал и конфигурации Xray или Mihomo, внешние панели доступны отдельно</td><td>Локальный WebUI для профилей, DNS-групп и ProxyN</td></tr>
+<tr><th scope="row">Подключения</th><td>Ядро Xray. Импорт VLESS и других поддерживаемых профилей</td><td>Встроенный sing-box, WireGuard, AmneziaWG, TrustTunnel и интерфейсы роутера</td><td>Выбор Xray или Mihomo</td><td>Поддержка Xray и sing-box, импорт ссылок</td></tr>
+<tr><th scope="row">Подписки</th><td>Импорт и расписание в BROray. Изменения рабочего профиля могут ждать применения</td><td>Импорт подписок и выбор серверов из ленты</td><td>Зависит от выбранного ядра и конфигурации; штатный менеджер подписок не подтверждён</td><td>Импорт отдельных ссылок; менеджер подписок не подтверждён</td></tr>
+<tr><th scope="row">Домены и IP</th><td>Готовые и свои наборы, домены, IP и Geo</td><td>Правила по доменам, адресам, странам и группам</td><td>Правила ядра, DNS, Geo и IPSet</td><td>DNS-группы с направлением через ProxyN или напрямую</td></tr>
+<tr><th scope="row">Назначение по устройствам</th><td>BROray управляет одним активным Xray-выходом. Независимые туннели для устройств в приложении не предусмотрены</td><td>Разные подключения для групп и устройств. Отдельно можно привязать группы правил к профилям KeeneticOS</td><td>Политики Keenetic и правила ядра; распределение по разным выходам настраивается в конфигурации</td><td>Отдельному LAN-клиенту можно назначить маршрут через выбранный ProxyN</td></tr>
+<tr><th scope="row">Резервирование</th><td>Основной сервер и до двух резервных, проверка состава и автоматическое переключение</td><td>Цепочки резерва для подключений</td><td>Балансировка Xray по задержке или скорости. Схема резерва задаётся в конфигурации ядра</td><td>Диагностика ProxyN и действия восстановления; автоматический резерв не подтверждён</td></tr>
+<tr><th scope="row">Обновление</th><td>Подписанный Stable, проверка SHA‑256, расписание и откат</td><td>Установка и откат из панели, расписание, проверка SHA‑256 файлов</td><td>Обновление компонентов из терминала, каналы Stable и Dev</td><td>Обновление из GitHub по кнопке в UI</td></tr>
+</tbody></table></div>
+<p>Сравнение касается функций, подтверждённых в руководствах и описаниях выпусков. Совместимость ядра, TPROXY, UDP и IPv6 зависит от модели и прошивки.</p>
+
+<h2 id="requirements">Требования BROray</h2>
+<p>Нужны совместимый Keenetic или Netcraze, работающий Entware, компонент KeeneticOS «Клиент прокси», доступ к терминалу Entware для первой установки и ключ сервера или подписка. Повседневные операции выполняются через WebUI. <a href="/broray/reference/#requirements">Компоненты и требования</a> · <a href="/broray/reference/#verified-models">Проверки на роутере и в эмуляторе</a>.</p>
+
+<h2 id="first-connection">Что проверить после установки</h2>
+<ol>
+<li>Используйте <a href="/broray/start/">текущую команду чистой установки</a>. Для BROray версии 3.5.0 или новее откройте <a href="/broray/update/">обновление через WebUI</a>.</li>
+<li>В «Быстрой настройке» добавьте ключ или подписку и подключите выбранный сервер.</li>
+<li>На странице «Серверы» нажмите «Проверить» у активного подключения. Откройте HTTPS-сайт с устройства за роутером. Если нужен автоматический переход на запасной сервер, сохраните состав в карточке «Автовыбор и резервирование» и проверьте сохранённый резерв.</li>
+</ol>
+<p><a href="/broray/webui/#setup">Быстрая настройка</a> · <a href="/broray/webui/#servers">Подключение и резервирование</a></p>
+
+<h2 id="sources">Дата сверки и источники</h2>
+<p>3 декабря 2026. BROray 3.5.11-r21, KeenProxy 0.14.4, XKeen 2.1 от JamesZero, VPN Routing UI по коммиту 4a9f518.</p>
+<ul>
+<li><a href="https://github.com/BROadmin/BROray/releases/tag/v3.5.11">Релиз BROray</a> · <a href="/broray/webui/">Руководство BROray</a> · <a href="https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.11-VERIFICATION.md">Сводка испытаний</a>.</li>
+<li><a href="https://ordo-systems.github.io/keen-proxy/releases/0.14.4/">Релиз KeenProxy</a> · <a href="https://ordo-systems.github.io/keen-proxy/user-guide/">Руководство KeenProxy</a> · <a href="https://ordo-systems.github.io/keen-proxy/releases/0.14.1/">Политики NDMS</a> · <a href="https://ordo-systems.github.io/keen-proxy/threat-model/">Проверка обновлений KeenProxy</a>.</li>
+<li><a href="https://github.com/jameszeroX/XKeen/releases/tag/2.1">Релиз XKeen</a> · <a href="https://github.com/jameszeroX/XKeen/wiki/Configuration">Настройка XKeen</a>.</li>
+<li><a href="https://github.com/sc113/vpn-routing-ui/blob/4a9f51808bb1f7bd3093ed555395d09e3fc5c6a4/README.md">Документация VPN Routing UI</a>.</li>
+</ul>
+</main></div>
+<footer class="site-footer"><div class="footer-inner">
+<span>BROvibe Docs · BROray · Сравнение клиентов</span>
+<div class="link-list footer-links"><a href="https://t.me/myBROvibe" target="_blank" rel="noopener noreferrer">Telegram @myBROvibe</a><a href="#content">Наверх ↑</a></div>
+</div></footer>
+<script src="/site.js?v=20261203-compare"></script>
+</body></html>

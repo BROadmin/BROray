@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Справочник BROray 3.5.10</title>
+<title>Справочник BROray 3.5.11</title>
 <meta name="description" content="Требования, архитектуры, версии компонентов и важные особенности выпуска.">
 <link rel="canonical" href="https://docs.brovibe.cloud/broray/reference/">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
@@ -31,7 +31,7 @@
 <div class="layout"><aside class="sidebar product-sidebar" aria-label="Разделы документации"><p class="sidebar-title">Документация</p><a href="/broray/">Обзор</a><a href="/broray/start/">Установка</a><a href="/broray/update/">Обновление</a><a href="/broray/webui/">WebUI</a><a href="/broray/scenarios/">Сценарии</a><a href="/broray/maintenance/">Обслуживание</a><a href="/broray/faq/">FAQ</a><a href="/broray/troubleshooting/">Решение проблем</a><a href="/broray/releases/">История версий</a><a href="/broray/reference/" aria-current="page">Справочник</a><a class="sidebar-channel" href="https://t.me/myBROvibe" target="_blank" rel="noopener noreferrer">Telegram @myBROvibe ↗</a></aside>
 <main class="content" id="content">
 <style>.content [id]{scroll-margin-top:6rem}@media(max-width:760px){.content [id]{scroll-margin-top:13rem}}</style>
-<section class="page-hero"><div><p class="eyebrow">BROray · 3.5.10-r20 · Stable</p><h1>Справочник BROray 3.5.10</h1><p class="lead">Требования, архитектуры, версии компонентов и важные особенности выпуска.</p></div></section>
+<section class="page-hero"><div><p class="eyebrow">BROray · 3.5.11-r21 · Stable</p><h1>Справочник BROray 3.5.11</h1><p class="lead">Требования, архитектуры, версии компонентов и важные особенности выпуска.</p></div></section>
 <h2 id="requirements">Требования</h2>
 
 <ul><li>Keenetic или Netcraze с работающим Entware и подходящей архитектурой.</li><li>Рабочий /opt и не менее 60 МиБ свободного места перед установкой.</li><li>Root-доступ к Entware для установки и администратор Keenetic для WebUI.</li><li>Интернет, корректное время и HTTPS-доступ к GitHub и источникам каталогов.</li><li>Возможности ProxyN и KeenDNS в установленной прошивке: наличие UDP проверяется отдельно.</li></ul>
@@ -63,11 +63,23 @@
 <p>Для r20 на KN-1811 и NC-1812 проверены установка и работа резервирования, HTTPS и UDP через VPN. Пакеты для четырёх архитектур проверены отдельно. Указанные в таблице испытания других моделей относятся к разным выпускам BROray.</p>
 <p>Основание групп KN-моделей — <a href="https://support.keenetic.com/hero/kn-1011/en/69806-installation-of-the-asterisk-ip-pbx-opkg-package.html">таблица архитектур производителя</a>. Для NC-1812 архитектура aarch64 подтверждена непосредственно на устройстве при чистой установке 3.5.0. Проверка номера модели не отменяет требований к свободному месту, Entware и компонентам прошивки. <a href="/broray/update/">Обновление через WebUI</a>.</p>
 
+<section id="verified-models" aria-labelledby="verified-models-title">
+<h2 id="verified-models-title">Что проверено в BROray 3.5.11</h2>
+<p>Результаты относятся к сборке 3.5.11-r21. Модель и прошивка указаны по идентификации физического стенда от 2 декабря. Подготовка пакета для архитектуры и проверка VPN на конкретной модели — отдельные испытания.</p>
+<div class="table-wrap" role="region" aria-label="Проверенные стенды" tabindex="0"><table>
+<thead><tr><th scope="col">Модель</th><th scope="col">Прошивка</th><th scope="col">Архитектура</th><th scope="col">Версия</th><th scope="col">Сценарий</th><th scope="col">Стенд и дата</th><th scope="col">Материалы</th></tr></thead>
+<tbody>
+<tr><th scope="row">Keenetic Peak KN-2710</th><td>5.02.B.5.0-4</td><td>ARM64</td><td>3.5.11-r21</td><td>Установка подписанной сборки, сохранение настроек и восстановление VPN. Совместное применение новых GeoIP, GeoSite и параметров профиля подписки проверили в отдельном тестовом экземпляре.</td><td>Физический роутер, 3 декабря 2026</td><td><a href="https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.11-VERIFICATION.md#физический-роутер">Результаты на роутере</a></td></tr>
+<tr><th scope="row">Эмуляция и проверка пакетов</th><td>—</td><td>ARM64, ARMv7, MIPS и MIPSEL</td><td>3.5.11-r21</td><td>Проверка точных пакетов и прямого обновления с 3.5.0. Для ARM64 отдельно проверены чистая установка и резервный источник с публичными файлами.</td><td>Эмуляция и проверка пакетов, 2–3 декабря 2026</td><td><a href="https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.11-VERIFICATION.md#проверка-пакетов-и-эмуляция">Результаты в эмуляции</a></td></tr>
+</tbody></table></div>
+<p><a href="/broray/compare/">Как выбрать VPN-клиент для Keenetic или Netcraze</a></p>
+</section>
+
 <h2 id="xray">Xray и совместимость</h2>
 
 <p>При первой установке используется закреплённая версия <strong>26.11.9</strong>. Официальные версии выбираются на странице Xray. Архивы загружаются из XTLS/Xray-core с проверкой SHA-256; перед установкой пользователь видит совместимость с BROray. Для aarch64 на KN-1811 проверены HTTPS и UDP с 26.11.9; прежние результаты 26.10.31 и 26.10.21 сохранены. Это не означает аппаратную проверку всех протоколов на всех моделях. Для других архитектур смотрите конкретные сведения в реестре испытаний интерфейса.</p>
 
-<h2 id="protocols">Форматы импорта BROray 3.5.10</h2><div class="table-wrap"><table><thead><tr><th>Формат</th><th>Применение</th></tr></thead><tbody><tr><td>Ссылки сервера</td><td>Один или несколько URI вручную либо список в подписке.</td></tr><tr><td>Xray JSON</td><td>Outbound, полный профиль или допустимый массив; вручную — ровно один клиентский узел.</td></tr><tr><td>Clash/Mihomo YAML/JSON</td><td>Объект сервера или документ proxies; вручную — один сервер. DNS, rules и группы прокси BROray не заменяются.</td></tr><tr><td>WireGuard / AmneziaWG</td><td>Клиентский INI, поддержанные vpn:// и клиентские контейнеры Amnezia. AmneziaWG сохраняется без исполнения.</td></tr><tr><td>XDRIVE / MASQUE</td><td>Родной JSON и реализованные преобразования; требуется совместимый Xray 26.11.9 или новее.</td></tr><tr><td>Другие зарегистрированные Clash-типы</td><td>Например TUIC, Hysteria1, Snell, OpenVPN: проверенный типизированный исходник сохраняется приватно без подключения. Это не поддержка исполнения. MTProto и неизвестные имена не становятся поддержанными.</td></tr></tbody></table></div>
+<h2 id="protocols">Форматы импорта BROray 3.5.11</h2><div class="table-wrap"><table><thead><tr><th>Формат</th><th>Применение</th></tr></thead><tbody><tr><td>Ссылки сервера</td><td>Один или несколько URI вручную либо список в подписке.</td></tr><tr><td>Xray JSON</td><td>Outbound, полный профиль или допустимый массив; вручную — ровно один клиентский узел.</td></tr><tr><td>Clash/Mihomo YAML/JSON</td><td>Объект сервера или документ proxies; вручную — один сервер. DNS, rules и группы прокси BROray не заменяются.</td></tr><tr><td>WireGuard / AmneziaWG</td><td>Клиентский INI, поддержанные vpn:// и клиентские контейнеры Amnezia. AmneziaWG сохраняется без исполнения.</td></tr><tr><td>XDRIVE / MASQUE</td><td>Родной JSON и реализованные преобразования; требуется совместимый Xray 26.11.9 или новее.</td></tr><tr><td>Другие зарегистрированные Clash-типы</td><td>Например TUIC, Hysteria1, Snell, OpenVPN: проверенный типизированный исходник сохраняется приватно без подключения. Это не поддержка исполнения. MTProto и неизвестные имена не становятся поддержанными.</td></tr></tbody></table></div>
 <p>Наличие протокола в Xray не означает поддержку его импорта в BROray. JSON-профиль не переносится целиком: импортируются поддержанные параметры серверов. <a href="https://github.com/BROadmin/BROray/blob/main/docs/PROTOCOL-SUPPORT.md">Полная матрица и ограничения</a>.</p>
 
 <h2 id="components">Независимое обслуживание</h2>
@@ -82,7 +94,7 @@
 
 <h2 id="signature">Подпись и исходники</h2>
 
-<p>Открытый ключ канала 3.5: <code>16FE8A3DA9ED98DC</code>. Закрытый ключ пользователю не нужен. <a href="https://github.com/BROadmin/BROray/releases/tag/v3.5.10">Архивы 3.5.10</a> · <a href="https://github.com/BROadmin/BROray/tree/v3.5.10">Исходники v3.5.10</a> · <a href="https://api.brovibe.cloud/releases/broray/channels/stable/manifest.json">Манифест Stable</a> · <a href="https://api.brovibe.cloud/releases/broray/channels/stable/manifest.json.sig">Подпись</a>. История 3.2 и её канал сохранены; её обновитель не используется для перехода на 3.5.</p>
+<p>Открытый ключ канала 3.5: <code>16FE8A3DA9ED98DC</code>. Закрытый ключ пользователю не нужен. <a href="https://github.com/BROadmin/BROray/releases/tag/v3.5.11">Архивы 3.5.11</a> · <a href="https://github.com/BROadmin/BROray/tree/v3.5.10">Исходники v3.5.10</a> · <a href="https://api.brovibe.cloud/releases/broray/channels/stable/manifest.json">Манифест Stable</a> · <a href="https://api.brovibe.cloud/releases/broray/channels/stable/manifest.json.sig">Подпись</a>. История 3.2 и её канал сохранены; её обновитель не используется для перехода на 3.5.</p>
 
 <h2 id="policies">Политики выпуска</h2>
 
@@ -93,5 +105,5 @@
 <span>BROvibe Docs · BROray · Справочник</span>
 <div class="link-list footer-links"><a href="https://t.me/myBROvibe" target="_blank" rel="noopener noreferrer">Telegram @myBROvibe</a><a href="#content">Наверх ↑</a></div>
 </div></footer>
-<script src="/site.js?v=20261201-r20"></script>
+<script src="/site.js?v=20261203-compare"></script>
 </body></html>
