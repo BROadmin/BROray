@@ -600,6 +600,7 @@ func (s *svc) syncCatalogCommit(ctx context.Context, subID string, stage []serve
 	}
 
 	var written []*writeEntry
+	var reserveBefore []byte
 	rollback := func(cause error) (*syncResult, error) {
 		transaction, e := reserve.TransactionPending(context.WithoutCancel(ctx), s.d.Root)
 		if e != nil || transaction || !allowed() || !p.active.unchanged() || errors.Is(cause, compat.ErrReserveTransactionPending) {
@@ -627,6 +628,20 @@ func (s *svc) syncCatalogCommit(ctx context.Context, subID string, stage []serve
 		if !verify(p.active) {
 			return pending(errors.Join(cause, errors.New("catalog rollback membership unconfirmed")))
 		}
+		if len(reserveBefore) != 0 && p.result.Impact == "removed-replaced" && errors.Is(cause, compat.ErrXrayCandidateRejected) {
+			stillEnabled, _, err := servers.SourceReserveRoster(s.d)
+			if err != nil {
+				return pending(errors.Join(cause, err))
+			}
+			if !stillEnabled {
+				if err := s.stageRolledBackSourceReserve(preparedSnapshot, subID, p.active, reserveBefore); err != nil {
+					return pending(errors.Join(cause, err))
+				}
+				if !verify(p.active) {
+					return pending(errors.Join(cause, errors.New("catalog changed while handing off reserve rearm")))
+				}
+			}
+		}
 		if e := cleanup(); e != nil {
 			return pending(errors.Join(cause, e))
 		}
@@ -636,7 +651,6 @@ func (s *svc) syncCatalogCommit(ctx context.Context, subID string, stage []serve
 		return rollback(errors.New("source snapshot changed before owner preparation"))
 	}
 	var restoreReserve compat.SourceRefreshReserveRestore
-	var reserveBefore []byte
 	allReserveMembersRemoved := false
 	if protected && apply == nil && enabled && p.result.Policy == "replace" && len(p.changed) > 0 && s.d.Svc.ServersCaptureSourceRefreshReserve != nil {
 		restoreReserve, err = s.d.Svc.ServersCaptureSourceRefreshReserve(ctx)
@@ -651,7 +665,7 @@ func (s *svc) syncCatalogCommit(ctx context.Context, subID string, stage []serve
 			allReserveMembersRemoved = wasEnabled && len(roster) > 0 && slices.IndexFunc(roster, func(id string) bool {
 				return !slices.Contains(p.removed, id)
 			}) == -1
-			if wasEnabled && !allReserveMembersRemoved && preparedSnapshot != nil {
+			if wasEnabled && preparedSnapshot != nil {
 				prefs, err := readDeletionImageLimit(profileRecoveryPreferences(s.d), false, 4096)
 				if err != nil {
 					return rollback(err)
@@ -772,6 +786,7 @@ func (s *svc) syncCatalogCommit(ctx context.Context, subID string, stage []serve
 		// The native owner selected the replacement before pruning the
 		// obsolete catalog. An empty old roster has no reserve to rearm.
 		restoreReserve = nil
+		reserveBefore = nil
 		p.result.Warnings = append(p.result.Warnings, "Резервирование отключено: все серверы состава удалены из подписки. Настройте новый состав на странице «Серверы».")
 	}
 	keep := map[string]bool{}
@@ -842,12 +857,7 @@ func (s *svc) syncCatalogCommit(ctx context.Context, subID string, stage []serve
 		}
 	}
 	if publication.ReservePending && len(publication.ReserveBefore) != 0 {
-		image, err := readDeletionImageLimit(s.sourceRefreshPublicationPath(), false, sourceRefreshPublicationLimit)
-		want, marshalErr := json.Marshal(publication)
-		if err != nil || marshalErr != nil || !bytes.Equal(image.raw, want) {
-			return pending(errors.Join(err, marshalErr, compat.ErrSourceSyncRecoveryPending))
-		}
-		staged, err := servers.StageSourceReserveRearm(s.d, compat.SHA256Hex(image.raw), publication.ReserveBefore)
+		staged, err := s.stageSourceRefreshRearm(publication)
 		if err != nil {
 			return pending(err)
 		}

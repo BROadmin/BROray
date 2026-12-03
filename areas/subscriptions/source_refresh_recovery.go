@@ -1,8 +1,10 @@
 package subscriptions
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"time"
@@ -124,6 +126,38 @@ func (s *svc) writeSourceRefreshPublication(p sourceRefreshPublication) error {
 		return compat.ErrSourceSyncRecoveryPending
 	}
 	return platform.WriteFileAtomicNoFollow(s.sourceRefreshPublicationPath(), data, 0600)
+}
+
+func (s *svc) stageSourceRefreshRearm(p sourceRefreshPublication) (bool, error) {
+	image, err := readDeletionImageLimit(s.sourceRefreshPublicationPath(), false, sourceRefreshPublicationLimit)
+	want, marshalErr := json.Marshal(p)
+	if err != nil || marshalErr != nil || !bytes.Equal(image.raw, want) {
+		return false, errors.Join(err, marshalErr, compat.ErrSourceSyncRecoveryPending)
+	}
+	return servers.StageSourceReserveRearm(s.d, compat.SHA256Hex(image.raw), p.ReserveBefore)
+}
+
+// The old catalog has been restored. Before retiring its marker, save a proof
+// of that exact settled state so the existing reserve worker can resume safely.
+func (s *svc) stageRolledBackSourceReserve(prepared []byte, subID string, active deletionImage, before []byte) error {
+	var p sourceRefreshPublication
+	if err := json.Unmarshal(prepared, &p.sourceRefreshPrepared); err != nil || p.SourceID != subID {
+		return errors.Join(err, compat.ErrSourceSyncRecoveryPending)
+	}
+	members, err := s.deletionMembers(subID)
+	if err != nil {
+		return err
+	}
+	p.Snapshot, err = s.sourceRefreshSnapshot(subID, active, members)
+	if err != nil {
+		return err
+	}
+	p.ReservePending, p.ReserveBefore = true, before
+	if err := s.writeSourceRefreshPublication(p); err != nil {
+		return err
+	}
+	_, err = s.stageSourceRefreshRearm(p)
+	return err
 }
 
 func (s *svc) planSourceRefreshPublication(prepared []byte, target string, active deletionImage, final []servers.Record,
