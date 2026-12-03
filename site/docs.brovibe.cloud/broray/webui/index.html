@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>WebUI BROray</title>
-<meta name="description" content="Возможности WebUI BROray 3.5.10 по страницам. Подключение, резервирование VPN, маршруты, диагностика и обслуживание.">
+<meta name="description" content="Возможности WebUI BROray 3.5.11 по страницам. Подключение, резервирование VPN, маршруты, диагностика и обслуживание.">
 <link rel="canonical" href="https://docs.brovibe.cloud/broray/webui/">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
@@ -31,7 +31,7 @@
 <div class="layout"><aside class="sidebar product-sidebar" aria-label="Разделы документации"><p class="sidebar-title">Документация</p><a href="/broray/">Обзор</a><a href="/broray/start/">Установка</a><a href="/broray/update/">Обновление</a><a href="/broray/webui/" aria-current="page">WebUI</a><a href="/broray/scenarios/">Сценарии</a><a href="/broray/maintenance/">Обслуживание</a><a href="/broray/faq/">FAQ</a><a href="/broray/troubleshooting/">Решение проблем</a><a href="/broray/releases/">История версий</a><a href="/broray/reference/">Справочник</a><a class="sidebar-channel" href="https://t.me/myBROvibe" target="_blank" rel="noopener noreferrer">Telegram @myBROvibe ↗</a></aside>
 <main class="content" id="content">
 <style>.content [id]{scroll-margin-top:6rem}@media(max-width:760px){.content [id]{scroll-margin-top:13rem}}</style>
-<section class="page-hero"><div><p class="eyebrow">BROray · 3.5.10-r20 · Stable</p><h1>WebUI BROray</h1><p class="lead">Как подключить VPN и что можно сделать на каждой странице BROray 3.5.10.</p></div></section><p><a href="/broray/releases/3.5.10/">Быстрая настройка, Premium и фоновые обновления в 3.5.10</a></p><p><a href="https://github.com/BROadmin/BROray/blob/main/docs/USER-GUIDE-3.5.9.md">Архивные скриншоты 3.5.9</a> · <a href="https://github.com/BROadmin/BROray/releases/download/v3.5.9/broray-3.5.9-guide.zip">Архивный офлайн-гайд 3.5.9</a> · <a href="https://github.com/BROadmin/BROray/releases/tag/v3.5.10">Релиз на GitHub</a></p>
+<section class="page-hero"><div><p class="eyebrow">BROray · 3.5.11-r21 · Stable</p><h1>WebUI BROray</h1><p class="lead">Как подключить VPN и что можно сделать на каждой странице BROray 3.5.11.</p></div></section><p><a href="/broray/releases/3.5.10/">Быстрая настройка, Premium и фоновые обновления в 3.5.10</a></p><p><a href="https://github.com/BROadmin/BROray/blob/main/docs/USER-GUIDE-3.5.9.md">Архивные скриншоты 3.5.9</a> · <a href="https://github.com/BROadmin/BROray/releases/download/v3.5.9/broray-3.5.9-guide.zip">Архивный офлайн-гайд 3.5.9</a> · <a href="https://github.com/BROadmin/BROray/releases/tag/v3.5.10">Релиз на GitHub</a></p>
 <nav aria-label="На этой странице"><div class="link-list">
 <a href="#login">Вход и навигация</a>
 <a href="#home">Главная</a>
@@ -58,7 +58,7 @@
 
 <p>Для доступа по внешнему адресу сначала <a href="https://docs.brovibe.cloud/broray/start/#remote-webui">настройте публикацию через KeenDNS</a>. Если после обновления браузер показывает старый интерфейс, <a href="https://docs.brovibe.cloud/broray/troubleshooting/#stale-cache">обновите страницу без кеша</a>.</p>
 
-<h2 id="home">Главная</h2>
+<h2 id="home">Главная</h2><p>Главная объясняет подтверждённые сбои и показывает ресурсы роутера. Видны свободное место Entware, оперативная память, загрузка процессора и ядер, приём и передача через WAN, время замера.</p>
 
 <p>Проверьте состояние активного сервера, последнюю проверку качества и состояние Xray. Здесь же видны сводки по подпискам, DNS-over-TLS, маршрутам, интерфейсу Keenetic и самому BROray. Откройте нужный раздел для настройки или диагностики. Обратите внимание на время проверки, если приложение сообщает, что данные устарели.</p>
 
@@ -91,7 +91,7 @@
 
 <p>Используйте блок <strong>Обход DPI</strong> в карточке нужного профиля. Возможность зависит от транспорта и параметров TLS или REALITY. Если профиль не поддерживается, карточка это показывает. При изменении дождитесь завершения операции. Здесь же доступна команда <strong>Проверить состояние</strong>. Если применение не проходит проверку, BROray пытается вернуть предыдущую конфигурацию.</p>
 
-<h2 id="subscriptions">Подписки</h2>
+<h2 id="subscriptions">Подписки</h2><p>По результату обновления подписки видно, какие серверы остались в каталоге и что произошло с активным профилем и резервом. Новые параметры работающего профиля могут ожидать применения.</p>
 
 <ul>
 <li><strong>Добавить подписку</strong> сохраняет название и ссылку провайдера. Поддерживаются списки URI и Base64, Xray JSON, Clash/Mihomo и другие совместимые клиентские форматы. Кнопка <strong>Обновить</strong> загружает актуальные серверы, <strong>Серверы</strong> открывает их список, <strong>Изменить</strong> меняет параметры подписки.</li>
@@ -177,7 +177,7 @@
 <h2 id="operations">BROray</h2>
 
 <ul>
-<li><strong>Обновление приложения.</strong> Нажмите <strong>Проверить обновление</strong>. Для любой установленной версии от 3.5.0 до 3.5.9 WebUI предложит <strong>Установить обновление</strong>. Если уже установлена 3.5.10 более ранней ревизии, выберите <strong>Переустановить текущую версию</strong> и затем проверьте, что в карточке указана ревизия <strong>r20</strong>. <a href="/broray/update/#reinstall-3510">Порядок перехода</a>.</li>
+<li><strong>Обновление приложения.</strong> С версии 3.5.0 и новее откройте <a href="/broray/update/">инструкцию обновления</a>. <a href="/broray/update/#auto-update">Режимы автообновления</a>.</li>
 <li><strong>Безопасная очистка.</strong> Нажмите <strong>Проверить очистку</strong>, посмотрите список и объём, затем подтвердите <strong>Очистить</strong>, пока результат проверки действителен. BROray сохраняет активную версию, последнюю версию для отката и защищённые копии. Одинаковые файлы GeoIP и GeoSite могут храниться в одном экземпляре с сохранением истории отката.</li>
 <li><strong>Резервная копия настроек.</strong> Скачайте копию перед обновлением или переносом настроек. Для файла можно задать пароль. Перед восстановлением загрузите файл и прочитайте предварительный результат. Отмена импорта доступна, когда сохранена предыдущая проверенная копия.</li>
 <li><strong>Операции и журнал.</strong> В очереди видны ожидающие, выполняемые и завершённые задания. Если операция ожидает выполнения, проверьте очередь перед повторным нажатием. Фоновую работу можно остановить и возобновить. Чтобы посмотреть события, откройте <strong>Журнал BROray → Показать журнал</strong>. При необходимости скачайте диагностический отчёт.</li>
