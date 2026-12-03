@@ -1,7 +1,9 @@
 # BROray
 
 
-**BROray — клиент Xray и менеджер сетевых политик для Keenetic.** Серверы, подписки, маршруты, DNS-over-TLS и обслуживание в знакомом WebUI. Развиваем тот же BROray и делаем его удобнее.
+**BROray — клиент Xray с веб-интерфейсом для Keenetic и Netcraze с Entware.** Подходит, если нужно подключить VLESS-подписку, направить выбранные сайты через VPN и настроить автоматический резерв. Для работы нужен ключ сервера или подписка.
+
+[Как выбрать VPN-клиент](https://docs.brovibe.cloud/broray/compare/) · [Проверенные модели и сценарии](https://docs.brovibe.cloud/broray/reference/#verified-models)
 
 
 **Текущий выпуск — BROray 3.5.11-r21 в Stable.** [Манифест Stable](https://api.brovibe.cloud/releases/broray/channels/stable/manifest.json) · [Руководство по выпуску](docs/RELEASE-3.5.11.md) · [Релиз на GitHub](https://github.com/BROadmin/BROray/releases/tag/v3.5.11)

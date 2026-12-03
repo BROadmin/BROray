@@ -63,6 +63,18 @@
 <p>Для r20 на KN-1811 и NC-1812 проверены установка и работа резервирования, HTTPS и UDP через VPN. Пакеты для четырёх архитектур проверены отдельно. Указанные в таблице испытания других моделей относятся к разным выпускам BROray.</p>
 <p>Основание групп KN-моделей — <a href="https://support.keenetic.com/hero/kn-1011/en/69806-installation-of-the-asterisk-ip-pbx-opkg-package.html">таблица архитектур производителя</a>. Для NC-1812 архитектура aarch64 подтверждена непосредственно на устройстве при чистой установке 3.5.0. Проверка номера модели не отменяет требований к свободному месту, Entware и компонентам прошивки. <a href="/broray/update/">Обновление через WebUI</a>.</p>
 
+<section id="verified-models" aria-labelledby="verified-models-title">
+<h2 id="verified-models-title">Что проверено в BROray 3.5.11</h2>
+<p>Результаты относятся к сборке 3.5.11-r21. Модель и прошивка указаны по идентификации физического стенда от 2 декабря. Подготовка пакета для архитектуры и проверка VPN на конкретной модели — отдельные испытания.</p>
+<div class="table-wrap" role="region" aria-label="Проверенные стенды" tabindex="0"><table>
+<thead><tr><th scope="col">Модель</th><th scope="col">Прошивка</th><th scope="col">Архитектура</th><th scope="col">Версия</th><th scope="col">Сценарий</th><th scope="col">Стенд и дата</th><th scope="col">Материалы</th></tr></thead>
+<tbody>
+<tr><th scope="row">Keenetic Peak KN-2710</th><td>5.02.B.5.0-4</td><td>ARM64</td><td>3.5.11-r21</td><td>Установка подписанной сборки, сохранение настроек и восстановление VPN. Совместное применение новых GeoIP, GeoSite и параметров профиля подписки проверили в отдельном тестовом экземпляре.</td><td>Физический роутер, 3 декабря 2026</td><td><a href="https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.11-VERIFICATION.md#физический-роутер">Результаты на роутере</a></td></tr>
+<tr><th scope="row">Эмуляция и проверка пакетов</th><td>—</td><td>ARM64, ARMv7, MIPS и MIPSEL</td><td>3.5.11-r21</td><td>Проверка точных пакетов и прямого обновления с 3.5.0. Для ARM64 отдельно проверены чистая установка и резервный источник с публичными файлами.</td><td>Эмуляция и проверка пакетов, 2–3 декабря 2026</td><td><a href="https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.11-VERIFICATION.md#проверка-пакетов-и-эмуляция">Результаты в эмуляции</a></td></tr>
+</tbody></table></div>
+<p><a href="/broray/compare/">Как выбрать VPN-клиент для Keenetic или Netcraze</a></p>
+</section>
+
 <h2 id="xray">Xray и совместимость</h2>
 
 <p>При первой установке используется закреплённая версия <strong>26.11.9</strong>. Официальные версии выбираются на странице Xray. Архивы загружаются из XTLS/Xray-core с проверкой SHA-256; перед установкой пользователь видит совместимость с BROray. Для aarch64 на KN-1811 проверены HTTPS и UDP с 26.11.9; прежние результаты 26.10.31 и 26.10.21 сохранены. Это не означает аппаратную проверку всех протоколов на всех моделях. Для других архитектур смотрите конкретные сведения в реестре испытаний интерфейса.</p>
@@ -93,5 +105,5 @@
 <span>BROvibe Docs · BROray · Справочник</span>
 <div class="link-list footer-links"><a href="https://t.me/myBROvibe" target="_blank" rel="noopener noreferrer">Telegram @myBROvibe</a><a href="#content">Наверх ↑</a></div>
 </div></footer>
-<script src="/site.js?v=20261201-r20"></script>
+<script src="/site.js?v=20261203-compare"></script>
 </body></html>
