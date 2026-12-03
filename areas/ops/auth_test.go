@@ -88,6 +88,53 @@ func TestSessionCookieBrowserTransport(t *testing.T) {
 	}
 }
 
+func TestSessionCookieRequestedSecure(t *testing.T) {
+	testArea(t)
+	for _, tt := range []struct {
+		name, upstream, origin, hint string
+		secure                       bool
+	}{
+		{name: "HTTPS client behind a rewriting relay", upstream: "http://relay.example.test", origin: "http://relay.example.test", hint: "true", secure: true},
+		{name: "HTTPS client without proxy metadata", upstream: "http://relay.example.test", hint: "true", secure: true},
+		{name: "direct HTTPS cannot be downgraded", upstream: "https://panel.example.test", hint: "false", secure: true},
+		{name: "ordinary local HTTP", upstream: "http://192.0.2.9", hint: "false"},
+		{name: "legacy request", upstream: "http://192.0.2.9"},
+		{name: "string is ignored", upstream: "http://192.0.2.9", hint: `"true"`},
+		{name: "null is ignored", upstream: "http://192.0.2.9", hint: "null"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := web.NewServer(nil, &fakeVerifier{})
+			headers := map[string]string{"Content-Type": "application/json", "Origin": tt.origin}
+			body := `{"login":"admin","password":"secret"`
+			if tt.hint != "" {
+				body += `,"secureCookie":` + tt.hint
+			}
+			bad := serve(t, srv, "POST", tt.upstream+"/api/login.cgi", strings.Replace(body, `"secret"`, `"bad"`, 1)+"}", headers, "192.0.2.11:1000")
+			if bad.code != http.StatusUnauthorized || bad.header.Get("Set-Cookie") != "" {
+				t.Fatalf("failed login issued session or changed result, status %d", bad.code)
+			}
+			login := serve(t, srv, "POST", tt.upstream+"/api/login.cgi", body+"}", headers, "192.0.2.12:1000")
+			response := http.Response{Header: login.header}
+			cookies := response.Cookies()
+			if login.code != http.StatusOK || len(cookies) != 1 || cookies[0].Secure != tt.secure ||
+				!cookies[0].HttpOnly || cookies[0].SameSite != http.SameSiteStrictMode || cookies[0].Path != "/" {
+				t.Fatalf("login cookie mismatch for status %d, want Secure=%t", login.code, tt.secure)
+			}
+			headers["Cookie"] = cookies[0].Name + "=" + cookies[0].Value
+			logout := serve(t, srv, "POST", tt.upstream+"/api/logout.cgi", "{}", headers, "")
+			response.Header = logout.header
+			deletions := response.Cookies()
+			if logout.code != http.StatusOK || len(deletions) != 1 || deletions[0].Name != cookies[0].Name || deletions[0].Path != "/" || deletions[0].MaxAge >= 0 {
+				t.Fatalf("logout cookie mismatch for status %d", logout.code)
+			}
+			session := serve(t, srv, "GET", tt.upstream+"/api/session.cgi", "", headers, "")
+			if session.code != http.StatusUnauthorized {
+				t.Fatalf("session active after logout, status %d", session.code)
+			}
+		})
+	}
+}
+
 func TestAuthEndpoints(t *testing.T) {
 	testArea(t)
 	v := &fakeVerifier{}

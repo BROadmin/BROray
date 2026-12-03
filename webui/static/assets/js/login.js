@@ -66,7 +66,8 @@
                     method: "POST",
                     body: {
                         login: login,
-                        password: password
+                        password: password,
+                        secureCookie: window.location.protocol === "https:"
                     }
                 }
             );

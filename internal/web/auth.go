@@ -218,6 +218,8 @@ func (h *Auth) Login(w http.ResponseWriter, r *http.Request, secure bool) {
 	}
 	login := keenetic.NormalizeLogin(jqRawString(fields["login"]))
 	password := jqRawString(fields["password"])
+	// An HTTPS page can request a more restrictive cookie when a relay hides TLS from BROray.
+	secure = secure || bytes.Equal(bytes.TrimSpace(fields["secureCookie"]), []byte("true"))
 	for k := range fields {
 		clear(fields[k])
 	}
