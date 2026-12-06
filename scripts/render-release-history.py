@@ -20,6 +20,7 @@ VERSION = re.compile(r"^## (BROray (\d+\.\d+\.\d+))$", re.M)
 OLD_ANCHOR = re.compile(r'^<a id="[^"]+"></a>$', re.M)
 INLINE = re.compile(r"\[([^\]]+)\]\((https://[^\s)]+)\)|\*\*([^*]+)\*\*|\x60([^\x60]+)\x60")
 SECTIONS = ("Новое", "Улучшено", "Исправлено")
+LATEST_LINKS = ("Чистая установка", "Обновление", "Файлы релиза")
 COMPATIBILITY_ANCHORS = {
     "3.5.0": ("new", "changes", "features", "install-3-5-0", "requirements",
               "verification", "notes", "history-summary"),
@@ -55,6 +56,10 @@ def parse_history():
     for index, heading in enumerate(headings):
         end = headings[index + 1].start() if index + 1 < len(headings) else len(source)
         body = OLD_ANCHOR.sub("", source[heading.end():end]).strip()
+        footer_links = re.findall(r"\[([^\]]+)\]\(https://[^)]+\)", body.split("\n\n")[-1])
+        actions = tuple(label for label in footer_links if label in LATEST_LINKS)
+        if actions != (LATEST_LINKS if index == 0 else ()):
+            raise ValueError(f"{heading[2]}: installation, update and assets links belong only to the latest version")
         entries[heading[2]] = (heading[1], body)
     return entries
 

@@ -2,7 +2,7 @@
 
 <!-- После изменения записи: python scripts/render-release-history.py -->
 
-[Чистая установка](https://docs.brovibe.cloud/broray/start/) · [Обновление](https://docs.brovibe.cloud/broray/update/) · [Технический архив](https://github.com/BROadmin/BROray/blob/92c17065f782b3b4a8e5362698b8126cab226814/CHANGELOG.md)
+[Технический архив](https://github.com/BROadmin/BROray/blob/92c17065f782b3b4a8e5362698b8126cab226814/CHANGELOG.md)
 
 <a id="227--в-разработке-не-релиз--2026-08-04"></a>
 
@@ -58,7 +58,7 @@
 
 **Важно.** На уже установленной 3.5.10 для смены ревизии используется «Переустановить текущую версию». При заблокированной операции сохраните диагностику и используйте штатное восстановление.
 
-[Чистая установка](https://docs.brovibe.cloud/broray/start/) · [Обновление](https://docs.brovibe.cloud/broray/update/) · [Файлы релиза](https://github.com/BROadmin/BROray/releases/tag/v3.5.10) · [Подробности выпуска](https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.10.md) · [Руководство по восстановлению](https://docs.brovibe.cloud/broray/releases/3.5.10/)
+[Подробности выпуска](https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.10.md) · [Руководство по восстановлению](https://docs.brovibe.cloud/broray/releases/3.5.10/)
 
 <a id="359"></a>
 <a id="359--stable"></a>
@@ -83,7 +83,7 @@
 
 **Важно.** На уже установленной 3.5.9 для смены ревизии используется «Переустановить текущую версию».
 
-[Чистая установка](https://docs.brovibe.cloud/broray/start/) · [Обновление](https://docs.brovibe.cloud/broray/update/) · [Файлы релиза](https://github.com/BROadmin/BROray/releases/tag/v3.5.9) · [Подробности выпуска](https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.9.md)
+[Подробности выпуска](https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.9.md)
 
 <a id="358"></a>
 <a id="358--stable--2026-11-13"></a>
@@ -102,7 +102,7 @@
 
 **Важно.** Выбранные DNS-серверы требуется применить вручную. DNS встроенных фильтров остаётся под управлением Keenetic.
 
-[Чистая установка](https://docs.brovibe.cloud/broray/start/) · [Обновление](https://docs.brovibe.cloud/broray/update/) · [Файлы релиза](https://github.com/BROadmin/BROray/releases/tag/v3.5.8) · [Подробности выпуска](https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.8.md)
+[Подробности выпуска](https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.8.md)
 
 <a id="357"></a>
 <a id="357--stable--2026-11-13"></a>
@@ -126,7 +126,7 @@
 
 **Важно.** Для прежних подписок дополнительный JSON и Clash по умолчанию выключены. Включите нужные форматы до первого обновления, иначе узлы, доступные только через выключенный формат, исчезнут из подписки. Ручные записи сохраняются.
 
-[Чистая установка](https://docs.brovibe.cloud/broray/start/) · [Обновление](https://docs.brovibe.cloud/broray/update/) · [Файлы релиза](https://github.com/BROadmin/BROray/releases/tag/v3.5.7) · [Подробности выпуска](https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.7.md)
+[Подробности выпуска](https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.7.md)
 
 <a id="356"></a>
 <a id="356--stable--2026-11-12"></a>
@@ -148,7 +148,7 @@
 
 **Важно.** Для автоматического внешнего адреса нужен настроенный KeenDNS. При отключённом или недоступном KeenDNS WebUI доступен локально.
 
-[Чистая установка](https://docs.brovibe.cloud/broray/start/) · [Обновление](https://docs.brovibe.cloud/broray/update/) · [Файлы релиза](https://github.com/BROadmin/BROray/releases/tag/v3.5.6) · [Подробности выпуска](https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.6.md)
+[Подробности выпуска](https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.6.md)
 
 <a id="355"></a>
 <a id="355--stable--2026-11-11"></a>
@@ -172,7 +172,7 @@
 
 **Важно.** Импорт Clash переносит серверы. Правила, группы прокси, DNS и локальные политики требуют настройки в BROray.
 
-[Чистая установка](https://docs.brovibe.cloud/broray/start/) · [Обновление](https://docs.brovibe.cloud/broray/update/) · [Файлы релиза](https://github.com/BROadmin/BROray/releases/tag/v3.5.5) · [Подробности выпуска](https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.5.md)
+[Подробности выпуска](https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.5.md)
 
 <a id="354"></a>
 <a id="354--stable--2026-11-11"></a>
@@ -193,7 +193,7 @@
 
 **Важно.** Резервная копия Xray в RAM теряется при отключении питания. После этого ядро может потребоваться установить вручную.
 
-[Чистая установка](https://docs.brovibe.cloud/broray/start/) · [Обновление](https://docs.brovibe.cloud/broray/update/) · [Файлы релиза](https://github.com/BROadmin/BROray/releases/tag/v3.5.4) · [Подробности выпуска](https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.4.md)
+[Подробности выпуска](https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.4.md)
 
 <a id="353"></a>
 <a id="353--stable--2026-11-10"></a>
@@ -217,7 +217,7 @@
 
 **Важно.** Работа WireGuard на MIPS и MIPS LE не подтверждена. AmneziaWG доступен для хранения, TUIC и MTProto не поддерживаются в этой версии.
 
-[Чистая установка](https://docs.brovibe.cloud/broray/start/) · [Обновление](https://docs.brovibe.cloud/broray/update/) · [Файлы релиза](https://github.com/BROadmin/BROray/releases/tag/v3.5.3) · [Подробности выпуска](https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.3.md)
+[Подробности выпуска](https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.3.md)
 
 <a id="352"></a>
 <a id="352--stable--2026-11-08"></a>
@@ -242,7 +242,7 @@
 
 **Важно.** Параметры AmneziaWG можно сохранить. Подключение на их основе в этой версии недоступно.
 
-[Чистая установка](https://docs.brovibe.cloud/broray/start/) · [Обновление](https://docs.brovibe.cloud/broray/update/) · [Файлы релиза](https://github.com/BROadmin/BROray/releases/tag/v3.5.2) · [Подробности выпуска](https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.2.md)
+[Подробности выпуска](https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.2.md)
 
 <a id="351"></a>
 <a id="351--stable--2026-11-08"></a>
@@ -261,7 +261,7 @@
 
 **Важно.** После обновления потребуется повторный вход в WebUI. Переход с 3.2 выполняется чистой установкой.
 
-[Чистая установка](https://docs.brovibe.cloud/broray/start/) · [Обновление](https://docs.brovibe.cloud/broray/update/) · [Файлы релиза](https://github.com/BROadmin/BROray/releases/tag/v3.5.1) · [Подробности выпуска](https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.1.md)
+[Подробности выпуска](https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.1.md)
 
 <a id="350"></a>
 <a id="350--stable--2026-11-06"></a>
@@ -287,7 +287,7 @@
 
 **Важно.** Для перехода с 3.2 нужна чистая установка. Сохраните нужные ссылки и маршруты отдельно. Резервная копия 3.2 для импорта в 3.5.0 несовместима.
 
-[Чистая установка](https://docs.brovibe.cloud/broray/start/) · [Обновление](https://docs.brovibe.cloud/broray/update/) · [Файлы релиза](https://github.com/BROadmin/BROray/releases/tag/v3.5.0) · [Подробности выпуска](https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.0.md)
+[Подробности выпуска](https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.0.md)
 
 <a id="320"></a>
 <a id="320-r12--stable--2026-10-03"></a>
@@ -309,7 +309,7 @@
 
 **Важно.** Для установок с прерванным обновлением или остатками прежних выпусков сначала проверьте условия перехода в описании версии.
 
-[Файлы релиза](https://github.com/BROadmin/BROray/releases/tag/v3.2.0-r12) · [Подробности выпуска](https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.2.0.md)
+[Подробности выпуска](https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.2.0.md)
 
 <a id="311"></a>
 <a id="311-r12--opkg-300-r14--stable--2026-09-16"></a>
@@ -335,7 +335,7 @@
 
 **Важно.** Xray 26.2.6 несовместим с проверенным профилем VLESS/XHTTP/REALITY.
 
-[Файлы релиза](https://github.com/BROadmin/BROray/releases/tag/v3.1.1-r12) · [Подробности выпуска](https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.1.1.md)
+[Подробности выпуска](https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.1.1.md)
 
 <a id="310"></a>
 <a id="310-r09--opkg-300-r14--stable--2026-09-10"></a>
@@ -359,7 +359,7 @@
 
 **Важно.** Xray 26.2.6 помечен как несовместимый и заблокирован для установки.
 
-[Файлы релиза](https://github.com/BROadmin/BROray/releases/tag/v3.1.0-r09) · [Подробности выпуска](https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.1.0.md)
+[Подробности выпуска](https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.1.0.md)
 
 <a id="301"></a>
 <a id="301-r09--opkg-300-r14--stable--2026-09-09"></a>

@@ -72,7 +72,7 @@
 <li>Квитанции запросов сохраняются после перезапуска, повторный запрос возвращает прежний результат. В WebUI согласованы статусы ожидания и восстановления. Исправлено обновление ресурсов браузера при сохранённом кеше.</li>
 </ul>
 <p><strong>Важно.</strong> На уже установленной 3.5.10 для смены ревизии используется «Переустановить текущую версию». При заблокированной операции сохраните диагностику и используйте штатное восстановление.</p>
-<p><a href="https://docs.brovibe.cloud/broray/start/">Чистая установка</a> · <a href="https://docs.brovibe.cloud/broray/update/">Обновление</a> · <a href="https://github.com/BROadmin/BROray/releases/tag/v3.5.10">Файлы релиза</a> · <a href="https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.10.md">Подробности выпуска</a> · <a href="https://docs.brovibe.cloud/broray/releases/3.5.10/">Руководство по восстановлению</a></p>
+<p><a href="https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.10.md">Подробности выпуска</a> · <a href="https://docs.brovibe.cloud/broray/releases/3.5.10/">Руководство по восстановлению</a></p>
 </section>
 <section id="release-3-5-9" aria-labelledby="title-3-5-9">
 <h2 id="title-3-5-9">BROray 3.5.9</h2>
@@ -93,7 +93,7 @@
 <li>Удаление подписки убирает её серверы. Полное обновление удаляет исчезнувшие записи и проверяет замену активному серверу среди обновлённых узлов.</li>
 </ul>
 <p><strong>Важно.</strong> На уже установленной 3.5.9 для смены ревизии используется «Переустановить текущую версию».</p>
-<p><a href="https://docs.brovibe.cloud/broray/start/">Чистая установка</a> · <a href="https://docs.brovibe.cloud/broray/update/">Обновление</a> · <a href="https://github.com/BROadmin/BROray/releases/tag/v3.5.9">Файлы релиза</a> · <a href="https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.9.md">Подробности выпуска</a></p>
+<p><a href="https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.9.md">Подробности выпуска</a></p>
 </section>
 <section id="release-3-5-8" aria-labelledby="title-3-5-8">
 <h2 id="title-3-5-8">BROray 3.5.8</h2>
@@ -108,7 +108,7 @@
 <li>Исправлено распознавание DNS-over-TLS, создаваемых встроенными фильтрами Keenetic: BROray сверяет их с работающим DNS-прокси, но не присваивает себе и не удаляет эти записи.</li>
 </ul>
 <p><strong>Важно.</strong> Выбранные DNS-серверы требуется применить вручную. DNS встроенных фильтров остаётся под управлением Keenetic.</p>
-<p><a href="https://docs.brovibe.cloud/broray/start/">Чистая установка</a> · <a href="https://docs.brovibe.cloud/broray/update/">Обновление</a> · <a href="https://github.com/BROadmin/BROray/releases/tag/v3.5.8">Файлы релиза</a> · <a href="https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.8.md">Подробности выпуска</a></p>
+<p><a href="https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.8.md">Подробности выпуска</a></p>
 </section>
 <section id="release-3-5-7" aria-labelledby="title-3-5-7">
 <h2 id="title-3-5-7">BROray 3.5.7</h2>
@@ -128,7 +128,7 @@
 <li>Исправлены распознавание основной ссылки как JSON-экспорта, объединение эквивалентных узлов и удаление исчезнувших серверов при полном успешном обновлении. Ручные записи сохраняются; включённый автовыбор ищет замену исчезнувшему активному серверу.</li>
 </ul>
 <p id="limitations-357"><strong>Важно.</strong> Для прежних подписок дополнительный JSON и Clash по умолчанию выключены. Включите нужные форматы до первого обновления, иначе узлы, доступные только через выключенный формат, исчезнут из подписки. Ручные записи сохраняются.</p>
-<p><a href="https://docs.brovibe.cloud/broray/start/">Чистая установка</a> · <a href="https://docs.brovibe.cloud/broray/update/">Обновление</a> · <a href="https://github.com/BROadmin/BROray/releases/tag/v3.5.7">Файлы релиза</a> · <a href="https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.7.md">Подробности выпуска</a></p>
+<p><a href="https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.7.md">Подробности выпуска</a></p>
 </section>
 <section id="release-3-5-6" aria-labelledby="title-3-5-6">
 <h2 id="title-3-5-6">BROray 3.5.6</h2>
@@ -146,7 +146,7 @@
 <li>Исправлен импорт JSON Hysteria2 с серверным блоком masquerade: корректная подписка больше не отклоняется целиком. Блок не применяется к клиенту, об этом выводится предупреждение.</li>
 </ul>
 <p id="limitations-356"><strong>Важно.</strong> Для автоматического внешнего адреса нужен настроенный KeenDNS. При отключённом или недоступном KeenDNS WebUI доступен локально.</p>
-<p><a href="https://docs.brovibe.cloud/broray/start/">Чистая установка</a> · <a href="https://docs.brovibe.cloud/broray/update/">Обновление</a> · <a href="https://github.com/BROadmin/BROray/releases/tag/v3.5.6">Файлы релиза</a> · <a href="https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.6.md">Подробности выпуска</a></p>
+<p><a href="https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.6.md">Подробности выпуска</a></p>
 </section>
 <section id="release-3-5-5" aria-labelledby="title-3-5-5">
 <h2 id="title-3-5-5">BROray 3.5.5</h2>
@@ -166,7 +166,7 @@
 <li>Исправлен разбор пустых диапазонов XMUX и level в JSON. Для XDRIVE без обязательного клиентского mux добавляется mux.enabled=true с предупреждением.</li>
 </ul>
 <p id="limitations-355"><strong>Важно.</strong> Импорт Clash переносит серверы. Правила, группы прокси, DNS и локальные политики требуют настройки в BROray.</p>
-<p><a href="https://docs.brovibe.cloud/broray/start/">Чистая установка</a> · <a href="https://docs.brovibe.cloud/broray/update/">Обновление</a> · <a href="https://github.com/BROadmin/BROray/releases/tag/v3.5.5">Файлы релиза</a> · <a href="https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.5.md">Подробности выпуска</a></p>
+<p><a href="https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.5.md">Подробности выпуска</a></p>
 </section>
 <section id="release-3-5-4" aria-labelledby="title-3-5-4">
 <h2 id="title-3-5-4">BROray 3.5.4</h2>
@@ -183,7 +183,7 @@
 <li>Добавлены журнал обслуживания и восстановление после прерванной замены. Проверяются реальные RAM/файловая система и место /opt, включая повторную проверку перед освобождением старого файла.</li>
 </ul>
 <p id="limitations-354"><strong>Важно.</strong> Резервная копия Xray в RAM теряется при отключении питания. После этого ядро может потребоваться установить вручную.</p>
-<p><a href="https://docs.brovibe.cloud/broray/start/">Чистая установка</a> · <a href="https://docs.brovibe.cloud/broray/update/">Обновление</a> · <a href="https://github.com/BROadmin/BROray/releases/tag/v3.5.4">Файлы релиза</a> · <a href="https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.4.md">Подробности выпуска</a></p>
+<p><a href="https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.4.md">Подробности выпуска</a></p>
 </section>
 <section id="release-3-5-3" aria-labelledby="title-3-5-3">
 <h2 id="title-3-5-3">BROray 3.5.3</h2>
@@ -203,7 +203,7 @@
 <li>Подключение через KeenDNS выполняется как фоновая операция: WebUI получает номер задания и наблюдает результат без повторного запуска. Служебное поле support-x25519mlkem768 теперь объясняется как настройка Mihomo, а не параметр Xray.</li>
 </ul>
 <p id="limitations-353"><strong>Важно.</strong> Работа WireGuard на MIPS и MIPS LE не подтверждена. AmneziaWG доступен для хранения, TUIC и MTProto не поддерживаются в этой версии.</p>
-<p><a href="https://docs.brovibe.cloud/broray/start/">Чистая установка</a> · <a href="https://docs.brovibe.cloud/broray/update/">Обновление</a> · <a href="https://github.com/BROadmin/BROray/releases/tag/v3.5.3">Файлы релиза</a> · <a href="https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.3.md">Подробности выпуска</a></p>
+<p><a href="https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.3.md">Подробности выпуска</a></p>
 </section>
 <section id="release-3-5-2" aria-labelledby="title-3-5-2">
 <h2 id="title-3-5-2">BROray 3.5.2</h2>
@@ -224,7 +224,7 @@
 <li>Исправлена гонка при завершении старой версии во время обновления с 3.5.0/3.5.1.</li>
 </ul>
 <p><strong>Важно.</strong> Параметры AmneziaWG можно сохранить. Подключение на их основе в этой версии недоступно.</p>
-<p><a href="https://docs.brovibe.cloud/broray/start/">Чистая установка</a> · <a href="https://docs.brovibe.cloud/broray/update/">Обновление</a> · <a href="https://github.com/BROadmin/BROray/releases/tag/v3.5.2">Файлы релиза</a> · <a href="https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.2.md">Подробности выпуска</a></p>
+<p><a href="https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.2.md">Подробности выпуска</a></p>
 </section>
 <section id="release-3-5-1" aria-labelledby="title-3-5-1">
 <h2 id="title-3-5-1">BROray 3.5.1</h2>
@@ -239,7 +239,7 @@
 <li>Сетевой отказ начальной загрузки не выдаётся за завершённую сессию. На страницах серверов, подписок, Xray, Keenetic и BROray доступен повтор без повторной привязки действий.</li>
 </ul>
 <p><strong>Важно.</strong> После обновления потребуется повторный вход в WebUI. Переход с 3.2 выполняется чистой установкой.</p>
-<p><a href="https://docs.brovibe.cloud/broray/start/">Чистая установка</a> · <a href="https://docs.brovibe.cloud/broray/update/">Обновление</a> · <a href="https://github.com/BROadmin/BROray/releases/tag/v3.5.1">Файлы релиза</a> · <a href="https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.1.md">Подробности выпуска</a></p>
+<p><a href="https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.1.md">Подробности выпуска</a></p>
 </section>
 <section id="release-3-5-0" aria-labelledby="title-3-5-0">
 <span id="new" aria-hidden="true"></span>
@@ -269,7 +269,7 @@
 <li><strong>WebUI и журналы.</strong> Адреса страниц открываются без параметра версии. Исправлены контраст значка ChatGPT, перекрытие кнопок плавающей панели уведомлениями и отображение состояния кнопок обслуживания. Журналы Xray ротируются.</li>
 </ul>
 <p><strong>Важно.</strong> Для перехода с 3.2 нужна чистая установка. Сохраните нужные ссылки и маршруты отдельно. Резервная копия 3.2 для импорта в 3.5.0 несовместима.</p>
-<p><a href="https://docs.brovibe.cloud/broray/start/">Чистая установка</a> · <a href="https://docs.brovibe.cloud/broray/update/">Обновление</a> · <a href="https://github.com/BROadmin/BROray/releases/tag/v3.5.0">Файлы релиза</a> · <a href="https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.0.md">Подробности выпуска</a></p>
+<p><a href="https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.0.md">Подробности выпуска</a></p>
 </section>
 <section id="release-3-2-0" aria-labelledby="title-3-2-0">
 <span id="v3-2-0-r12" aria-hidden="true"></span>
@@ -287,7 +287,7 @@
 <li>Исправлены мобильная вёрстка, сообщения об ошибках и журнал. Ограничены размеры обычных журналов и завершённой истории.</li>
 </ul>
 <p><strong>Важно.</strong> Для установок с прерванным обновлением или остатками прежних выпусков сначала проверьте условия перехода в описании версии.</p>
-<p><a href="https://github.com/BROadmin/BROray/releases/tag/v3.2.0-r12">Файлы релиза</a> · <a href="https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.2.0.md">Подробности выпуска</a></p>
+<p><a href="https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.2.0.md">Подробности выпуска</a></p>
 </section>
 <section id="release-3-1-1" aria-labelledby="title-3-1-1">
 <span id="history" aria-hidden="true"></span>
@@ -310,7 +310,7 @@
 <li>Исправлены удаление с сохранением общего Lighttpd, восстановление DoT из сохранённых данных и последовательная настройка ProxyN.</li>
 </ul>
 <p><strong>Важно.</strong> Xray 26.2.6 несовместим с проверенным профилем VLESS/XHTTP/REALITY.</p>
-<p><a href="https://github.com/BROadmin/BROray/releases/tag/v3.1.1-r12">Файлы релиза</a> · <a href="https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.1.1.md">Подробности выпуска</a></p>
+<p><a href="https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.1.1.md">Подробности выпуска</a></p>
 </section>
 <section id="release-3-1-0" aria-labelledby="title-3-1-0">
 <h2 id="title-3-1-0">BROray 3.1.0</h2>
@@ -330,7 +330,7 @@
 <li>49 регрессионных сценариев, 3 проверки фильтра, 13 групп WebUI, физическая матрица 6 версий (HTTPS 18/18), чистая установка конечного кандидата: PASS.</li>
 </ul>
 <p><strong>Важно.</strong> Xray 26.2.6 помечен как несовместимый и заблокирован для установки.</p>
-<p><a href="https://github.com/BROadmin/BROray/releases/tag/v3.1.0-r09">Файлы релиза</a> · <a href="https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.1.0.md">Подробности выпуска</a></p>
+<p><a href="https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.1.0.md">Подробности выпуска</a></p>
 </section>
 <section id="release-3-0-1" aria-labelledby="title-3-0-1">
 <h2 id="title-3-0-1">BROray 3.0.1</h2>
