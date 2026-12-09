@@ -447,44 +447,82 @@ func (s *service) computeStatus(ctx context.Context) map[string]any {
 	}
 }
 
-// statusCached is broray_xray_status_json_cached: reuse a status younger
-// than 15 s while the verified PID is unchanged.
+type statusRefresh struct {
+	done       chan struct{}
+	cancel     context.CancelFunc
+	generation uint64
+	pid        string
+	result     map[string]any
+}
+
+const statusRefreshTimeout = 90 * time.Second
+
+func (s *service) statusPID() string {
+	if pid := s.d.App.Xray.PID(); pid > 0 {
+		return strconv.Itoa(pid)
+	}
+	return ""
+}
+
+// Requests share a bounded status read owned by the daemon.
+// Cancelling a caller leaves the check available to other callers.
 func (s *service) statusCached(ctx context.Context) map[string]any {
-	for {
-		pid := ""
-		if n := s.d.App.Xray.PID(); n > 0 {
-			pid = strconv.Itoa(n)
-		}
+	for ctx.Err() == nil {
+		pid := s.statusPID()
 		s.cacheMu.Lock()
 		if s.cache != nil && time.Since(s.cacheAt) < statusCacheTTL && s.cachePID == pid {
-			c := s.cache
+			status := s.cache
 			s.cacheMu.Unlock()
-			return c
+			return status
 		}
-		generation := s.cacheGeneration
+		refresh := s.cacheRefresh
+		if refresh == nil {
+			checkCtx, cancel := context.WithTimeout(s.d.Ctx, statusRefreshTimeout)
+			refresh = &statusRefresh{done: make(chan struct{}), cancel: cancel, generation: s.cacheGeneration, pid: pid}
+			s.cacheRefresh = refresh
+			go s.finishStatusRefresh(checkCtx, refresh)
+		}
 		s.cacheMu.Unlock()
-		st := s.computeStatus(ctx)
+
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-refresh.done:
+		}
+		pid = s.statusPID()
 		s.cacheMu.Lock()
-		if generation != s.cacheGeneration {
-			s.cacheMu.Unlock()
-			// A completed mutation supersedes any snapshot that started before it.
-			// Never let a slow version/config check repopulate the invalidated cache.
-			if ctx.Err() != nil {
-				return st
-			}
-			continue
-		}
-		s.cache, s.cacheAt, s.cachePID = st, time.Now(), pid
+		current := refresh.generation == s.cacheGeneration && refresh.pid == pid
 		s.cacheMu.Unlock()
-		return st
+		if current && ctx.Err() == nil {
+			return refresh.result
+		}
 	}
+	return nil
+}
+
+func (s *service) finishStatusRefresh(ctx context.Context, refresh *statusRefresh) {
+	defer refresh.cancel()
+	status := s.computeStatus(ctx)
+	pid := s.statusPID()
+
+	s.cacheMu.Lock()
+	defer s.cacheMu.Unlock()
+	refresh.result = status
+	if ctx.Err() == nil && refresh.generation == s.cacheGeneration && refresh.pid == pid {
+		s.cache, s.cacheAt, s.cachePID = status, time.Now(), pid
+	}
+	s.cacheRefresh = nil
+	close(refresh.done)
 }
 
 func (s *service) invalidateStatus() {
 	s.cacheMu.Lock()
+	defer s.cacheMu.Unlock()
 	s.cache = nil
 	s.cacheGeneration++
-	s.cacheMu.Unlock()
+	if s.cacheRefresh != nil {
+		s.cacheRefresh.cancel()
+	}
 }
 
 var statusCacheTTL = 15 * time.Second

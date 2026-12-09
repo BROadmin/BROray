@@ -19,7 +19,7 @@ func TestSettingsToggleLegacyMissingPreferred(t *testing.T) {
 		{"lowest-ping-enable", "lowest-ping", "enabled", true, 200},
 		{"manual-disable", "manual", "enabled", false, 200},
 		{"preferred-disable", "preferred", "enabled", false, 200},
-		{"preferred-enable-refused", "preferred", "enabled", true, 400},
+		{"preferred-enable-falls-back", "preferred", "enabled", true, 200},
 		{"quality-enable", "best-quality", "qualityRefreshEnabled", true, 200},
 		{"quality-disable", "preferred", "qualityRefreshEnabled", false, 200},
 	} {
@@ -61,6 +61,38 @@ func TestSettingsToggleLegacyMissingPreferred(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestAutoSwitchEffectiveRuleAfterPreferredRemoval(t *testing.T) {
+	e := newEnv(t)
+	id := e.addServer(t, "trojan://pw@preferred.example:443#Preferred")
+	rec, err := ReadRecord(e.d, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := map[string]any{"enabled": true, "selectionRule": "preferred", "preferredServerId": id}
+	if err := compat.WriteJSON(autoSwitchFile(e.d), cfg); err != nil {
+		t.Fatal(err)
+	}
+	status := func(rule string, missing bool) {
+		t.Helper()
+		r := call(t, "GET", "/api/servers/auto-switch-status.cgi", "", nil)
+		if r.Code != 200 || get(r.Body, "data", "effectiveSelectionRule") != rule ||
+			get(r.Body, "data", "preferredServerMissing") != missing ||
+			get(r.Body, "data", "config", "preferredServerId") != id ||
+			get(r.Body, "data", "revision") != autoSwitchRevision(cfg) {
+			t.Fatalf("unexpected auto-switch status: %s", r.Raw)
+		}
+	}
+	status("preferred", false)
+	if err := DeleteRecord(e.d, id); err != nil {
+		t.Fatal(err)
+	}
+	status("best-quality", true)
+	if err := WriteRecord(e.d, rec); err != nil {
+		t.Fatal(err)
+	}
+	status("preferred", false)
 }
 
 func TestSettingsToggleRejectsMalformedDormantPreferred(t *testing.T) {

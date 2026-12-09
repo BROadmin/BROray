@@ -309,7 +309,7 @@ func TestSourceRefreshRenamePreservesEnabledReserve(t *testing.T) {
 				t.Fatalf("retained reserve outcome: selected=%q err=%v", got, err)
 			}
 			nextPrefs, err := readReservePreferencesBytes(reservePreferencesFile(f.e.d))
-			if err != nil || !bytes.Equal(prefs, nextPrefs) || f.process.RuntimeSnapshot() != before || ActiveID(f.e.d) != id || *description != "BROray - mix-auto" {
+			if err != nil || !bytes.Equal(prefs, nextPrefs) || f.process.RuntimeSnapshot() != before || ActiveID(f.e.d) != id || *description != "BROray - mix" {
 				t.Fatal("catalog rename changed reserve runtime, roster, selection or interface", err)
 			}
 			rendered, err := os.ReadFile(f.e.d.Root.XrayConfig())

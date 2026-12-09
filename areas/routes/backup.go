@@ -31,10 +31,11 @@ type backupFile struct {
 }
 
 type backupCustom struct {
-	ID        string       `json:"id"`
-	Name      string       `json:"name"`
-	Installed bool         `json:"installed"`
-	Files     []backupFile `json:"files"`
+	ID        string           `json:"id"`
+	Name      string           `json:"name"`
+	Installed bool             `json:"installed"`
+	Files     []backupFile     `json:"files"`
+	Icon      *customRouteIcon `json:"icon,omitempty"`
 }
 
 type routesBackup struct {
@@ -140,7 +141,13 @@ func (e *engine) backupExportContext(ctx context.Context) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		out.Custom = append(out.Custom, backupCustom{ID: id, Name: str(entry, "name"), Installed: e.stateInstalled(id), Files: files})
+		state, _ := readObj(e.stateFile(id))
+		icon := customIconFromReport(sub(state, "customImport"))
+		bundle := backupCustom{ID: id, Name: str(entry, "name"), Installed: e.stateInstalled(id), Files: files}
+		if icon.Domain != "" && icon.valid() {
+			bundle.Icon = &icon
+		}
+		out.Custom = append(out.Custom, bundle)
 	}
 	for _, id := range builtinIDs() {
 		if e.stateInstalled(id) {
@@ -244,7 +251,17 @@ func (e *engine) backupStage(ctx context.Context, raw json.RawMessage, st *compa
 			return plan, backupInvalid("некорректное название пользовательского набора %s", c.ID)
 		}
 		exists := e.userBundleExists(c.ID)
-		if exists && e.sameSources(c.ID, name, c.Files) {
+		var icon func() customRouteIcon
+		iconUnchanged := true
+		if c.Icon != nil {
+			if !c.Icon.valid() {
+				return plan, backupInvalid("некорректная иконка пользовательского набора %s", c.ID)
+			}
+			state, _ := readObj(e.stateFile(c.ID))
+			iconUnchanged = customIconFromReport(sub(state, "customImport")) == *c.Icon
+			icon = func() customRouteIcon { return *c.Icon }
+		}
+		if exists && iconUnchanged && e.sameSources(c.ID, name, c.Files) {
 			plan.Add("customRoutes", c.ID, name, "unchanged", "")
 			if c.Installed && !e.stateInstalled(c.ID) {
 				install = append(install, name)
@@ -277,7 +294,7 @@ func (e *engine) backupStage(ctx context.Context, raw json.RawMessage, st *compa
 		for _, f := range c.Files {
 			files = append(files, obj{"name": f.Name, "contentBase64": f.ContentBase64})
 		}
-		report, aerr := se.userPreview(obj{"name": name, "files": files})
+		report, aerr := se.userPreviewWithIcon(obj{"name": name, "files": files}, nil, icon)
 		if aerr != nil {
 			return plan, backupInvalid("пользовательский набор «%s» не прошёл проверку: %s", name, strings.TrimSuffix(aerr.Message, "."))
 		}

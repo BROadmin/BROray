@@ -9,7 +9,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"io"
 	"net"
 	"net/http"
 	"net/netip"
@@ -175,10 +174,10 @@ func probeWithRoots(ctx context.Context, target ProbeTarget, roots *x509.CertPoo
 			result.Controls = append(result.Controls, target.Observe(0, err))
 			continue
 		}
-		_, readErr := io.Copy(io.Discard, io.LimitReader(response.Body, 4096))
+		// Only 204 qualifies. Do not spend the fallback deadline draining a rejected response.
 		closeErr := response.Body.Close()
-		result.Controls = append(result.Controls, target.Observe(response.StatusCode, errors.Join(readErr, closeErr)))
-		if response.StatusCode == http.StatusNoContent && readErr == nil && closeErr == nil {
+		result.Controls = append(result.Controls, target.Observe(response.StatusCode, closeErr))
+		if response.StatusCode == http.StatusNoContent && closeErr == nil {
 			healthy = true
 			break
 		}

@@ -27,6 +27,7 @@ type expected struct {
 	Port          int
 	Active        bool
 	ServerName    string
+	SocksError    string
 }
 
 func (e expected) object() map[string]any {
@@ -74,21 +75,26 @@ func (s *service) activeServerName() string {
 // config (3.5.0 reads only d.Root.XrayConfig(); 3.x mixed settings.json and
 // config.json). An unspecified listen address is replaced by the LAN IP.
 func (s *service) socksTarget(ctx context.Context) (string, int, bool) {
+	listen, port, failure := s.socksTargetStatus(ctx)
+	return listen, port, failure == ""
+}
+
+func (s *service) socksTargetStatus(ctx context.Context) (string, int, string) {
 	listen, port, ok := xray.SocksInbound(s.d.Root.XrayConfig())
 	if !ok || !validPort(port) {
-		return "", 0, false
+		return "", 0, "xray_socks_config_unavailable"
 	}
 	if listen == "" || listen == "0.0.0.0" {
 		lan, err := s.d.App.LAN(ctx)
 		if err != nil {
-			return "", 0, false
+			return "", 0, "lan_address_unavailable"
 		}
 		listen = lan
 	}
 	if !validIPv4(listen) {
-		return "", 0, false
+		return "", 0, "invalid_socks_listen_address"
 	}
-	return listen, port, true
+	return listen, port, ""
 }
 
 // expectedDescription is broray_interface_expected_description (interface layer).
@@ -117,7 +123,9 @@ func ordinaryDescription(n string) (string, bool) {
 
 func (s *service) readExpected(ctx context.Context, name string) expected {
 	e := expected{InterfaceName: name}
-	if host, port, ok := s.socksTarget(ctx); ok {
+	host, port, failure := s.socksTargetStatus(ctx)
+	e.SocksError = failure
+	if failure == "" {
 		e.Listen, e.Port = host, port
 		e.Active = s.d.Svc.IsXrayRunning() && xray.SocksListening(host, port)
 	}
@@ -140,6 +148,7 @@ func (s *service) readActual(ctx context.Context, sn snapshots, name string) map
 	a := map[string]any{"exists": exists, "interfaceName": name, "description": "", "type": "", "protocol": "", "upstream": "", "socks5UdpEnabled": false,
 		"link": false, "connected": false, "state": "", "mtu": nil, "via": "", "localAddress": "", "remoteAddress": "", "adminOnly": false,
 		"raw": map[string]any{"link": "", "connected": "", "state": ""}}
+	a["runtimeRead"] = false
 	if !exists {
 		return a
 	}
@@ -148,6 +157,7 @@ func (s *service) readActual(ctx context.Context, sn snapshots, name string) map
 	kv := map[string]string{}
 	if lines, err := s.showText(ctx, "show interface "+name); err == nil {
 		kv = keyValues(lines)
+		a["runtimeRead"] = len(kv) > 0
 	}
 	truthy := func(v string, set ...string) bool {
 		for _, x := range set {
@@ -223,6 +233,14 @@ func (s *service) computeStatus(ctx context.Context) (map[string]any, error) {
 	if sn.err != nil {
 		return nil, sn.err
 	}
+	st := s.computeCapturedStatus(ctx, sn)
+	// IPv6 is only a page warning and its background refresh is independent
+	// of the read-only managed proxy checks in an exported report.
+	st["ipv6"] = s.ipv6Fact(ctx)
+	return st, nil
+}
+
+func (s *service) computeCapturedStatus(ctx context.Context, sn snapshots) map[string]any {
 	name := s.selectedName(sn)
 	exp := s.readExpected(ctx, name)
 	act := s.readActual(ctx, sn, name)
@@ -317,17 +335,31 @@ func (s *service) computeStatus(ctx context.Context) (map[string]any, error) {
 	if state == "" {
 		state = nil
 	}
+	raw := act["raw"].(map[string]any)
+	diagnosticChecks := map[string]any{
+		"activeServer": exp.ServerName != "", "expectedSocks": exp.SocksError == "",
+		"expectedDescription": diagnosticCheck(exp.ServerName != "", exp.Description != ""),
+		"interfaceRuntime":    diagnosticCheck(exists, act["runtimeRead"] == true),
+		"protocol":            diagnosticCheck(exists, act["protocol"] == "socks5"),
+		"upstream":            diagnosticCheck(exists && exp.Upstream != "", act["upstream"] == exp.Upstream),
+		"description":         diagnosticCheck(exists && exp.Description != "" && act["runtimeRead"] == true, descMatch),
+		"socks5Udp":           diagnosticCheck(exists && !udpUnsupported, udpOK),
+		"socks5UdpSupported":  diagnosticCheck(exists, !udpUnsupported),
+		"upstreamReachable":   diagnosticCheck(exp.SocksError == "", reachable),
+		"link":                diagnosticCheck(raw["link"] != "", linkOK),
+		"connected":           diagnosticCheck(raw["connected"] != "", connectedOK),
+		"state":               diagnosticCheck(raw["state"] != "", stateOK),
+		"ownership":           diagnosticCheck(exists, ownershipConfirmed),
+	}
 	return map[string]any{
 		"exists": exists, "healthy": healthy, "matchesExpected": matches, "interfaceName": name,
 		"description": act["description"], "protocol": act["protocol"], "upstream": act["upstream"], "link": act["link"],
 		"connected": act["connected"], "state": act["state"], "updatedAt": updatedAt, "expectedReady": exp.Ready,
 		"upstreamReachable": reachable, "expected": exp.object(), "actual": act,
+		"diagnosticChecks": diagnosticChecks, "diagnosticSocksError": exp.SocksError,
 		"socks5UdpEnabled": act["socks5UdpEnabled"],
 		// Additive (3.5.0): false once KeeneticOS rejected "proxy socks5-udp" as unknown
 		"socks5UdpSupported": !udpUnsupported,
-		// Additive (3.5.0): IPv6 is informational and never changes severity
-		// or actionRequired — BROray only warns about it (owner decision).
-		"ipv6": s.ipv6Fact(ctx),
 		"checks": map[string]any{"exists": exists, "protocol": protocolMatch, "upstream": upstreamMatch, "description": descMatch, "socks5Udp": udpCheck,
 			"upstreamReachable": reachable, "link": linkOK, "connected": connectedOK, "state": stateOK,
 			"ownership": !exists || ownershipConfirmed},
@@ -343,7 +375,43 @@ func (s *service) computeStatus(ctx context.Context) (map[string]any, error) {
 				"ownershipReceiptPresent": receiptPresent, "socksActive": reachable, "link": act["link"], "connected": act["connected"],
 				"state": state, "matchesExpected": matches, "socks5UdpEnabled": act["socks5UdpEnabled"]},
 			"lastOperation": nil},
-	}, nil
+	}
+}
+
+func diagnosticCheck(known, passed bool) any {
+	if !known {
+		return nil
+	}
+	return passed
+}
+
+// reportDiagnostics performs a read-only capture and exports only verdicts.
+func (s *service) reportDiagnostics(ctx context.Context) map[string]any {
+	sn := s.capture(ctx)
+	if sn.err != nil {
+		return map[string]any{"complete": false, "errorCode": sn.failedRead}
+	}
+	if len(sn.running) == 0 {
+		return map[string]any{"complete": false, "errorCode": "running_config_unavailable"}
+	}
+	if len(sn.startup) == 0 {
+		return map[string]any{"complete": false, "errorCode": "startup_config_unavailable"}
+	}
+	st := s.computeCapturedStatus(ctx, sn)
+	out := map[string]any{
+		"capturedAt": st["updatedAt"], "complete": true,
+		"checks": st["diagnosticChecks"], "expectedSocksError": st["diagnosticSocksError"],
+	}
+	for _, k := range []string{"interfaceName", "exists", "ownershipConfirmed", "ownershipReceiptPresent",
+		"socks5UdpEnabled", "matchesExpected", "expectedReady"} {
+		out[k] = st[k]
+	}
+	checks := st["diagnosticChecks"].(map[string]any)
+	if checks["interfaceRuntime"] == false {
+		out["complete"] = false
+		out["errorCode"] = "interface_runtime_unavailable"
+	}
+	return out
 }
 
 // status computes and records run/keenetic-status.json.

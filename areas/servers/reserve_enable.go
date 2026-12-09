@@ -140,12 +140,14 @@ func (s *svc) applyReserveSelection(ctx context.Context, revision string, reques
 	if err != nil {
 		return errReserveRuntime
 	}
-	description := "BROray - mix-auto"
-	if !prefs.Enabled {
-		description, err = s.d.Svc.OrdinaryInterfaceDescription()
-		if err != nil {
-			return err
-		}
+	var description string
+	if prefs.Enabled {
+		description, err = s.recordedReserveInterfaceDescription()
+	} else {
+		description, err = s.ordinaryInterfaceDescription()
+	}
+	if err != nil {
+		return err
 	}
 	before, err := s.d.Svc.VerifyOwnedInterfaceTarget(ctx, description)
 	if err != nil || before.Name == "" || !reservePrimaryMatches(previousConfig, before.Upstream) {
@@ -266,7 +268,11 @@ func (s *svc) applyReserveSelection(ctx context.Context, revision string, reques
 			return err
 		}
 	}
-	nextDescription, action := "BROray - mix-auto", "enable"
+	nextDescription, err := s.modeInterfaceDescription(true)
+	if err != nil {
+		return err
+	}
+	action := "enable"
 	if !newPrefs.Enabled {
 		record, err := ReadRecord(s.d, selected)
 		if err != nil {
@@ -277,11 +283,11 @@ func (s *svc) applyReserveSelection(ctx context.Context, revision string, reques
 			return err
 		}
 		if disableHot {
-			nextDescription, err = s.d.Svc.OrdinaryInterfaceDescription()
+			nextDescription, err = s.ordinaryInterfaceDescription()
 		} else {
-			nextDescription, err = s.d.Svc.PreviewOrdinaryDescription(jqRaw(alt(record["name"], selected)))
+			nextDescription, err = s.previewOrdinaryInterfaceDescription(jqRaw(alt(record["name"], selected)))
 		}
-		if err != nil || nextDescription == "" || nextDescription == "BROray - mix-auto" {
+		if err != nil || nextDescription == "" {
 			return errReserveRuntime
 		}
 		action = "exit-switch"

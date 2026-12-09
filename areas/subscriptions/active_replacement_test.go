@@ -332,6 +332,25 @@ func TestLiveSubscriptionRefreshDefersActiveConnectionParameters(t *testing.T) {
 	if restored := pending("rotated"); !bytes.Equal(first.raw, restored.raw) {
 		t.Fatal("catalog rollback did not restore the previous pending revision")
 	}
+	muxBody := "#mux-enable: 1\n#mux-tcp-connections: 0\ntrojan://pw@a.example:443#A\n" + b + "\n" + c
+	muxPayload, parseErr := extractNodes([]byte(muxBody), newMetadata())
+	if parseErr != nil {
+		t.Fatal(parseErr)
+	}
+	muxStage, stageErr := stageNodes(subX, muxPayload, true, nil)
+	if stageErr != nil {
+		t.Fatal(stageErr)
+	}
+	muxResult, err := e.s.syncCatalog(sourceRefreshContext(), subX, muxStage.Records, true, "mux-refresh", "replace")
+	if err != nil || muxResult.Impact != "configuration-pending" || process.RuntimeSnapshot() != before || runtimeApplies != 0 {
+		t.Fatalf("Mux-only refresh changed the active process or failed to stage: %+v %v", muxResult, err)
+	}
+	safe := e.s.pendingProfileDiagnostic(subX, id)
+	safeMux, _ := safe["mux"].(map[string]any)
+	currentBytes, readErr := os.ReadFile(e.d.Root.XrayConfig())
+	if safeMux["enabled"] != true || safeMux["concurrency"] != int64(0) || readErr != nil || !bytes.Equal(currentBytes, config) {
+		t.Fatal("pending Mux values or working Xray config changed unexpectedly")
+	}
 	if err := process.Stop(e.d.Ctx); err != nil {
 		t.Fatal(err)
 	}

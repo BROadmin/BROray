@@ -79,7 +79,8 @@ type Services struct {
 	ServersInterfaceDescription func() (string, error)
 	// keenetic area: the cached read-only IPv6 fact
 	// {state, wan, lanPrefix, warning, checkedAt} (keenetic.IPv6Facts.Object).
-	KeeneticIPv6 func(ctx context.Context) map[string]any
+	KeeneticIPv6        func(ctx context.Context) map[string]any
+	KeeneticDiagnostics func(ctx context.Context) map[string]any
 	// keenetic area: finish active UDP checks and remove their temporary routes before daemon exit.
 	KeeneticWaitUDPJobs func(ctx context.Context) error
 
@@ -94,6 +95,8 @@ type Services struct {
 	ServersPremiumVPNIdentity      func() string
 	ServersPremiumVPNProbe         func(context.Context, string, []netip.Addr, func(context.Context, string) bool) (bool, error)
 	ServersActiveConnectionStatus  func(string) string
+	ServersEffectiveProfile        func(context.Context) map[string]any
+	SubscriptionsPendingProfile    func(string, string) map[string]any
 	// servers area: withdraw an active node removed by its subscription. Caller
 	// holds the global fence. Rollback must restore catalog records first, then
 	// call the returned undo even when withdrawal returned an error.
@@ -131,6 +134,19 @@ func (s *Services) SyncOwnedInterfaceDescription(ctx context.Context) error {
 		return ErrServiceUnavailable
 	}
 	return s.KeeneticSyncOwnedDescription(ctx)
+}
+
+type interfaceDescriptionKey struct{}
+
+// WithInterfaceDescription restores the exact description captured by a
+// verified transaction before changes to the current mode settings.
+func WithInterfaceDescription(ctx context.Context, description string) context.Context {
+	return context.WithValue(ctx, interfaceDescriptionKey{}, description)
+}
+
+func InterfaceDescriptionFromContext(ctx context.Context) (string, bool) {
+	description, ok := ctx.Value(interfaceDescriptionKey{}).(string)
+	return description, ok
 }
 
 // OwnedInterfaceTarget is a fresh router ownership/readback result, not proof

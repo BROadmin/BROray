@@ -27,6 +27,7 @@ func TestR20LocalWitnessBetweenTwoFreshNativeSnapshots(t *testing.T) {
 			if err := h.s.EnsureInterface(context.Background()); err != nil {
 				t.Fatal(err)
 			}
+			waitIPv6(t, h.s, "unknown")
 			name := h.s.ownerName(h.s.capture(context.Background()))
 			release, ok := h.d.Lock.TryAcquire("test", "verify-between-native-snapshots", name)
 			if !ok {

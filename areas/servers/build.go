@@ -344,6 +344,12 @@ func saveHysteria2(link, id string, source map[string]any, p *parsed) (Record, *
 	if p.hy2Timeout != "" {
 		rec["hysteria"].(map[string]any)["udpIdleTimeout"] = jqNumber(p.hy2Timeout)
 	}
+	if p.hy2HopInterval != 0 && p.hy2HopInterval != defaultHysteriaHopInterval {
+		rec["hysteria"].(map[string]any)["portHopInterval"] = p.hy2HopInterval
+	}
+	if p.hy2HopPortsFromQuery {
+		rec["hysteria"].(map[string]any)["hopPortsFromQuery"] = true
+	}
 	return finish(rec, p)
 }
 

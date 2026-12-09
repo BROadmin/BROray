@@ -95,7 +95,8 @@ func (e *engine) addPremiumTarget(user, token string, list premiumListSpec) (res
 		}
 		return nil, cgi.E(409, "PREMIUM_APPLY_FAILED", "Запись не добавлена. Проверьте состояние списка и повторите проверку.")
 	}
-	return map[string]any{"domain": proof.domain, "list": list.name, "count": len(applied.Preview.Domains), "alreadyAdded": duplicate}, nil
+	return map[string]any{"domain": proof.domain, "list": list.name, "count": len(applied.Preview.Domains),
+		"alreadyAdded": duplicate, "enabled": applied.Phase == "enabled"}, nil
 }
 
 var errPremiumUncertain = errors.New("premium domain rollback unconfirmed")
@@ -159,6 +160,18 @@ func (e *engine) applyPremiumTargetList(ctx context.Context, rc *keenetic.RCI, i
 	before, err := readNativeDomainRecord(path, list.id)
 	if err != nil {
 		return empty, false, err
+	}
+	if before == nil {
+		saved, err := e.readSavedPremium(list)
+		if err != nil {
+			return empty, false, err
+		}
+		if saved != nil {
+			if !verify(ctx) {
+				return empty, false, errors.New("premium verification expired")
+			}
+			return e.appendSavedPremium(saved, domain, list)
+		}
 	}
 	var key [10]byte
 	if _, err := rand.Read(key[:]); err != nil {
@@ -252,10 +265,12 @@ func premiumListHash(domains []string) string {
 
 func validPremiumRecord(record nativeDomainRecord, iface string, list premiumListSpec) bool {
 	return record.Binding != nil && record.Phase == "enabled" && record.Interface == iface &&
-		record.Preview.ID == list.id && record.Preview.Name == list.name &&
-		record.Description == nativeOwnDescription(list.name) && record.Preview.Revision == "own" &&
-		len(record.Preview.Domains) > 0 && len(record.Preview.Domains) <= 256 &&
-		record.Preview.Hash == premiumListHash(record.Preview.Domains)
+		record.Description == nativeOwnDescription(list.name) && premiumPreviewMatches(record.Preview, list)
+}
+
+func premiumPreviewMatches(preview nativeDomainPreview, list premiumListSpec) bool {
+	return preview.ID == list.id && preview.Name == list.name && preview.Revision == "own" &&
+		len(preview.Domains) > 0 && len(preview.Domains) <= 256 && preview.Hash == premiumListHash(preview.Domains)
 }
 
 func validPremiumChange(change premiumListChange, iface string, list premiumListSpec) bool {

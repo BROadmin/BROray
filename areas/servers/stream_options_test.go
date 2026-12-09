@@ -80,6 +80,52 @@ func TestStreamOptionsRoundtrip(t *testing.T) {
 	}
 }
 
+func TestWebSocketHeartbeatPeriodURI(t *testing.T) {
+	const base = "vless://11111111-2222-4333-8444-555555555555@example.test:443?security=tls&sni=example.test&type="
+	for _, value := range []string{"0", "25", "4294967295"} {
+		t.Run(value, func(t *testing.T) {
+			ws := base + "ws"
+			nested := `{"wsSettings":{"heartbeatPeriod":` + value + `}}`
+			equivalent, err := ParseLink(ws+"&streamOptions="+url.QueryEscape(nested), "ws-heartbeat", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want, err := Outbound(equivalent)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, suffix := range []string{"", "&streamOptions=" + url.QueryEscape(nested)} {
+				rec, err := ParseLink(ws+"&heartbeatPeriod="+value+suffix, "ws-heartbeat", nil)
+				if err != nil {
+					t.Fatal("valid heartbeatPeriod URI rejected:", err)
+				}
+				got, err := Outbound(rec)
+				if err != nil || !jsonValueEqual(got, want) || !jsonValueEqual(get(got, "streamSettings", "wsSettings", "heartbeatPeriod"), json.Number(value)) {
+					t.Fatalf("heartbeatPeriod changed the expected outbound: %v", err)
+				}
+			}
+			rec, err := ParseLink(nativeParityJSON(t, want), "ws-heartbeat", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := Outbound(rec)
+			if err != nil || !jsonValueEqual(get(got, "streamSettings", "wsSettings", "heartbeatPeriod"), json.Number(value)) {
+				t.Fatalf("Xray JSON heartbeatPeriod differs from URI: %v", err)
+			}
+		})
+	}
+	for _, suffix := range []string{
+		"ws&heartbeatPeriod=", "ws&heartbeatPeriod=-1", "ws&heartbeatPeriod=1.5",
+		"ws&heartbeatPeriod=4294967296", "ws&heartbeatPeriod=1&heartbeatPeriod=1",
+		"ws&heartbeatPeriod=1&streamOptions=" + url.QueryEscape(`{"wsSettings":{"heartbeatPeriod":2}}`),
+		"httpupgrade&heartbeatPeriod=1", "raw&heartbeatPeriod=1",
+	} {
+		if _, err := ParseLink(base+suffix, "ws-heartbeat", nil); err == nil {
+			t.Errorf("invalid heartbeatPeriod accepted: %s", suffix)
+		}
+	}
+}
+
 func TestStreamOptionsRejectLoss(t *testing.T) {
 	for _, opts := range []string{
 		`{"wsSettings":{"headers":{"Host":"other.example"}}}`,

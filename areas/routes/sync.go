@@ -646,6 +646,10 @@ func (e *engine) runExport(ctx context.Context, id, opID string) (string, error)
 	}
 	plan, err := e.buildSyncPlan(ctx, id)
 	if err != nil {
+		var capacityErr *staticRouteCapacityError
+		if errors.As(err, &capacityErr) {
+			return "", s.abort(capacityErr.message)
+		}
 		return "", s.abort("Не удалось построить безопасный план установки.")
 	}
 	s.plan = plan

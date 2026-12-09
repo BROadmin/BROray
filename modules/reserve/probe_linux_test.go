@@ -36,6 +36,7 @@ type httpsFixture struct {
 	address          string
 	status           atomic.Int32
 	cloudflareStatus atomic.Int32
+	stallCloudflare  atomic.Bool
 	calls            atomic.Int32
 	mu               sync.Mutex
 	during           func()
@@ -73,6 +74,13 @@ func localControlTLS(t *testing.T) *httpsFixture {
 		}
 		w.Header().Set("Location", "https://cp.cloudflare.com/redirected")
 		if status := f.cloudflareStatus.Load(); r.Host == "cp.cloudflare.com" && status != 0 {
+			if f.stallCloudflare.Load() {
+				w.Header().Set("Content-Length", "4096")
+				w.WriteHeader(int(status))
+				w.(http.Flusher).Flush()
+				<-r.Context().Done()
+				return
+			}
 			w.WriteHeader(int(status))
 			return
 		}
@@ -238,6 +246,25 @@ func TestReserveHTTPSActualTrafficAndValidation(t *testing.T) {
 				t.Fatal("public probe accepted private fixture CA", result)
 			}
 		})
+	}
+}
+
+func TestReserveHTTPSContinuesAfterRejectedHeaders(t *testing.T) {
+	f := localControlTLS(t)
+	f.cloudflareStatus.Store(http.StatusServiceUnavailable)
+	f.stallCloudflare.Store(true)
+	target := localProbeTarget(t, localTLSUpstream(t, f.address), "tcp4")
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	result := probeWithRoots(ctx, target, f.roots)
+	t.Logf("probe elapsed %v, requests %d, controls %+v", result.FinishedAt.Sub(result.StartedAt), f.calls.Load(), result.Controls)
+	if result.Verdict != "healthy" || result.ErrorCode != "" || f.calls.Load() != 2 || len(result.Controls) != 2 {
+		t.Fatalf("503 headers blocked the healthy fallback: %+v", result)
+	}
+	first, second := result.Controls[0], result.Controls[1]
+	if first.Target != "cloudflare" || first.HTTPStatus != 503 || first.CurlCode != 0 ||
+		second.Target != "google" || second.HTTPStatus != 204 || second.CurlCode != 0 {
+		t.Fatalf("unexpected first-response and fallback observations: %+v", result.Controls)
 	}
 }
 

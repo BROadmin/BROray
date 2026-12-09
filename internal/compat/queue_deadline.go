@@ -43,7 +43,8 @@ func (c *Coordinator) expireQueuedLocked(now time.Time) {
 		}
 		r.State, r.Stage, r.FinishedAt = "failed", "finished", now
 		r.ErrorCode, r.Message = "QUEUE_WAIT_TIMEOUT", queueWaitTimeoutText
-		c.addReceiptLocked(r)
+		// The receipt stores an explicit unconfirmed outcome if persistence fails.
+		_ = c.addReceiptLocked(r)
 	}
 	clear(c.live[len(retained):])
 	c.live = retained

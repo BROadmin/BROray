@@ -2,6 +2,7 @@ package keenetic
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -69,6 +70,67 @@ func TestStatusMissingAndNotReady(t *testing.T) {
 		t.Fatalf("3.x double-space text expected: %v", st.Data["problems"])
 	}
 	h.expectErr(h.call("GET", "/api/keenetic/create.cgi"), 405, "METHOD_NOT_ALLOWED")
+}
+
+func TestProxyDiagnosticDistinguishesExpectedAndRuntime(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	h.r.ifaces["Proxy2"] = &fakeIface{desc: `    description "BROray - Old"`, security: true, protocol: "socks5", upstream: "192.168.1.1 2080", up: true}
+	h.r.Parse(ctx, []string{"system configuration save"})
+	if r := h.call("POST", "/api/keenetic/repair.cgi"); !r.Success || r.Data["interfaceName"] != "Proxy2" {
+		t.Fatal("fixture did not adopt Proxy2")
+	}
+	h.r.connected = false
+	st, err := h.s.computeStatus(ctx)
+	checks, _ := st["diagnosticChecks"].(map[string]any)
+	if err != nil || checks["protocol"] != true || checks["connected"] != false {
+		t.Fatalf("configured but disconnected: %v, %v", checks, err)
+	}
+	h.setServer("", "")
+	st, err = h.s.computeStatus(ctx)
+	checks, _ = st["diagnosticChecks"].(map[string]any)
+	if err != nil || checks["activeServer"] != false || checks["protocol"] != true ||
+		checks["description"] != nil || checks["connected"] != false {
+		t.Fatalf("missing active server and independently known protocol: %v, %v", checks, err)
+	}
+}
+
+type proxyReadFailureFixture struct {
+	*fakeRouter
+	command string
+}
+
+func (r proxyReadFailureFixture) ShowText(ctx context.Context, command string) ([]string, error) {
+	if command == r.command {
+		return nil, errors.New("private-fixture")
+	}
+	return r.fakeRouter.ShowText(ctx, command)
+}
+
+func TestProxyReportReadFailures(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	if err := h.s.EnsureInterface(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct{ command, code string }{
+		{"show running-config", "running_config_unavailable"},
+		{"more startup-config", "startup_config_unavailable"},
+		{"show interface Proxy0", "interface_runtime_unavailable"},
+	} {
+		h.d.App.T = proxyReadFailureFixture{h.r, tt.command}
+		fact := h.s.reportDiagnostics(ctx)
+		data, err := compat.Marshal(fact)
+		if err != nil || fact["complete"] != false || fact["errorCode"] != tt.code || strings.Contains(string(data), "private-fixture") {
+			t.Fatalf("%s: %+v", tt.command, fact)
+		}
+		if tt.code == "interface_runtime_unavailable" {
+			checks := fact["checks"].(map[string]any)
+			if checks["protocol"] != true || checks["link"] != nil || checks["description"] != nil || checks["ownership"] != true {
+				t.Fatalf("runtime failure hid configuration or implied a mismatch: %v", checks)
+			}
+		}
+	}
 }
 
 func toStrings(v any) []string {

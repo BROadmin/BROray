@@ -34,8 +34,8 @@ func (s *svc) applyPendingSourceProfile(ctx context.Context, intent compat.Sourc
 		return err
 	}
 	if description == "" {
-		description, err = s.d.Svc.PreviewOrdinaryDescription(intent.PreviousName)
-		if err != nil || description == "" || description == "BROray - mix-auto" {
+		description, err = s.previewOrdinaryInterfaceDescription(intent.PreviousName)
+		if err != nil || description == "" {
 			return errReserveRuntime
 		}
 	}

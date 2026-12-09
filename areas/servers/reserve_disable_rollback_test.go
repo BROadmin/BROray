@@ -56,7 +56,7 @@ func TestReserveDisableQueuedRollbackPreservesRuntime(t *testing.T) {
 				if err != nil || !restored.Enabled {
 					return errors.New("old preferences not installed before metadata rollback")
 				}
-				*desc = "BROray - mix-auto"
+				*desc = "BROray - mix"
 				return os.WriteFile(f.e.d.Path("config", "interface.json"), []byte(`{"fixture":"canonical-restored-receipt"}`), 0600)
 			}
 			reserveQueueAuthority(t, f)
@@ -81,7 +81,7 @@ func TestReserveDisableQueuedRollbackPreservesRuntime(t *testing.T) {
 			if err != nil || after.Revision != prefs.Revision || !after.Enabled {
 				t.Fatal("old mode not restored", after, err)
 			}
-			if f.process.RuntimeSnapshot() != snapshot || *desc != "BROray - mix-auto" || calls != 2 {
+			if f.process.RuntimeSnapshot() != snapshot || *desc != "BROray - mix" || calls != 2 {
 				t.Fatal("rollback changed runtime or missed metadata", calls, *desc)
 			}
 			got, err := os.ReadFile(f.e.d.Root.XrayConfig())
@@ -123,7 +123,7 @@ func TestReserveDisableRollbackRetainsUncertainAuthority(t *testing.T) {
 			f.e.d.Svc.KeeneticSyncOwnedDescription = func(ctx context.Context) error {
 				calls++
 				if calls > 1 {
-					*desc = "BROray - mix-auto"
+					*desc = "BROray - mix"
 					return nil
 				}
 				*desc = "BROray - A"

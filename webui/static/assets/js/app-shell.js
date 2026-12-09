@@ -10,6 +10,8 @@
     var STORAGE_KEY = "broray.sidebar.collapsed";
     var currentPage = document.body.getAttribute("data-page") || "home";
     var app = document.getElementById("app");
+    var sidebar = document.getElementById("sidebar");
+    var workspace = app && app.querySelector(".app-workspace");
     var collapseButton = document.getElementById("sidebar-collapse");
     var collapseSymbol = document.getElementById("sidebar-collapse-symbol");
     var mobileButton = document.getElementById("mobile-menu-button");
@@ -229,21 +231,29 @@
     }
 
     function openMobileMenu() {
-        if (!app || !isMobile()) return;
+        if (!app || !sidebar || !isMobile()) return;
         app.classList.add("sidebar-is-open");
         document.body.classList.add("menu-open");
         if (backdrop) backdrop.hidden = false;
         if (mobileButton) mobileButton.setAttribute("aria-expanded", "true");
         if (collapseButton) collapseButton.setAttribute("aria-label", "Закрыть меню");
         setCollapseIcon("close", false);
+        sidebar.inert = false;
+        if (collapseButton) collapseButton.focus();
+        if (workspace) workspace.inert = true;
     }
 
-    function closeMobileMenu() {
+    function closeMobileMenu(restoreFocus) {
         if (!app) return;
+        var wasOpen = app.classList.contains("sidebar-is-open");
         app.classList.remove("sidebar-is-open");
         document.body.classList.remove("menu-open");
         if (backdrop) backdrop.hidden = true;
         if (mobileButton) mobileButton.setAttribute("aria-expanded", "false");
+        if (workspace) workspace.inert = false;
+        if (isMobile() && mobileButton && restoreFocus !== false &&
+            (wasOpen || (sidebar && sidebar.contains(document.activeElement)))) mobileButton.focus();
+        if (sidebar) sidebar.inert = isMobile();
         if (isMobile()) setCollapseIcon("close", false);
     }
 
@@ -251,7 +261,7 @@
         if (!app) return;
         if (isMobile()) {
             app.classList.remove("sidebar-is-collapsed");
-            closeMobileMenu();
+            if (!app.classList.contains("sidebar-is-open")) closeMobileMenu();
             if (isRoutesPage(currentPage)) setRoutesExpanded(true);
             return;
         }
@@ -270,11 +280,29 @@
             if (app.classList.contains("sidebar-is-open")) closeMobileMenu();
             else openMobileMenu();
         });
-        if (backdrop) backdrop.addEventListener("click", closeMobileMenu);
+        if (backdrop) {
+            backdrop.tabIndex = -1;
+            backdrop.addEventListener("click", function () { closeMobileMenu(); });
+        }
         document.addEventListener("keydown", function (event) {
-            if (event.key !== "Escape") return;
-            if (supportRoot && !supportRoot.hidden) closeSupport();
-            else closeMobileMenu();
+            if (event.key === "Escape" && supportRoot && !supportRoot.hidden) {
+                closeSupport();
+                return;
+            }
+            if (!sidebar || !app.classList.contains("sidebar-is-open")) return;
+            if (event.key === "Escape") {
+                event.preventDefault();
+                closeMobileMenu();
+            } else if (event.key === "Tab") {
+                var targets = Array.from(sidebar.querySelectorAll("a[href], button:not([disabled])")).filter(function (el) {
+                    return el.tabIndex >= 0 && el.getClientRects().length > 0 && getComputedStyle(el).visibility === "visible";
+                });
+                var index = targets.indexOf(document.activeElement);
+                if (targets.length && (index < 0 || (event.shiftKey ? index === 0 : index === targets.length - 1))) {
+                    event.preventDefault();
+                    targets[event.shiftKey ? targets.length - 1 : 0].focus();
+                }
+            }
         });
         window.addEventListener("resize", syncLayout);
         syncLayout();
@@ -282,8 +310,8 @@
 
     function openSupport() {
         if (!supportRoot) return;
-        supportPreviousFocus = document.activeElement;
-        closeMobileMenu();
+        supportPreviousFocus = isMobile() && app && app.classList.contains("sidebar-is-open") ? mobileButton : document.activeElement;
+        closeMobileMenu(false);
         supportRoot.hidden = false;
         document.body.classList.add("modal-open");
         if (supportClose) supportClose.focus();

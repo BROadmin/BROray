@@ -9,6 +9,7 @@ import (
 
 	"github.com/BROadmin/broray/internal/strictjson"
 	"github.com/BROadmin/broray/internal/xrayid"
+	"github.com/BROadmin/broray/internal/xrayimport"
 )
 
 // ---------- jq-like accessors over decoded JSON ----------
@@ -231,6 +232,16 @@ func streamFieldsValid(s map[string]any) bool {
 			return false
 		}
 		ports := strOr(get(hy, "ports"), "")
+		fromQuery := has(hy, "hopPortsFromQuery")
+		if fromQuery && (get(hy, "hopPortsFromQuery") != true || ports == "") {
+			return false
+		}
+		if has(hy, "portHopInterval") {
+			seconds, ok := freshUnsigned(get(hy, "portHopInterval"), 31)
+			if !ok || seconds < 5 || ports == "" {
+				return false
+			}
+		}
 		if ports != "" {
 			if in("udphop", types...) {
 				return false
@@ -266,7 +277,7 @@ func streamFieldsValid(s map[string]any) bool {
 			first, _, _ := splitFirst(ps, ',')
 			first, _, _ = splitFirst(first, '-')
 			n, _ := strconv.Atoi(first)
-			if !jsonEq(s["port"], n) {
+			if !fromQuery && !jsonEq(s["port"], n) {
 				return false
 			}
 		}
@@ -1058,6 +1069,9 @@ func Validate(rec Record, label string) error {
 }
 
 func validate(rec Record, label string) *ParseError {
+	if has(rec, "serverDescription") && !xrayimport.ValidServerDescription(rec["serverDescription"]) {
+		return die("неправильное поле сервера: serverDescription")
+	}
 	if err := validateDPIRecord(rec); err != nil {
 		return err
 	}

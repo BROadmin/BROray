@@ -226,7 +226,7 @@ func (s *service) installStaged(ctx context.Context, op *compat.Operation, log *
 		}
 		return map[string]any{"success": false, "rolledBack": true, "rollbackSuccess": restored, "error": message}, jerr(message)
 	}
-	if err := s.d.App.Xray.Stop(ctx); err != nil || !s.waitStopped(ctx) {
+	if err := s.d.App.Xray.StopFor(ctx, mxray.StopCoreChange); err != nil || !s.waitStopped(ctx) {
 		if s.writeMaintenance(before) == nil && m.BackupPath != "" {
 			_ = os.Remove(m.BackupPath)
 		}
@@ -321,7 +321,7 @@ func safeRAMBackup(path string) bool {
 
 func (s *service) restoreMaintenance(ctx context.Context, m maintenanceState) error {
 	bin := s.d.Root.XrayBinary()
-	if err := s.d.App.Xray.Stop(ctx); err != nil || !s.waitStopped(ctx) {
+	if err := s.d.App.Xray.StopFor(ctx, mxray.StopCoreChange); err != nil || !s.waitStopped(ctx) {
 		return errors.New("XRAY_ROLLBACK_STOP_FAILED")
 	}
 	// Reclaim the candidate before copying the rollback, within the one-binary

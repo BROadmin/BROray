@@ -5,7 +5,7 @@ import test from 'node:test';
 
 const code = fs.readFileSync(new URL('./static/assets/js/servers-auto-switch.js', import.meta.url), 'utf8');
 const flush = async () => { for (let i=0;i<10;i++) await new Promise(setImmediate); };
-async function fixture({paused=false, lastError=''} = {}) {
+async function fixture({paused=false, lastError='', status} = {}) {
     const els = new Map(), requests = [], messages = [], events = {};
     let stored = { enabled: paused, failureThreshold: 3, cooldownMinutes: 10, minimumRating: 'acceptable', selectionRule: 'best-quality', preferredServerId: null };
     let revision = 'r1', serial = 1, mode = '', release, readFails = false;
@@ -29,7 +29,7 @@ async function fixture({paused=false, lastError=''} = {}) {
             return {value:stored.enabled,revision};
         }
         if(readFails) throw new Error('offline');
-        return {config:{...stored},revision,state:{lastError},automation:{paused},service:{running:false}};
+        return {config:{...stored},revision,state:{lastError,status},automation:{paused},service:{running:false}};
     };
     vm.runInNewContext(code,{document,window:{setTimeout(){return 1;},clearTimeout(){}},BROrayUI:{apiRequest:api,toast(m){messages.push(m);},redirectToLogin(){}}});
     await flush();
@@ -43,6 +43,14 @@ test('pause and error are visible with a plain settings heading',async()=>{
     assert.equal(f.el('auto-switch-status').textContent,'На паузе');
     assert.equal(f.el('auto-switch-error').hidden,false);
     assert.equal(f.el('auto-switch-error').textContent,'Проверка завершилась ошибкой');
+});
+
+test('completed failover with no candidate has a visible terminal status', async () => {
+    for (const status of ['no-candidates', 'no-candidate']) {
+        const f = await fixture({status});
+        assert.equal(f.el('auto-switch-status').textContent, 'Кандидат не найден');
+        assert.equal(f.el('auto-switch-error').hidden, true);
+    }
 });
 
 test('standalone switch saves both ways, preserves dirty neighbours, survives reload/status',async()=>{

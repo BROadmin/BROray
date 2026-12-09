@@ -28,7 +28,7 @@
     function createClient(options) {
         var api = options.api, storage = options.storage || root.sessionStorage;
         var wait = options.wait || function (ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); };
-        var seq = 0, scheduleSeq = 0;
+        var seq = 0, scheduleSeq = 0, policyRefresh = null;
         var view = {policy: null, schedule: null, busy: false, scheduleBusy: false, uncertain: true, scheduleUncertain: true, message: ""};
         function snapshot() { return copy(view); }
         function emit() { if (options.onChange) options.onChange(snapshot()); }
@@ -48,6 +48,10 @@
             var saved = JSON.parse(raw);
             if (!saved || !noncePattern.test(saved.nonce)) throw new Error("Сохранённый запрос повреждён. Проверьте операции.");
             return saved;
+        }
+        function clearReceipt(saved) {
+            var current = record();
+            if (current && current.nonce === saved.nonce) storage.removeItem(RECEIPT);
         }
         function newNonce() {
             if (options.nonce) return options.nonce();
@@ -69,7 +73,7 @@
                 view.message = r.state === "queued" ? "Обновление в очереди…" : "Проверка и обновление геоданных…"; emit();
                 await wait(1500); r = await observe(saved);
             }
-            storage.removeItem(RECEIPT);
+            clearReceipt(saved);
             if (r.state !== "completed") {
                 var failure = new Error(r.message || "Обновление не завершено. Рабочие данные сохранены.");
                 failure.confirmed = true; failure.code = r.errorCode; throw failure;
@@ -82,9 +86,20 @@
             if (token === seq) view.policy = p;
             return p;
         }
-        async function refresh() {
-            if (view.busy) return snapshot();
-            var token = ++seq, saved, missing = false;
+        function refresh() {
+            if (policyRefresh && policyRefresh.token === seq) return policyRefresh.promise;
+            if (view.busy) return Promise.resolve(snapshot());
+            var task = {token: ++seq};
+            policyRefresh = task;
+            task.promise = Promise.resolve().then(function () {
+                return task.token === seq ? refreshPolicy(task.token) : snapshot();
+            }).finally(function () {
+                if (policyRefresh === task) policyRefresh = null;
+            });
+            return task.promise;
+        }
+        async function refreshPolicy(token) {
+            var saved, missing = false;
             try {
                 saved = record();
                 if (saved) {
@@ -95,7 +110,7 @@
                             try { await waitFor(saved, r); }
                             finally { view.busy = false; }
                         } else {
-                            storage.removeItem(RECEIPT);
+                            clearReceipt(saved);
                             if (r.state !== "completed") view.message = r.message || "Предыдущее обновление не выполнено.";
                         }
                     } catch (error) {
@@ -107,7 +122,7 @@
                 var p = await loadPolicy(token);
                 if (token === seq) {
                     if (missing && (p.busy || p.pending)) throw new Error("Предыдущая операция ещё не подтверждена.");
-                    if (missing) { storage.removeItem(RECEIPT); view.message = "Состояние прочитано заново. Проверьте выбранные правила."; }
+                    if (missing) { clearReceipt(saved); view.message = "Состояние прочитано заново. Проверьте выбранные правила."; }
                     view.uncertain = false;
                 }
                 emit(); return snapshot();
@@ -137,7 +152,7 @@
                     var accepted;
                     try { accepted = receipt(envelope(await request(POLICY, body, saved.nonce))); }
                     catch (error) {
-                        if ([400, 401, 403, 404, 409, 413, 415, 422].includes(error.status)) { storage.removeItem(RECEIPT); error.confirmed = true; throw error; }
+                        if ([400, 401, 403, 404, 409, 413, 415, 422].includes(error.status)) { clearReceipt(saved); error.confirmed = true; throw error; }
                         accepted = await observe(saved);
                     }
                     result = await waitFor(saved, accepted);
@@ -151,13 +166,17 @@
             if (failure) throw failure;
             return result;
         }
+        async function loadSchedule(token) {
+            var schedule = envelope(await request(SCHEDULE));
+            if (!validSchedule(schedule)) throw new Error("Настройка ежедневного обновления не подтверждена.");
+            if (token === scheduleSeq) { view.schedule = schedule; view.scheduleUncertain = false; }
+        }
         async function refreshSchedule() {
             if (view.scheduleBusy) return snapshot();
             var token = ++scheduleSeq;
             try {
-                var s = envelope(await request(SCHEDULE));
-                if (!validSchedule(s)) throw new Error("Настройка ежедневного обновления не подтверждена.");
-                if (token === scheduleSeq) { view.schedule = s; view.scheduleUncertain = false; emit(); }
+                await loadSchedule(token);
+                if (token === scheduleSeq) emit();
                 return snapshot();
             } catch (error) { if (token === scheduleSeq) { view.scheduleUncertain = true; emit(); } throw error; }
         }
@@ -175,12 +194,14 @@
             return saveSchedule({applyAtUTC: value, expectedRevision: expectedRevision});
         }
         async function saveSchedule(fields) {
-            ++scheduleSeq; view.scheduleBusy = true; emit();
+            var token = ++scheduleSeq;
+            view.scheduleBusy = true; emit();
             var failure;
             try { envelope(await request(SCHEDULE, fields)); }
             catch (error) { failure = error; }
+            try { await loadSchedule(token); }
+            catch (error) { view.scheduleUncertain = true; failure = failure || error; }
             view.scheduleBusy = false;
-            try { await refreshSchedule(); } catch (error) { failure = failure || error; }
             emit(); if (failure) throw failure;
             return snapshot();
         }

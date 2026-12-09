@@ -142,6 +142,17 @@ func transactionDescription(s string) bool {
 	}
 	return true
 }
+func InterfaceDescription(automaticSelection bool) string {
+	if automaticSelection {
+		return "BROray - mix-auto"
+	}
+	return "BROray - mix"
+}
+
+func IsInterfaceDescription(description string) bool {
+	return description == InterfaceDescription(false) || description == InterfaceDescription(true)
+}
+
 func (r TransactionRecord) validate() error {
 	if r.SchemaVersion != 1 || !transactionHashPattern.MatchString(r.ID) || (r.Phase != "prepared" && r.Phase != "committed") {
 		return ErrTransactionUnconfirmed
@@ -164,20 +175,20 @@ func (r TransactionRecord) validate() error {
 	}
 	switch i.Action {
 	case "enable":
-		if i.NextDescription != "BROray - mix-auto" {
+		if !IsInterfaceDescription(i.NextDescription) {
 			return ErrTransactionUnconfirmed
 		}
 	case "disable":
-		if i.PreviousDescription != "BROray - mix-auto" {
+		if !IsInterfaceDescription(i.PreviousDescription) {
 			return ErrTransactionUnconfirmed
 		}
 	case "switch":
-		if i.PreviousDescription != "BROray - mix-auto" || i.NextDescription != "BROray - mix-auto" {
+		if !IsInterfaceDescription(i.PreviousDescription) || i.NextDescription != i.PreviousDescription {
 			return ErrTransactionUnconfirmed
 		}
 	case "exit-switch":
 		previousEnabled, known := transactionReserveEnabled(r.Previous.Preferences)
-		if i.PreviousDescription != "BROray - mix-auto" || i.NextDescription == "BROray - mix-auto" ||
+		if !IsInterfaceDescription(i.PreviousDescription) ||
 			!r.Previous.Config.Exists || !transactionActive(r.Previous.Active) ||
 			!known || !previousEnabled || !r.Next.Preferences.Exists || !transactionReserveOff(r.Next.Preferences) {
 			return ErrTransactionUnconfirmed
@@ -189,22 +200,20 @@ func (r TransactionRecord) validate() error {
 		}
 	case SourceEmergencyProfileTransactionAction:
 		if !r.Previous.Config.Exists || !r.Next.Config.Exists || !transactionActive(r.Previous.Active) ||
-			!r.Previous.Active.equal(r.Next.Active) || i.PreviousDescription != "BROray - mix-auto" ||
+			!r.Previous.Active.equal(r.Next.Active) || !IsInterfaceDescription(i.PreviousDescription) ||
 			i.NextDescription != i.PreviousDescription || !transactionEmergencyProfileChange(r.Previous.Preferences, r.Next.Preferences,
 			strings.TrimSpace(string(r.Previous.Active.Data))) {
 			return ErrTransactionUnconfirmed
 		}
 		enabled, known := transactionReserveEnabled(r.Previous.Preferences)
-		if r.Previous.Preferences.Exists && !known ||
-			(i.PreviousDescription == "BROray - mix-auto") != enabled ||
-			(i.NextDescription == "BROray - mix-auto") != enabled {
+		if !known || !enabled {
 			return ErrTransactionUnconfirmed
 		}
 	case "source-replace", "source-withdraw":
 		// Source removal first disables reserve through its own confirmed
-		// transaction. It may not borrow a live roster or mix-auto ownership.
-		if i.PreviousDescription == "BROray - mix-auto" || i.NextDescription == "BROray - mix-auto" ||
-			!r.Previous.Config.Exists || !transactionActive(r.Previous.Active) ||
+		// transaction. The preference image proves mode even if a server's
+		// display name coincides with a reserve description.
+		if !r.Previous.Config.Exists || !transactionActive(r.Previous.Active) ||
 			!transactionReserveOff(r.Previous.Preferences) || !transactionReserveOff(r.Next.Preferences) {
 			return ErrTransactionUnconfirmed
 		}

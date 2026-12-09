@@ -15,6 +15,17 @@ test('routes overview cards link to native domains and blocking',()=>{
     assert.ok(cards.some(card=>card.includes('<h2>Блокировки</h2>')&&card.includes('href="/routes-blocking.html"')));
 });
 
+test('ready routes overview shows the three catalog metrics', () => {
+    const page = fs.readFileSync(new URL('./static/routes.html', import.meta.url), 'utf8');
+    const catalog = page.match(/<article\b[^>]*data-route-hub="catalog"[^>]*>([\s\S]*?)<\/article>/)?.[1];
+    assert.ok(catalog, 'ready routes card is present');
+    assert.deepEqual([...catalog.matchAll(/<dt>([^<]+)<\/dt>/g)].map(([, label]) => label), [
+        'Доступно IP-наборов',
+        'Установлено',
+        'Требуют внимания',
+    ]);
+});
+
 function fixture(){
     let serial=1,scheduleSerial=1,queued=null,mode='',readFails=false,release;
     let policy={state:{schemaVersion:1,rules:[{id:'own',name:'Own',enabled:false,action:'vpn',domains:['domain:example.com']}]},revision:rev(serial),busy:false,pending:false};

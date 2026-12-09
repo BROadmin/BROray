@@ -135,7 +135,11 @@ func (s *svc) switchReserve(ctx context.Context, m *reserveMonitor, result reser
 		raw, err := reserveRuntimeFile(receiptPath, 64<<10)
 		return err == nil && bytes.Equal(raw, receipt)
 	}
-	target, err := s.d.Svc.VerifyOwnedInterfaceConfiguration(ctx, "BROray - mix-auto")
+	description, err := s.recordedReserveInterfaceDescription()
+	if err != nil {
+		return err
+	}
+	target, err := s.d.Svc.VerifyOwnedInterfaceConfiguration(ctx, description)
 	if err != nil || target.Name == "" || !reservePrimaryMatches(guard.plan.config, target.Upstream) || !reservePrimaryMatches(next.config, target.Upstream) || !sameReceipt() || !current() {
 		return errReserveRuntime
 	}
@@ -164,7 +168,7 @@ func (s *svc) switchReserve(ctx context.Context, m *reserveMonitor, result reser
 	defer j.Close()
 	id, err := j.Begin(ctx, reserve.TransactionFiles{Config: next.config, Preferences: nextBytes, Active: []byte(intent.To + "\n")}, reserve.TransactionIntent{
 		Action: "switch", Authority: compat.SHA256Hex([]byte(authority + guard.identity)), InterfaceName: target.Name, Upstream: target.Upstream.String(),
-		PreviousDescription: "BROray - mix-auto", PreviousDescriptionLine: target.DescriptionLine, NextDescription: "BROray - mix-auto", ReceiptSHA256: compat.SHA256Hex(receipt),
+		PreviousDescription: description, PreviousDescriptionLine: target.DescriptionLine, NextDescription: description, ReceiptSHA256: compat.SHA256Hex(receipt),
 	})
 	var replaced xray.RuntimeSnapshot
 	var rollbackRecord reserve.TransactionRecord
@@ -271,7 +275,7 @@ func (s *svc) switchReserve(ctx context.Context, m *reserveMonitor, result reser
 			logFailure("confirmation-inputs", ctx.Err())
 			return errReserveRuntime
 		}
-		if err := s.verifyReserveSwitchCommit(ctx, committedGuard, binding, target); err != nil {
+		if err := s.verifyReserveSwitchCommit(ctx, committedGuard, binding, target, r.Intent.NextDescription); err != nil {
 			var check reserveProofError
 			if !errors.As(err, &check) {
 				check = "runtime-proof"
@@ -299,7 +303,7 @@ func (s *svc) switchReserve(ctx context.Context, m *reserveMonitor, result reser
 	return nil
 }
 
-func (s *svc) verifyReserveSwitchCommit(ctx context.Context, previous, next reserveActiveBinding, target compat.OwnedInterfaceTarget) error {
+func (s *svc) verifyReserveSwitchCommit(ctx context.Context, previous, next reserveActiveBinding, target compat.OwnedInterfaceTarget, description string) error {
 	ctx, cancel := context.WithTimeout(ctx, reserveSelectionConfirmTimeout)
 	defer cancel()
 	valid := func() bool {
@@ -312,7 +316,7 @@ func (s *svc) verifyReserveSwitchCommit(ctx context.Context, previous, next rese
 		if !valid() {
 			return errors.Join(reserveProofError("runtime-inputs"), ctx.Err())
 		}
-		proof, err := s.verifyReserveCommit(ctx, next, "BROray - mix-auto")
+		proof, err := s.verifyReserveCommit(ctx, next, description)
 		if err == nil {
 			if proof.Interface != target {
 				return errors.Join(reserveProofError("interface-target-changed"), ctx.Err())

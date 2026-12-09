@@ -7,6 +7,8 @@
     var nativePreviewRequests = new Map();
     var nativeListPath = "/api/routes/native-domain-preview.cgi";
     var nativeApplyPath = "/api/routes/native-domain-apply.cgi", nativeStates = null, nativeChangePending = null;
+    var pendingPresets = [];
+    var retiredPresets = [];
     var dnsDraftPath = "/api/routes/native-dns-draft.cgi", dnsDrafts = Object.create(null);
     var nativeDialog = null;
     var filters = [{id: "filter-ads", tag: "category-ads", name: "Реклама и рекламные трекеры"}, {id: "filter-telemetry", tag: "category-telemetry", name: "Телеметрия приложений"}];
@@ -26,9 +28,11 @@
     async function run(action) {
         if (blocked()) return;
         uiBusy = true; render();
+        var failure;
         try { await action(); window.BROrayUI.toast("Сохранено", "success"); }
-        catch (error) { errorMessage(error); }
+        catch (error) { failure = error; }
         finally { uiBusy = false; state = client.snapshot(); render(); }
+        if (failure) errorMessage(failure);
     }
     function actionLabel(action) { return {vpn: "Через VPN", direct: "Напрямую", deny: "Блокировка"}[action] || "Неизвестное действие"; }
     function switchControl(id, name, enabled, change) {
@@ -60,25 +64,55 @@
     }
     function renderPresets() {
         var root = byId("policy-presets"); root.replaceChildren();
-        if (nativePresets) {
-            nativePresets.forEach(function (preset) {
-                root.append(renderNativeCard(preset));
-            });
+        if (!nativePresets) return;
+        function appendPreset(preset) {
+            var card = renderNativeCard(preset);
+            card.setAttribute("data-domain-preset", preset.id);
+            card.id = "domain-preset-" + preset.id;
+            root.append(card);
+        }
+        var catalog = nativePresets.concat(pendingPresets);
+        [false, true].forEach(function (russian) {
+            var group = catalog.filter(function (preset) { return Boolean(preset.russian) === russian; });
+            group.sort(function (a, b) { return a.name.localeCompare(b.name, "ru", {sensitivity: "base"}); });
+            if (russian && group.length) {
+                root.append(node("h3", "route-catalog-divider", "Российские сервисы через VPN"));
+            }
+            group.forEach(appendPreset);
+        });
+        var activeRetired = retiredPresets.filter(function (preset) { return nativeCurrent(preset.id); });
+        if (activeRetired.length) {
+            root.append(node("h3", "route-catalog-divider", "Ранее включённые наборы"));
+            activeRetired.forEach(appendPreset);
         }
     }
     function nativeCurrent(id) { return nativeStates && nativeStates[id]; }
+    function managedPremium(id) { return id === "own-premium-ip" || id === "own-premium-domains"; }
     function nativeAction(item, current) {
+        if (current && current.phase === "disabled") return "enable";
         if (current) return current.phase === "creating" || current.phase === "removing" ? "recover" : "disable";
         return item.enabled ? "legacy" : "enable";
     }
     function nativeCaption(action, current) {
-        return {enable: "Включить в Keenetic", disable: "Отключить", legacy: "Отключить прежний маршрут",
+        return {enable: "Включить", disable: "Отключить", legacy: "Отключить прежний маршрут",
             recover: current && current.phase === "removing" ? "Завершить удаление" : "Завершить применение"}[action];
     }
     function renderNativeCard(item, orphaned) {
         var row = node("article", "policy-rule policy-domain-card");
         var current = nativeCurrent(item.id), preview = current && current.preview || nativePreviews.get(item.id);
         var heading = node("div", "policy-rule-heading");
+        var title = node("h3", "policy-domain-name", item.name);
+        var icon = window.BROrayRouteCard && window.BROrayRouteCard.serviceIcon(item.id, "policy-domain-icon");
+        if (icon) {
+            if (item.id === "service-signal") icon.classList.add("policy-domain-icon-dark");
+            icon.addEventListener("error", function () { icon.remove(); }, {once: true});
+            title.prepend(icon);
+        }
+        if (item.pending && !current) {
+            heading.append(title, node("span", "status-badge status-badge-neutral", "Готовится"));
+            row.append(heading);
+            return row;
+        }
         var phase = nativeChangePending === item.id ? "busy" : !nativeStates ? "unknown" :
             current ? current.phase : item.enabled ? "legacy" : "disabled";
         var statuses = {
@@ -90,7 +124,7 @@
         var badge = statuses[phase] || statuses.unknown;
         var status = node("span", "status-badge " + badge[1], badge[0]);
         status.setAttribute("role", "status");
-        heading.append(node("h3", "", item.name), status);
+        heading.append(title, status);
         row.append(heading);
         if (preview) {
             row.append(node("p", "policy-hint", "Совместимых записей: " + preview.domains.length +
@@ -125,7 +159,10 @@
             "keenetic-includes-subdomains": "Точное имя: Keenetic включил бы поддомены",
             "unsupported-regexp": "Регулярное выражение",
             "unsupported-keyword": "Поиск по фрагменту имени",
-            "invalid-native-name": "Keenetic не принимает имя в этом формате"
+            "invalid-native-name": "Keenetic не принимает имя в этом формате",
+            "keenetic-host-ip-only": "IP-сеть: для диапазонов IPv4 используйте «Готовые маршруты»",
+            "non-public-ip": "Служебный или непубличный IP-адрес",
+            "invalid-native-ip": "Некорректный IP-адрес"
         };
         if (preview.skipped.length) {
             var list = node("ul", "policy-native-skipped");
@@ -182,7 +219,7 @@
                 "Keenetic завершит применение существующего доменного списка.",
             legacy: "После отключения прежнего маршрута этот список можно применить в Keenetic."
         }[action] || "";
-        if (action === "disable" && !item.domains && !(nativePresets || []).some(function (entry) { return entry.id === item.id; })) {
+        if (action === "disable" && !item.domains && !managedPremium(item.id) && !(nativePresets || []).some(function (entry) { return entry.id === item.id; })) {
             description = "Keenetic удалит маршрут и список.";
         }
         var needsPreview = !selection.preview && (!action || action === "enable");
@@ -291,7 +328,7 @@
             edit.addEventListener("click", function () { openEditor(r); }); buttons.append(edit, remove); row.append(buttons); root.append(row);
         });
         orphaned.forEach(function (pair) {
-            var managed = pair[0] === "own-premium-ip" || pair[0] === "own-premium-domains";
+            var managed = managedPremium(pair[0]);
             root.append(renderNativeCard({id: pair[0], name: pair[1].preview.name || pair[0]}, !managed));
         });
         ["policy-add", "policy-import", "policy-save"].forEach(function (id) { byId(id).disabled = Boolean(blocked() || nativeChangePending); });
@@ -500,8 +537,17 @@
         if (isDomains) requests.push(window.BROrayUI.apiRequest(nativeListPath).then(nativeEnvelope).then(function (response) {
             if (!response || !Array.isArray(response.presets)) throw new Error("Не удалось прочитать готовые доменные наборы.");
             nativePresets = response.presets;
+            retiredPresets = response.retiredPresets || [];
+            pendingPresets = (response.pendingPresets || []).map(function (preset) {
+                return Object.assign({pending: true}, preset);
+            });
             byId("native-domain-hint").textContent = "Посмотрите состав перед включением. Каждый сервис создаёт отдельный штатный список Keenetic.";
             render();
+            var fragment = window.location.hash;
+            if (/^#domain-preset-service-[a-z0-9-]+$/.test(fragment)) {
+                var selected = byId(fragment.slice(1));
+                if (selected) selected.scrollIntoView({block: "start"});
+            }
         }).catch(function (error) {
             byId("native-domain-hint").textContent = "Не удалось загрузить перечень готовых наборов.";
             errorMessage(error);

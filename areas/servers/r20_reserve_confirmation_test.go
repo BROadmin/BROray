@@ -55,13 +55,13 @@ func TestR20EnableAfterSlowNativeRename(t *testing.T) {
 				if err := syncDescription(ctx); err != nil {
 					return err
 				}
-				if *description == "BROray - mix-auto" {
+				if *description == "BROray - mix" {
 					renamed++
 				}
 				return nil
 			}
 			snapshot := func(ctx context.Context, want string) (compat.OwnedInterfaceTarget, error) {
-				if want == "BROray - mix-auto" {
+				if want == "BROray - mix" {
 					runningReads++
 					// Kernel measurement of one running-config read plus observed
 					// startup-config and interface reads. Nothing in this fixture mutates
@@ -119,7 +119,7 @@ func TestR20EnableAfterSlowNativeRename(t *testing.T) {
 						log, _ := os.ReadFile(e.s.logPath())
 						t.Fatalf("mode failed after rename, code=%s renames=%d runningReads=%d\n%s", row.ErrorCode, renamed, runningReads, log)
 					}
-					if renamed != 1 || runningReads != 2 || *description != "BROray - mix-auto" {
+					if renamed != 1 || runningReads != 2 || *description != "BROray - mix" {
 						t.Fatalf("missing single rename or paired native evidence: renames=%d runningReads=%d", renamed, runningReads)
 					}
 					if f.process.RuntimeSnapshot() != before {

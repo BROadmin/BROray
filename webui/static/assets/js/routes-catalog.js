@@ -6,9 +6,11 @@
     var LONG_OPERATION_TIMEOUT_MS = 8 * 60 * 60 * 1000;
     var PROGRESS_POLL_INTERVAL_MS = 750;
     var PASSIVE_REFRESH_INTERVAL_MS = 30000;
+    var SUMMARY_TIMEOUT_MS = 10000;
     var OPERATION_EVENT = "broray:routes-operation-state";
     var CONTROL_EVENT = "broray:routes-operation-control";
     var states = Object.create(null);
+    var retiredBundles = [];
     var operationRunning = false;
     var globalOperation = null;
     var progressWatchers = Object.create(null);
@@ -22,119 +24,127 @@
     var latestSummary = null;
     var summaryRequest = null;
     var summaryController = null;
-
-    var ROUTE_LOGOS = {
-        telegram: "/assets/images/routes/telegram.ico",
-        whatsapp: "/assets/images/routes/whatsapp.webp",
-        youtube: "/assets/images/routes/youtube.ico",
-        chatgpt: "/assets/images/routes/chatgpt.svg",
-        facebook: "/assets/images/routes/facebook.ico",
-        instagram: "/assets/images/routes/instagram.png",
-        meta: "/assets/images/routes/meta.ico",
-        tiktok: "/assets/images/routes/tiktok.png",
-        speedtest: "/assets/images/routes/speedtest.ico",
-        wikipedia: "/assets/images/routes/wikipedia.svg",
-        claude: "/assets/images/routes/claude.ico",
-        netflix: "/assets/images/routes/netflix-custom.svg"
-    };
+    var operationWaitTimer = null;
+    var waitingForOperation = false;
 
     var BUNDLES = [
         {
             id: "telegram",
-            logo: ROUTE_LOGOS.telegram,
             name: "Telegram",
             description: "Маршруты для Telegram и его сервисов.",
-            source: "https://github.com/RockBlack-VPN/ip-address/tree/main/Global/Telegram"
+            source: "https://routes.brovibe.cloud/"
         },
         {
             id: "whatsapp",
-            logo: ROUTE_LOGOS.whatsapp,
             name: "WhatsApp",
             description: "Маршруты для WhatsApp.",
-            source: "https://github.com/RockBlack-VPN/ip-address/tree/main/Global/Whatsapp"
+            source: "https://routes.brovibe.cloud/"
         },
         {
             id: "youtube",
-            logo: ROUTE_LOGOS.youtube,
             name: "YouTube",
             description: "Все маршруты из .bat-файлов раздела YouTube.",
-            source: "https://github.com/RockBlack-VPN/ip-address/tree/main/Global/Youtube"
+            source: "https://routes.brovibe.cloud/"
         },
         {
             id: "chatgpt",
-            logo: ROUTE_LOGOS.chatgpt,
-            name: "ChatGPT",
+            name: "ChatGPT (OpenAI)",
             description: "Маршруты для ChatGPT и OpenAI.",
-            source: "https://github.com/RockBlack-VPN/ip-address/tree/main/Global/ChatGPT(OpenAI)"
+            source: "https://routes.brovibe.cloud/"
         },
         {
             id: "facebook",
-            logo: ROUTE_LOGOS.facebook,
             name: "Facebook",
             description: "Маршруты для Facebook.",
-            source: "https://github.com/RockBlack-VPN/ip-address/tree/main/Global/Facebook"
+            source: "https://routes.brovibe.cloud/"
         },
         {
             id: "instagram",
-            logo: ROUTE_LOGOS.instagram,
             name: "Instagram",
             description: "Маршруты для Instagram.",
-            source: "https://github.com/RockBlack-VPN/ip-address/tree/main/Global/Instagram"
+            source: "https://routes.brovibe.cloud/"
         },
         {
             id: "meta",
-            logo: ROUTE_LOGOS.meta,
             name: "Meta",
             description: "Маршруты для сервисов Meta.",
-            source: "https://github.com/RockBlack-VPN/ip-address/tree/main/Global/Meta"
+            source: "https://routes.brovibe.cloud/"
         },
         {
             id: "tiktok",
-            logo: ROUTE_LOGOS.tiktok,
             name: "TikTok",
             description: "Маршруты для TikTok.",
-            source: "https://github.com/RockBlack-VPN/ip-address/tree/main/Global/TikTok"
+            source: "https://routes.brovibe.cloud/"
         },
         {
             id: "speedtest",
-            logo: ROUTE_LOGOS.speedtest,
             name: "Speedtest",
             description: "Маршруты для сервисов проверки скорости.",
-            source: "https://github.com/RockBlack-VPN/ip-address/tree/main/Global/speedtest"
+            source: "https://routes.brovibe.cloud/"
         },
         {
             id: "wikipedia",
-            logo: ROUTE_LOGOS.wikipedia,
             name: "Wikipedia",
             description: "Маршруты для Wikipedia и инфраструктуры Wikimedia.",
-            source: "https://github.com/RockBlack-VPN/ip-address/tree/main/Global/wikipedia"
+            source: "https://routes.brovibe.cloud/"
         },
         {
             id: "claude",
-            logo: ROUTE_LOGOS.claude,
             name: "Claude",
             description: "Маршруты для Claude и Anthropic.",
-            source: "https://github.com/RockBlack-VPN/ip-address/tree/main/Global/claude"
+            source: "https://routes.brovibe.cloud/"
         },
         {
             id: "netflix",
-            logo: ROUTE_LOGOS.netflix,
             name: "Netflix",
             description: "Маршруты для Netflix.",
-            source: "https://github.com/RockBlack-VPN/ip-address/tree/main/Global/Netflix"
+            source: "https://routes.brovibe.cloud/"
         }
     ];
     // BROray 3.5.0: one alphabetical list of ready-made sets (no featured order).
-    BUNDLES.sort(function (a, b) { return a.name.localeCompare(b.name, "ru", {sensitivity: "base"}); });
+    function byServiceName(a, b) { return a.name.localeCompare(b.name, "ru", {sensitivity: "base"}); }
+    BUNDLES.sort(byServiceName);
 
     window.BROrayRouteBundles = BUNDLES.slice();
 
 
     var busyBundles = Object.create(null);
 
+    function waitForRouteOperation() {
+        if (waitingForOperation) return;
+        waitingForOperation = true;
+        clearPreparationFeedback();
+        window.BROrayUI.toast("Другая операция выполняется. Кнопки станут доступны после её завершения.", "info");
+        renderAll();
+        function poll() {
+            if (document.hidden) {
+                operationWaitTimer = null;
+                return;
+            }
+            operationWaitTimer = window.setTimeout(function () {
+                refreshAllStatesAfterOperation().then(function (summary) {
+                    var operation = summary && summary.globalOperation;
+                    if (!operation || (operation.active && !operation.pending && !operation.resumable)) {
+                        poll();
+                        return;
+                    }
+                    operationWaitTimer = null;
+                    waitingForOperation = false;
+                    if (operation.active === false && !operationRunning) peerOperation = null;
+                    renderAll();
+                }).catch(poll);
+            }, 1000);
+        }
+        poll();
+    }
+
     function showPreparationFeedback(error, phase) {
         if (error && (error.status === 401 || error.code === "AUTH_REQUIRED" || error.code === "SESSION_REQUIRED")) {
             window.BROrayUI.redirectToLogin(); return;
+        }
+        if (error && error.code === "ROUTES_OPERATION_BUSY") {
+            waitForRouteOperation();
+            return;
         }
         if (window.BROrayActionFeedback) window.BROrayActionFeedback.show("routes-feedback",
             window.BROrayActionFeedback.describe(error, phase), function () { return loadAllStates(); });
@@ -248,6 +258,9 @@
         if (state && state.checkResult && Array.isArray(state.checkResult.sourceFiles)) {
             return state.checkResult.sourceFiles;
         }
+        if (state && state.downloadedVersion && Array.isArray(state.downloadedVersion.sourceFiles)) {
+            return state.downloadedVersion.sourceFiles;
+        }
         return [];
     }
 
@@ -264,14 +277,13 @@
 
     function isActuallyInstalled(state) {
         var presence = routerPresence(state);
-        if (!presence || presence.available !== true || presence.registered !== true) return false;
-        return presence.actualInstalled === true;
+        var installed = window.BROrayRouteCard.installation(presence);
+        return Boolean(installed && installed.missing === 0 && presence.actualInstalled === true);
     }
 
     function routerStateUnknown(state) {
-        var presence = routerPresence(state);
         return Boolean(state && state.installedVersion &&
-            (!presence || presence.available !== true || presence.registered !== true));
+            !window.BROrayRouteCard.installation(routerPresence(state)));
     }
 
     function downloadRequired(state) {
@@ -429,7 +441,7 @@
             return {text: "Набор повреждён", className: "status-badge-danger", icon: "status"};
         }
         if (verificationRetryRequired(state) || routerStateUnknown(state)) {
-            return {text: "Состояние Keenetic не определено", className: "status-badge-warning", icon: "status"};
+            return {text: "Не проверено", className: "status-badge-warning", icon: "status"};
         }
         if (state && state.lastError) {
             return {text: "Ошибка", className: "status-badge-danger", icon: "status"};
@@ -441,7 +453,8 @@
             return {text: "Обнаружен конфликт", className: "status-badge-danger", icon: "status"};
         }
         if (hasRouterDrift(state)) {
-            return {text: "Требуется восстановление", className: "status-badge-warning", icon: "restore"};
+            var installed = window.BROrayRouteCard.installation(routerPresence(state));
+            return {text: installed && installed.partial ? "Частично" : "Требуется восстановление", className: "status-badge-warning", icon: "restore"};
         }
         if (sourceUpdateAvailable(state)) {
             if (state.checkResult && state.checkResult.routesChanged === false) {
@@ -450,7 +463,7 @@
             return {text: "Доступно обновление", className: "status-badge-warning", icon: "update"};
         }
         if (verificationRequired(state)) {
-            return {text: "Требуется проверка", className: "status-badge-warning", icon: "status"};
+            return {text: "Готово к проверке", className: state.installedVersion ? "status-badge-warning" : "status-badge-neutral", icon: "status"};
         }
 
         action = keeneticAction(state);
@@ -486,7 +499,6 @@
     }
 
     function messageFor(state) {
-        var presence;
         var action;
         var lastError;
         var parts = [];
@@ -508,6 +520,10 @@
                 "Локальный набор исправен, но в Keenetic обнаружен конфликт.";
         }
 
+        if (routerStateUnknown(state)) {
+            return "Локальная запись установки есть, но фактическое состояние Keenetic не подтверждено. Нажмите «Повторить проверку».";
+        }
+
         if (scheduledReview(state)) {
             parts.push(state.scheduledUpdate.message || "Найденное обновление требует проверки.");
             if (downloadActionRequired(state)) {
@@ -524,13 +540,11 @@
         }
 
         if (hasRouterDrift(state)) {
-            presence = routerPresence(state) || {};
-            return "Маршруты были установлены ранее, но сейчас в Keenetic отсутствуют " +
-                Number(presence.missingRouteCount || 0) + " из " +
-                Number(presence.expectedRouteCount || 0) +
+            var installed = window.BROrayRouteCard.installation(routerPresence(state));
+            return (installed.missing ? "Не хватает маршрутов: " + installed.missing : "Keenetic сообщает о расхождении состава") +
                 (verificationRequired(state)
-                    ? ". Нажмите «Подготовить к установке», затем «Восстановить в Keenetic»."
-                    : ". Нажмите «Восстановить в Keenetic».");
+                    ? ". Сначала подготовьте набор."
+                    : ". Нажмите «Обновить».");
         }
 
         if (downloadActionRequired(state)) {
@@ -564,9 +578,6 @@
             return (verificationResult(state) && verificationResult(state).message
                 ? verificationResult(state).message + " "
                 : "") + "Нажмите «Установить в Keenetic».";
-        }
-        if (routerStateUnknown(state)) {
-            return "Локальная запись установки есть, но фактическое состояние Keenetic не подтверждено. Нажмите «Повторить проверку».";
         }
         if (isActuallyInstalled(state)) {
             if (scheduledApplied(state)) {
@@ -607,15 +618,16 @@
     }
 
     function createCard(bundle) {
-        var card = create("article", "route-bundle-card ui-card");
+        var card = create("article", "route-bundle-card route-card-compact ui-card");
         var summary = create("div", "route-card-summary");
         var service = create("div", "route-card-service");
         var logoBox = create("span", "route-card-logo");
-        var logo;
+        var logo = window.BROrayRouteCard.serviceIcon(bundle.id, "route-card-logo-image");
         var copy = create("div", "route-card-copy");
         var title = create("h2", "route-card-title", bundle.name);
-        var status = create("span", "status-badge status-loading", "Загрузка…");
-        var metrics = create("div", "route-card-metrics");
+        var status = bundle.pending ? create("span", "status-badge status-neutral", "Готовится") :
+            button(bundle.id, "toggle-details", "Загрузка…", "status-badge status-loading", "status");
+        var metrics = window.BROrayRouteCard.metrics();
         var notice = create("div", "route-card-notice status-neutral");
         var actions = create("div", "route-card-actions");
         var details = create("div", "route-card-details");
@@ -626,8 +638,7 @@
         var technical = create("details", "route-technical-details");
         var technicalSummary = create("summary", "route-technical-summary", "Последняя операция");
         var operationOutput = create("pre", "route-operation-output", "Нет данных.");
-        var danger = create("div", "route-danger-zone");
-        var detailsButton;
+        var deleteButton;
         var stopActionButton;
 
         card.setAttribute("data-route-card", "");
@@ -635,13 +646,11 @@
         title.id = "route-title-" + bundle.id;
         card.setAttribute("aria-labelledby", title.id);
         logoBox.setAttribute("aria-hidden", "true");
-        if (bundle.id === "wikipedia" || bundle.id === "chatgpt") logoBox.classList.add("route-card-logo-light");
-        if (bundle.logo) {
-            logo = create("img", "route-card-logo-image");
-            logo.src = bundle.logo + "?v=brand-icons-1";
-            logo.alt = "";
-            logo.loading = "lazy";
-            logo.decoding = "async";
+        if (logo && bundle.id !== "service-signal" &&
+            (bundle.id.startsWith("service-") || ["wikipedia", "chatgpt"].includes(bundle.id))) {
+            logoBox.classList.add("route-card-logo-light");
+        }
+        if (logo) {
             logo.addEventListener("error", function () {
                 logo.remove();
                 logoBox.setAttribute("data-icon", "routes");
@@ -651,23 +660,23 @@
             logoBox.setAttribute("data-icon", "routes");
         }
 
-        copy.append(
-            create("span", "eyebrow route-card-eyebrow", "Готовый набор"),
-            title,
-            create("p", "route-card-description", bundle.description)
-        );
+        copy.append(title);
         service.append(logoBox, copy);
-        status.setAttribute("data-field", "status");
-        status.setAttribute("data-icon", "status");
         summary.append(service, status);
-
-        [["route-count", "маршрутов"], ["source-count", "исходных файлов"], ["presence-count", "в Keenetic"]].forEach(function (item) {
-            var metric = create("div", "route-card-metric");
-            var value = create("strong", "", "—");
-            value.setAttribute("data-field", item[0]);
-            metric.append(value, create("span", "", item[1]));
-            metrics.appendChild(metric);
-        });
+        if (bundle.pending) {
+            card.append(summary, metrics);
+            if (bundle.domainAvailable) {
+                var domainLink = create("a", "button button-secondary", "Открыть домены");
+                domainLink.href = "/routes-domains.html#domain-preset-" + encodeURIComponent(bundle.id);
+                actions.append(domainLink);
+                card.append(actions);
+            }
+            return card;
+        }
+        status.setAttribute("data-field", "status");
+        status.setAttribute("aria-expanded", "false");
+        status.setAttribute("aria-controls", "route-details-" + bundle.id);
+        status.title = "Подробности маршрута";
 
         notice.setAttribute("data-field", "notice-box");
         notice.setAttribute("role", "status");
@@ -675,19 +684,19 @@
         notice.firstChild.setAttribute("data-icon", "status");
         notice.lastChild.setAttribute("data-field", "message");
 
-        detailsButton = button(bundle.id, "toggle-details", "Подробнее", "button-secondary", "chevron");
-        detailsButton.setAttribute("aria-expanded", "false");
-        detailsButton.setAttribute("aria-controls", "route-details-" + bundle.id);
         stopActionButton = button(bundle.id, "stop", "Остановить операцию", "button-secondary", "stop");
         stopActionButton.hidden = true;
         stopActionButton.disabled = true;
+        deleteButton = button(bundle.id, "delete", "Удалить", "button-danger-outline", "delete");
+        deleteButton.hidden = true;
+        deleteButton.disabled = true;
         actions.append(
             button(bundle.id, "check", "Проверить обновления", "button-secondary", "update"),
             button(bundle.id, "download", "Скачать маршруты", "button-secondary", "backup"),
             button(bundle.id, "verify", "Подготовить к установке", "button-secondary", "status"),
             button(bundle.id, "export", "Установить в Keenetic", "button-secondary", "routes"),
-            stopActionButton,
-            detailsButton
+            deleteButton,
+            stopActionButton
         );
 
         details.id = "route-details-" + bundle.id;
@@ -711,18 +720,20 @@
             dataRow("Метрика", "managed-metric")
         );
 
-        sourceHeading.append(create("div", "route-source-title", "Файлы источника"), create("a", "route-source-root", "Открыть раздел GitHub"));
-        sourceHeading.lastChild.href = bundle.source;
-        sourceHeading.lastChild.target = "_blank";
-        sourceHeading.lastChild.rel = "noopener noreferrer";
+        sourceHeading.append(create("div", "route-source-title", "Файлы источника"));
+        if (bundle.source) {
+            var sourceLink = create("a", "route-source-root", "Открыть раздел GitHub");
+            sourceLink.href = bundle.source;
+            sourceLink.target = "_blank";
+            sourceLink.rel = "noopener noreferrer";
+            sourceHeading.append(sourceLink);
+        }
         sourceList.setAttribute("data-field", "source-files");
         sourceBlock.append(sourceHeading, sourceList);
         technical.append(technicalSummary, operationOutput);
         operationOutput.setAttribute("data-field", "operation-output");
-        danger.append(create("div", "route-danger-copy"), button(bundle.id, "delete", "Удалить из Keenetic", "button-danger-outline", "delete"));
-        danger.firstChild.append(create("strong", "", "Удаление набора"), create("p", "", "Общие маршруты, принадлежащие другим наборам, будут сохранены."));
-        details.append(detailsGrid, sourceBlock, technical, danger);
-        card.append(summary, metrics, notice, actions, details);
+        details.append(notice, create("p", "route-card-description", bundle.description), detailsGrid, sourceBlock, technical);
+        card.append(summary, metrics, actions, details);
         return card;
     }
 
@@ -755,12 +766,17 @@
         if (!node) return;
         node.className = "status-badge " + presentation.className;
         node.textContent = presentation.text;
+        node.setAttribute("aria-label", presentation.text + " — подробности маршрута");
         node.setAttribute("data-icon", presentation.icon);
         if (window.BROrayIcons) window.BROrayIcons.scan(node);
     }
 
+    function findBundle(bundleId) {
+        return BUNDLES.concat(retiredBundles).find(function (item) { return item.id === bundleId; });
+    }
+
     function bundleName(bundleId) {
-        var match = BUNDLES.filter(function (item) { return item.id === bundleId; })[0];
+        var match = findBundle(bundleId);
         if (match) return match.name;
         if (peerOperation && peerOperation.bundleId === bundleId && peerOperation.name) return peerOperation.name;
         return bundleId;
@@ -786,7 +802,7 @@
 
     function currentCatalogContext() {
         var found = null;
-        BUNDLES.some(function (bundle) {
+        BUNDLES.concat(retiredBundles).some(function (bundle) {
             var progress = operationProgress(states[bundle.id]);
             if (progress && (progress.running || progress.resumable)) {
                 found = {
@@ -992,7 +1008,9 @@
         if (!list) return;
         list.textContent = "";
         if (!files.length) {
-            list.appendChild(create("li", "route-source-empty", "Локальные файлы ещё не загружены. Источник набора доступен по ссылке выше; нажмите «Скачать маршруты»."));
+            var message = card.closest("#routes-retired") ? "Локальные файлы недоступны." :
+                "Локальные файлы ещё не загружены. Источник набора доступен по ссылке выше; нажмите «Скачать маршруты».";
+            list.appendChild(create("li", "route-source-empty", message));
             return;
         }
         files.forEach(function (file) {
@@ -1054,7 +1072,6 @@
         var deleteButton;
         var stopButton;
         var resumeButton;
-        var detailsButton;
         var actions;
         var orderedButtons;
         var visibleActions;
@@ -1069,8 +1086,7 @@
         var operationBelongsToCard = Boolean(effectiveOperation && effectiveOperation.active && effectiveOperation.bundleId === bundleId);
         var globalBusy = Boolean(effectiveOperation && effectiveOperation.active && effectiveOperation.bundleId !== bundleId);
         var busy;
-        var expected = presence && presence.registered ? Number(presence.expectedRouteCount || 0) : 0;
-        var present = presence && presence.registered ? Number(presence.presentRouteCount || 0) : 0;
+        var installation = window.BROrayRouteCard.installation(presence);
         var targetInterface = (latestSummary && latestSummary.managedInterfaceDisplay) ||
             (state.exportBuild && state.exportBuild.targetInterfaceDisplay) ||
             (state.checkResult && state.checkResult.managedInterfaceDisplay) ||
@@ -1080,11 +1096,8 @@
 
         if (!card) return;
         states[bundleId] = state;
-        if (progressRunning) {
-            operationRunning = bundleId;
-            busyBundles[bundleId] = progress.operation || "export";
-        }
-        busy = Boolean(busyBundles[bundleId]) || Boolean(operationRunning) || Boolean(effectiveOperation && effectiveOperation.active) || progressResumable;
+        busy = waitingForOperation || Boolean(busyBundles[bundleId]) || Boolean(operationRunning) ||
+            Boolean(effectiveOperation && effectiveOperation.active) || progressRunning || progressResumable;
         setStatus(card, progressRunning
             ? {text: progress && progress.stopRequested ? "Останавливается" : "Выполняется", className: "status-loading", icon: "update"}
             : operationBelongsToCard
@@ -1095,8 +1108,9 @@
         setNotice(card, state);
         renderOperationProgress(card, progress);
         setField(card, "route-count", state.routeCount || 0);
-        setField(card, "source-count", files.length);
-        setField(card, "presence-count", presence && presence.registered ? present + "/" + expected : "—");
+        var sourceCount = state.metadata && (state.metadata.sourceProviderCount || state.metadata.sourceFileCount);
+        setField(card, "source-count", Number.isSafeInteger(sourceCount) && sourceCount > 0 ? sourceCount : files.length || "—");
+        setField(card, "presence-count", installation && installation.text);
         setField(card, "installed-version", formatVersion(state.installedVersion, "Не установлено"));
         setField(card, "available-version", formatVersion(state.availableVersion, "Не проверялась"));
         setField(card, "last-checked", formatDate(state.lastCheckedAt));
@@ -1134,9 +1148,8 @@
         deleteButton = card.querySelector('[data-action="delete"]');
         stopButton = card.querySelector('[data-action="stop"]');
         resumeButton = card.querySelector('[data-action="resume"]');
-        detailsButton = card.querySelector('[data-action="toggle-details"]');
 
-        visibleActions = actionVisibility(state);
+        visibleActions = card.closest("#routes-retired") ? {} : actionVisibility(state);
         downloadVisible = visibleActions.download;
         verifyVisible = visibleActions.verify;
         keeneticVisible = visibleActions.keenetic;
@@ -1165,18 +1178,20 @@
         setButtonVariant(verifyButton, next === "verify");
 
         if (keeneticVisible) {
-            setButtonLabel(keeneticButton, keenetic.text, keenetic.icon);
+            setButtonLabel(keeneticButton, keenetic.mode === "install" ? "Установить" : "Обновить", keenetic.icon);
             keeneticButton.disabled = busy;
             keeneticButton.hidden = false;
-            setButtonVariant(keeneticButton, next === "export", hasRouterDrift(state));
+            setButtonVariant(keeneticButton, next === "export");
         } else {
             keeneticButton.hidden = true;
             keeneticButton.disabled = true;
             setButtonVariant(keeneticButton, false);
         }
 
-        setButtonLabel(deleteButton, busyBundles[bundleId] === "delete" ? "Удаление…" : "Удалить из Keenetic", "delete");
-        deleteButton.disabled = busy || progressResumable || !state.installedVersion;
+        setButtonLabel(deleteButton, busyBundles[bundleId] === "delete" ? "Удаление…" : "Удалить", "delete");
+        deleteButton.hidden = !state.installedVersion;
+        deleteButton.disabled = busy || progressResumable || !installation;
+        deleteButton.setAttribute("aria-label", "Удалить маршруты из Keenetic");
         if (stopButton) {
             stopButton.hidden = !progressRunning || !progress.canStop || !progress.backgroundOperationId;
             stopButton.disabled = stopButton.hidden || progress.stopRequested;
@@ -1186,10 +1201,9 @@
             resumeButton.disabled = progressRunning;
             setButtonVariant(resumeButton, progressResumable);
         }
-        detailsButton.disabled = false;
 
         actions = checkButton.parentElement;
-        orderedButtons = [downloadButton, verifyButton, keeneticButton, checkButton, stopButton, detailsButton];
+        orderedButtons = [downloadButton, verifyButton, keeneticButton, checkButton, deleteButton, stopButton];
         orderedButtons.forEach(function (node) {
             if (node && node.parentElement === actions) actions.appendChild(node);
         });
@@ -1204,6 +1218,7 @@
         var checkButton;
         if (!card) return;
         setStatus(card, {text: "Ошибка", className: "status-badge-danger", icon: "status"});
+        setField(card, "presence-count", "—");
         setField(card, "message", error && error.message ? error.message : "Не удалось загрузить состояние набора.");
         card.classList.add("has-error");
         Array.prototype.forEach.call(card.querySelectorAll("button"), function (node) {
@@ -1223,7 +1238,7 @@
         if (operationRunning && typeof operationRunning === "string") return operationRunning;
         if (globalOperation && globalOperation.active && globalOperation.bundleId) return globalOperation.bundleId;
         var found = null;
-        BUNDLES.some(function (bundle) {
+        BUNDLES.concat(retiredBundles).some(function (bundle) {
             var progress = operationProgress(states[bundle.id]);
             if (progress && (progress.running || progress.resumable)) {
                 found = bundle.id;
@@ -1259,12 +1274,18 @@
         var status = byId("routes-page-status");
         var message = byId("routes-summary-message");
         var operation = latestSummary && latestSummary.operation ? latestSummary.operation : null;
-        var loaded = Object.keys(states).length;
+        var loaded = BUNDLES.filter(function (bundle) { return states[bundle.id]; }).length;
         var attention = Number(totals.attentionCount || 0);
 
-        byId("routes-installed-count").textContent = String(Number(totals.installedCount || 0));
-        byId("routes-attention-count").textContent = String(attention);
-        byId("routes-total-count").textContent = String(Number(totals.bundleCount || BUNDLES.length));
+        byId("routes-installed-count").textContent = Number.isSafeInteger(totals.installedCount) ? String(totals.installedCount) : "—";
+        byId("routes-attention-count").textContent = Number.isSafeInteger(totals.attentionCount) ? String(attention) : "—";
+        byId("routes-total-count").textContent = Number.isSafeInteger(totals.bundleCount) ? String(totals.bundleCount) : "—";
+        var pending = byId("routes-catalog-pending");
+        if (pending && latestSummary && Array.isArray(latestSummary.additionalServices)) {
+            var pendingCount = latestSummary.additionalServices.filter(function (entry) { return entry.available !== true; }).length;
+            pending.textContent = "IP-наборов в подготовке: " + pendingCount + ".";
+            pending.hidden = pendingCount === 0;
+        }
 
         if (message) {
             if (operation && operation.active) {
@@ -1300,7 +1321,7 @@
     }
 
     function renderAll() {
-        BUNDLES.forEach(function (bundle) {
+        BUNDLES.concat(retiredBundles).forEach(function (bundle) {
             if (states[bundle.id]) renderCard(bundle.id, states[bundle.id]);
         });
         renderSummary();
@@ -1330,19 +1351,73 @@
         return loadAllStates().then(function () { return states[bundleId] || null; });
     }
 
+    function appendAdditionalServices(services) {
+        var root = byId("routes-bundles");
+        if (!Array.isArray(services) || !services.length || root.querySelector(".route-catalog-divider")) return;
+        var existing = new Map(Array.from(root.querySelectorAll("[data-route-card]"), function (card) {
+            return [card.getAttribute("data-bundle-id"), card];
+        }));
+        [false, true].forEach(function (russian) {
+            var group = services.filter(function (entry) { return entry.russian === russian; }).map(function (entry) {
+                var bundle = {
+                    id: entry.id, name: entry.name, source: entry.source,
+                    description: entry.description || "Маршруты для " + entry.name + ".", pending: entry.available !== true,
+                    domainAvailable: entry.domainAvailable === true
+                };
+                if (!bundle.pending) BUNDLES.push(bundle);
+                return bundle;
+            });
+            if (!russian) group = group.concat(BUNDLES.filter(function (bundle) { return existing.has(bundle.id); }));
+            if (russian && group.length) {
+                root.append(create("h2", "route-catalog-divider", "Российские сервисы через VPN"));
+            }
+            group.sort(byServiceName).forEach(function (bundle) {
+                root.append(existing.get(bundle.id) || createCard(bundle));
+            });
+        });
+        window.BROrayRouteBundles = BUNDLES.slice();
+    }
+
+    function collectRetiredBundles(items, nextStates) {
+        var root = byId("routes-retired-bundles");
+        if (!root) return [];
+        var bundles = (Array.isArray(items) ? items : []).map(function (state) {
+            nextStates[state.id] = state;
+            return {id: state.id, name: state.metadata.name, description: "Этот набор можно удалить из Keenetic."};
+        });
+        var ids = new Set(bundles.map(function (bundle) { return bundle.id; }));
+        Array.from(root.children).forEach(function (card) {
+            if (!ids.has(card.dataset.bundleId)) card.remove();
+        });
+        bundles.forEach(function (bundle) {
+            if (!cardFor(bundle.id)) root.append(createCard(bundle));
+        });
+        byId("routes-retired").hidden = !bundles.length;
+        return bundles;
+    }
+
     function loadAllStates() {
+        if (summaryRequest && summaryController && summaryController.signal.aborted) {
+            return summaryRequest.then(function () { return document.hidden ? null : loadAllStates(); });
+        }
         if (summaryRequest) return summaryRequest;
         summaryController = window.AbortController ? new AbortController() : null;
+        var controller = summaryController;
+        var signal = controller ? controller.signal : undefined;
+        var deadline = controller && window.setTimeout(function () { controller.abort(); }, SUMMARY_TIMEOUT_MS);
         summaryRequest = request("/api/routes/catalog-summary.cgi", {
             method: "GET",
             credentials: "same-origin",
-            signal: summaryController ? summaryController.signal : undefined
+            signal: signal
         }).then(function (summary) {
+            if (signal && signal.aborted) return null;
             var nextStates = Object.create(null);
             latestSummary = summary || null;
+            appendAdditionalServices(summary && summary.additionalServices);
             (summary && Array.isArray(summary.bundles) ? summary.bundles : []).forEach(function (state) {
                 if (state && state.id) nextStates[state.id] = state;
             });
+            retiredBundles = collectRetiredBundles(summary && summary.retiredBundles, nextStates);
             states = nextStates;
             globalOperation = summary && summary.globalOperation && summary.globalOperation.active
                 ? summary.globalOperation
@@ -1350,8 +1425,10 @@
             renderAll();
             return summary;
         }).catch(function (error) {
-            if (error && error.name === "AbortError") return null;
+            if ((signal && signal.aborted) || (error && error.name === "AbortError")) return null;
             throw error;
+        }).finally(function () {
+            if (deadline !== null) window.clearTimeout(deadline);
         }).then(function (value) {
             summaryRequest = null;
             summaryController = null;
@@ -1396,7 +1473,6 @@
         expandedBundles[bundleId] = !expanded;
         details.hidden = expanded;
         buttonNode.setAttribute("aria-expanded", expanded ? "false" : "true");
-        setButtonLabel(buttonNode, expanded ? "Подробнее" : "Скрыть", "chevron");
         card.classList.toggle("is-expanded", !expanded);
     }
 
@@ -1520,7 +1596,7 @@
             globalOperation = null;
             if (window.BROrayRoutesOperationUI) window.BROrayRoutesOperationUI.clearPending(true);
             return refreshAllStatesAfterOperation().catch(function (error) {
-                showPreparationFeedback(error, "mutation");
+                if (!waitingForOperation) showPreparationFeedback(error, "mutation");
             }).then(function () {
                 delete busyBundles[bundle.id];
                 if (operationRunning === bundle.id) operationRunning = false;
@@ -1565,12 +1641,16 @@
                 window.BROrayUI.redirectToLogin();
                 return;
             }
-            window.BROrayUI.toast(error && error.message ? error.message : "Не удалось скачать маршруты.", "error");
+            if (error && error.code === "ROUTES_OPERATION_BUSY") {
+                waitForRouteOperation();
+            } else {
+                window.BROrayUI.toast(error && error.message ? error.message : "Не удалось скачать маршруты.", "error");
+            }
         }).then(function () {
             globalOperation = null;
             if (window.BROrayRoutesOperationUI) window.BROrayRoutesOperationUI.clearPending(true);
             return refreshAllStatesAfterOperation().catch(function (error) {
-                showPreparationFeedback(error, "mutation");
+                if (!waitingForOperation) showPreparationFeedback(error, "mutation");
             }).then(function () {
                 delete busyBundles[bundle.id];
                 if (operationRunning === bundle.id) operationRunning = false;
@@ -1655,7 +1735,7 @@
         var buttonNode = event.currentTarget;
         var bundleId = buttonNode.getAttribute("data-bundle-id");
         var action = buttonNode.getAttribute("data-action");
-        var bundle = BUNDLES.filter(function (item) { return item.id === bundleId; })[0];
+        var bundle = findBundle(bundleId);
         if (!bundle) return;
         if (action === "toggle-details") {
             toggleDetails(bundleId, buttonNode);
@@ -1745,7 +1825,7 @@
 
         document.addEventListener("broray:routes-operation-resume", function (event) {
             var detail = event && event.detail ? event.detail : {};
-            var bundle = BUNDLES.filter(function (item) { return item.id === detail.bundleId; })[0];
+            var bundle = findBundle(detail.bundleId);
             var card;
             var actionButton;
             if (!bundle || (detail.bundleType && detail.bundleType !== "catalog")) return;
@@ -1767,6 +1847,10 @@
             if (latestSummary) renderSummary();
         });
         document.addEventListener("visibilitychange", function () {
+            if (!document.hidden && waitingForOperation && operationWaitTimer === null) {
+                waitingForOperation = false;
+                waitForRouteOperation();
+            }
             if (document.hidden) {
                 if (passiveRefreshTimer) window.clearTimeout(passiveRefreshTimer);
                 passiveRefreshTimer = null;
@@ -1786,7 +1870,7 @@
         }).then(function () {
             startPassiveRefresh();
             if (resumeId) {
-                var bundle = BUNDLES.filter(function (item) { return item.id === resumeId; })[0];
+                var bundle = findBundle(resumeId);
                 var card = bundle ? cardFor(bundle.id) : null;
                 var actionButton = card ? card.querySelector('[data-action="export"]') : null;
                 if (bundle && actionButton) prepareLongOperation(bundle, "resume", actionButton);

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -135,6 +136,18 @@ func hNativeDomainApply(e *engine, c *cgi.Req) (result any, resultErr error) {
 				states[id] = map[string]any{"phase": phase, "preview": record.Preview}
 			}
 		}
+		for _, list := range premiumLists {
+			if states[list.id] != nil {
+				continue
+			}
+			saved, err := e.readSavedPremium(list)
+			if err != nil {
+				return nil, err
+			}
+			if saved != nil {
+				states[list.id] = map[string]any{"phase": "disabled", "preview": saved}
+			}
+		}
 		drafts, err := e.dnsDrafts(c.R.Context())
 		if err != nil {
 			return nil, err
@@ -152,9 +165,13 @@ func hNativeDomainApply(e *engine, c *cgi.Req) (result any, resultErr error) {
 	id, _ := fields["id"].(string)
 	action, _ := fields["action"].(string)
 	preset, isPreset := nativeDomainPresetByID(id)
+	premium, isPremium := premiumListByID(id)
 	if !nativeOwnID.MatchString(id) || (action != "enable" && action != "disable" && action != "recover") ||
 		(action == "enable" && len(fields) != 4) || (action != "enable" && len(fields) != 2) {
 		return nil, cgi.E(400, "NATIVE_DOMAIN_REQUEST_INVALID", "Проверьте параметры доменного списка.")
+	}
+	if action == "enable" && preset.Retired {
+		return nil, cgi.E(400, "DOMAIN_PRESET_RETIRED", "Набор убран из каталога. Ранее включённый список можно отключить.")
 	}
 	rc := e.nativeDomainRCI()
 	if rc == nil {
@@ -170,7 +187,7 @@ func hNativeDomainApply(e *engine, c *cgi.Req) (result any, resultErr error) {
 		if err != nil {
 			return nil, err
 		}
-		if len(preview.Domains) == 0 || preview.Hash != hash {
+		if len(preview.Domains) == 0 || preview.Revision != revision || preview.Hash != hash {
 			return nil, cgi.E(409, "NATIVE_DOMAIN_PREVIEW_CHANGED", "Состав списка изменился. Повторите предпросмотр.")
 		}
 	}
@@ -180,11 +197,9 @@ func hNativeDomainApply(e *engine, c *cgi.Req) (result any, resultErr error) {
 	}
 	defer release()
 	ctx = compat.WithFence(ctx)
-	for _, list := range []premiumListSpec{premiumDomainList, premiumIPList} {
-		if id == list.id {
-			if _, err := os.Lstat(e.p(list.pending)); !errors.Is(err, os.ErrNotExist) {
-				return nil, cgi.E(409, "PREMIUM_RECOVERY_REQUIRED", "Сначала восстановите список через раздел Premium.")
-			}
+	if isPremium {
+		if _, err := os.Lstat(e.p(premium.pending)); !errors.Is(err, os.ErrNotExist) {
+			return nil, cgi.E(409, "PREMIUM_RECOVERY_REQUIRED", "Сначала восстановите список через раздел Premium.")
 		}
 	}
 	op := e.d.Queue.StartOperation("", "route_policy", "routes:native-domain", "USER", "protected", "")
@@ -231,6 +246,22 @@ func hNativeDomainApply(e *engine, c *cgi.Req) (result any, resultErr error) {
 		if err != nil {
 			return nil, err
 		}
+		if (isPremium && premium.isIP) || (isPreset && e.published != nil) {
+			for _, value := range preview.Domains {
+				if isPreset {
+					if _, err := netip.ParseAddr(value); err != nil {
+						continue
+					}
+				}
+				addr, valid := premiumIP(value)
+				if !valid || premiumIPNetwork(addr) != "" || premiumIPConflict(before, iface, addr) {
+					if isPremium {
+						return nil, cgi.E(409, "PREMIUM_IP_ROUTE_CONFLICT", "Проверьте адреса и существующие маршруты Premium IP.")
+					}
+					return nil, cgi.E(409, "NATIVE_DOMAIN_IP_ROUTE_CONFLICT", "IP-адрес списка пересекается с локальной сетью или маршрутом другого интерфейса.")
+				}
+			}
+		}
 		if _, exists := before.Lists[group]; exists {
 			return nil, errors.New("generated domain group already exists")
 		}
@@ -243,7 +274,7 @@ func hNativeDomainApply(e *engine, c *cgi.Req) (result any, resultErr error) {
 		if err := saveNativeDomainRecord(path, record); err != nil {
 			return nil, err
 		}
-		op.Phase("applying")
+		op.Phase("committing")
 		binding, err := rc.ChangeDomainRoute(ctx, group, record.Description, iface, preview.Domains, nil)
 		if err == nil {
 			after, verifyErr := e.d.Svc.VerifyOwnedInterfaceConfiguration(ctx, e.interfaceDisplay())
@@ -276,10 +307,10 @@ func hNativeDomainApply(e *engine, c *cgi.Req) (result any, resultErr error) {
 		if err != nil || target.Name != record.Interface || record.Interface != e.managedInterface() {
 			return nil, cgi.E(409, "NATIVE_DOMAIN_INTERFACE_UNCONFIRMED", "Не удалось подтвердить принадлежность интерфейса BROray.")
 		}
-		op.Phase("applying")
+		op.Phase("recovering")
 		binding, err := rc.CompleteJournaledDomainRoute(ctx, record.Group, record.Description, record.Interface, record.Preview.Domains)
 		if err != nil {
-			return nil, err
+			return nil, nativeDomainMismatchError(err, "resume_apply", preset.ID, record.Group)
 		}
 		after, err := e.d.Svc.VerifyOwnedInterfaceConfiguration(ctx, e.interfaceDisplay())
 		if err != nil || after != target {
@@ -291,6 +322,9 @@ func hNativeDomainApply(e *engine, c *cgi.Req) (result any, resultErr error) {
 		}
 		return map[string]any{"phase": "enabled", "preview": record.Preview}, nil
 	}
+	if isPremium && !validSavedPremium(record.Preview, premium) {
+		return nil, cgi.E(409, "PREMIUM_RECOVERY_REQUIRED", "Не удалось подтвердить состав списка Premium.")
+	}
 	if action == "disable" {
 		record.Phase = "removing"
 		if err := saveNativeDomainRecord(path, record); err != nil {
@@ -299,10 +333,33 @@ func hNativeDomainApply(e *engine, c *cgi.Req) (result any, resultErr error) {
 	}
 	op.Phase("recovering")
 	if err := rc.RemoveJournaledDomainRoute(ctx, record.Group, record.Description, record.Interface, record.Preview.Domains, record.Binding); err != nil {
-		return nil, err
+		change := "resume_remove"
+		if action == "disable" {
+			change = "disable"
+		}
+		return nil, nativeDomainMismatchError(err, change, preset.ID, record.Group)
+	}
+	op.Phase("checking")
+	if err := keenetic.ConfirmSavedDomainRemoval(ctx, e.T, record.Group); err != nil {
+		return nil, cgi.E(409, "NATIVE_DOMAIN_SAVE_UNCONFIRMED", "Не удалось подтвердить удаление списка в сохранённой конфигурации Keenetic. Повторите завершение удаления.")
+	}
+	if isPremium {
+		if err := e.savePremium(record.Preview, premium); err != nil {
+			return nil, err
+		}
 	}
 	if err := platform.RemoveRegularNoFollow(path); err != nil {
 		return nil, err
 	}
 	return map[string]any{"phase": "disabled"}, nil
+}
+
+func nativeDomainMismatchError(err error, change, preset, group string) error {
+	var mismatch *keenetic.DomainRouteMismatch
+	if !errors.As(err, &mismatch) {
+		return err
+	}
+	return cgi.Ed(409, compat.NativeDomainMismatchCode,
+		"Список или его маршрут в Keenetic отличается от сохранённого состояния BROray.",
+		compat.NativeDomainDiagnostic{Change: change, Preset: preset, Group: group, Comparison: *mismatch})
 }

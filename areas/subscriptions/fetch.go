@@ -140,6 +140,7 @@ type fetchInput struct {
 	// exports. FinalURL is transient: private export URLs are never persisted.
 	Accept, Origin string
 	FinalURL       *string
+	happEncrypted  bool
 }
 
 // fetch downloads the subscription body. Provider metadata of the final
@@ -163,6 +164,11 @@ func (s *svc) fetch(ctx context.Context, in fetchInput, md *metadata) ([]byte, e
 		p, perr := parseURL(current)
 		if perr != nil {
 			return nil, perr
+		}
+		if in.happEncrypted {
+			if err := checkHappAccessPolicy(current); err != nil {
+				return nil, err
+			}
 		}
 		origin := normalizedOrigin(p)
 		if in.Origin != "" && origin != in.Origin {
@@ -188,22 +194,13 @@ func (s *svc) fetch(ctx context.Context, in fetchInput, md *metadata) ([]byte, e
 			return nil, err
 		}
 		status := resp.StatusCode
-		if c := status / 100; c == 2 || c == 4 || c == 5 {
+		if c := status / 100; c != 2 && (in.happEncrypted || c == 4 || c == 5) {
 			if e := httpDenial(resp.Header); e != nil {
 				return nil, e
 			}
 		}
-		encoding, encOK := headerValue(resp.Header, "Content-Encoding")
-		encoding = strings.ToLower(encoding)
-		if !encOK || !(encoding == "" || encoding == "identity" || encoding == "gzip" || encoding == "x-gzip" || encoding == "deflate") {
-			return nil, fail("UNSUPPORTED_CONTENT", "Сервер прислал сжатый ответ в неподдерживаемом формате.")
-		}
 		switch {
 		case status >= 200 && status <= 299:
-			body, err := decodeBody(body, encoding)
-			if err != nil {
-				return nil, err
-			}
 			md.apply(metaRecordsFromLines(headerLines(resp.Header)))
 			if in.FinalURL != nil {
 				*in.FinalURL = current
@@ -278,6 +275,22 @@ func (s *svc) hop(ctx context.Context, rawURL string, addr netip.AddrPort, ua, h
 		return nil, nil, s.netError(ctx, hctx, err)
 	}
 	defer resp.Body.Close()
+	// Redirects and HTTP errors are resolved by fetch using headers alone.
+	if resp.StatusCode/100 != 2 {
+		return resp, nil, nil
+	}
+	if err := httpDenial(resp.Header); err != nil {
+		return nil, nil, err
+	}
+	encoding, validEncoding := headerValue(resp.Header, "Content-Encoding")
+	encoding = strings.ToLower(encoding)
+	if !validEncoding || !(encoding == "" || encoding == "identity" || encoding == "gzip" || encoding == "x-gzip" || encoding == "deflate") {
+		return nil, nil, fail("UNSUPPORTED_CONTENT", "Сервер прислал сжатый ответ в неподдерживаемом формате.")
+	}
+	// An unsolicited byte range can look like a complete list to the parser.
+	if resp.StatusCode == http.StatusPartialContent || len(resp.Header.Values("Content-Range")) != 0 {
+		return nil, nil, fail("HTTP_ERROR", "Сервер подписки вернул только часть данных. Повторите обновление позже.")
+	}
 	if resp.ContentLength > maxBodyBytes {
 		return nil, nil, errTooLarge
 	}
@@ -287,6 +300,10 @@ func (s *svc) hop(ctx context.Context, rawURL string, addr netip.AddrPort, ua, h
 	}
 	if len(body) > maxBodyBytes {
 		return nil, nil, errTooLarge
+	}
+	body, err = decodeBody(body, encoding)
+	if err != nil {
+		return nil, nil, err
 	}
 	return resp, body, nil
 }

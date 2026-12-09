@@ -579,6 +579,11 @@ func (e *engine) buildSyncPlan(ctx context.Context, id string) (*syncPlan, error
 		}
 		return n
 	}
+	capacity, err := checkStaticRouteCapacity(cfg, sub(state, "downloadedVersion")["multipart"] == true,
+		len(snap.Routes), cnt("create")+ocnt("shared_restore"))
+	if err != nil {
+		return nil, err
+	}
 	mode := "none"
 	switch {
 	case state["installedVersion"] == nil:
@@ -604,7 +609,8 @@ func (e *engine) buildSyncPlan(ctx context.Context, id string) (*syncPlan, error
 		Summary: obj{"total": len(desired), "addedRoutes": added, "removedRoutes": removed, "unchangedRoutes": unchanged,
 			"toCreate": cnt("create"), "managedExisting": cnt("managed_existing"), "externalExisting": cnt("external_existing"),
 			"conflicts": len(blocking), "toDelete": ocnt("delete"), "sharedKept": ocnt("shared_keep"),
-			"sharedToRestore": ocnt("shared_restore"), "alreadyAbsent": ocnt("already_absent")}}, nil
+			"staticRouteCapacity": capacity,
+			"sharedToRestore":     ocnt("shared_restore"), "alreadyAbsent": ocnt("already_absent")}}, nil
 }
 
 // runPlan is `broray-routes plan <id>` = build-export + broray_routes_sync_plan.

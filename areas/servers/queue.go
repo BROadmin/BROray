@@ -316,11 +316,8 @@ func (s *svc) qualityStep(t *compat.Task) error {
 		if err := publish(); err != nil {
 			return err
 		}
-		if origin == "SERVER_CHECK_AUTO" && checked < total {
-			if err := s.enqueueReserveDue(); err != nil {
-				s.logf("RESERVE_MONITOR_ENQUEUE=UNCONFIRMED")
-			}
-			ran, err := t.RunPendingReserveMonitor()
+		if checked < total {
+			ran, err := s.yieldQualityToServerMonitor(t)
 			if err != nil {
 				return err
 			}
@@ -335,6 +332,21 @@ func (s *svc) qualityStep(t *compat.Task) error {
 		}
 	}
 	return nil
+}
+
+func (s *svc) yieldQualityToServerMonitor(t *compat.Task) (bool, error) {
+	prefs, err := readReservePreferences(s.d)
+	if err != nil {
+		s.logf("RESERVE_MONITOR_ENQUEUE=UNCONFIRMED")
+		return false, nil
+	}
+	if !prefs.Enabled {
+		return t.RunPendingOrdinarySwitch()
+	}
+	if err := s.enqueueReserveDue(); err != nil {
+		s.logf("RESERVE_MONITOR_ENQUEUE=UNCONFIRMED")
+	}
+	return t.RunPendingReserveMonitor()
 }
 
 // ---------- servers:active-health (broray_auto_health_step) ----------
@@ -373,8 +385,7 @@ func (s *svc) readAutoConfig() (autoConfig, bool) {
 	if err != nil {
 		return autoConfig{}, false
 	}
-	en := alt(raw["enabled"], false)
-	return autoConfig{raw: raw, hash: h, enabled: en == true || en == "true",
+	return autoConfig{raw: raw, hash: h, enabled: automaticSelectionEnabled(raw),
 		threshold: bounded(alt(raw["failureThreshold"], jsonN3), 3, 1, 10)}, true
 }
 
@@ -456,6 +467,7 @@ func (s *svc) healthStep(t *compat.Task) error {
 	if ac.enabled && t.Source == "AUTO_SWITCH" && s.failoverPending(previous, active, context, ac.hash) {
 		return nil
 	}
+	startedEpoch := s.now().Unix()
 	health, result, hctx := s.activeMeasure(t.Ctx, active)
 	if err := s.requireOrdinarySelection(t); err != nil {
 		return err
@@ -466,6 +478,7 @@ func (s *svc) healthStep(t *compat.Task) error {
 	if hctx != context {
 		return changed(t)
 	}
+	result["probeStartedEpoch"] = startedEpoch
 	var count int64
 	status, reasonText := "healthy", "Проверка трафика через активный VPN успешна"
 	switch {
@@ -485,6 +498,10 @@ func (s *svc) healthStep(t *compat.Task) error {
 		reasonText = "Ожидание порога ошибок: " + strconv.FormatInt(count, 10) + " из " + strconv.FormatInt(ac.threshold, 10)
 		if count >= ac.threshold {
 			reasonText = "Порог отказов достигнут; ожидается проверка резервных серверов"
+			if previous["status"] == "no-candidates" && previous["autoConfigSha256"] == ac.hash &&
+				previous["activeServerId"] == active && previous["lastProxyContext"] == context {
+				status, reasonText = "no-candidates", noFailoverCandidatesReason
+			}
 		}
 	case result["errorCode"] == wanUnavailable:
 		status, reasonText = "paused", wanUnavailableMessage
@@ -533,6 +550,8 @@ func (s *svc) healthStep(t *compat.Task) error {
 
 // ---------- servers:failover (broray_auto_failover_step) ----------
 
+const noFailoverCandidatesReason = "Подходящий резервный сервер не найден. Автовыбор повторит проверку."
+
 type failState struct {
 	Context, Active, Hash string
 	Status                string
@@ -557,7 +576,18 @@ func (s *svc) failoverProgress(t *compat.Task, f *failState) error {
 		"serverId": f.Active, "autoConfigSha256": f.Hash, "activeHealth": f.ActiveHealth, "status": f.Status,
 		"checkedCount": f.Cursor, "totalCount": len(f.Servers), "candidateCount": len(f.Candidates), "selectedServerId": sel,
 		"lastAttemptEpoch": f.AttemptEpoch, "updatedAt": compat.StampUTC(now), "updatedEpoch": now.Unix()}
-	return s.updateState(func(st map[string]any) bool { st["failover"] = progress; return true })
+	return s.updateState(func(st map[string]any) bool {
+		st["failover"] = progress
+		switch f.Status {
+		case "recovered":
+			st["status"], st["activeHealth"] = "healthy", f.ActiveHealth
+			st["consecutiveFailures"], st["lastProxyContext"] = 0, nil
+			st["lastReason"], st["lastError"] = "Активный VPN снова доступен", nil
+		case "no-candidates":
+			st["status"], st["lastReason"], st["lastError"] = "no-candidates", noFailoverCandidatesReason, nil
+		}
+		return true
+	})
 }
 
 func rankOf(r any) int {
@@ -687,6 +717,38 @@ func (s *svc) currentFailoverHealth(f *failState) map[string]any {
 	return freshHealth(s.now().Unix(), f.Active, f.Context, any(f.ActiveHealth), cache["activeHealth"])
 }
 
+func (s *svc) measureFailoverHealth(t *compat.Task, f *failState) (map[string]any, error) {
+	if s.runtimeContext(f.Active) != f.Context {
+		return nil, changed(t)
+	}
+	health, result, observed := s.activeMeasure(t.Ctx, f.Active)
+	if err := s.requireOrdinarySelection(t); err != nil {
+		return nil, err
+	}
+	if err := t.Ctx.Err(); err != nil {
+		return nil, err
+	}
+	if hash, _ := fileSHA256(autoSwitchFile(s.d)); observed != f.Context || hash != f.Hash {
+		return nil, changed(t)
+	}
+	if health == "unknown" {
+		if result["errorCode"] == wanUnavailable {
+			return nil, stepError(t, wanUnavailable, wanUnavailableMessage)
+		}
+		return nil, stepError(t, "ACTIVE_HEALTH_UNCONFIRMED", "Не удалось подтвердить состояние активного VPN перед переключением.")
+	}
+	return result, nil
+}
+
+func (s *svc) finishRecoveredFailover(t *compat.Task, f *failState, sample map[string]any) error {
+	f.Status, f.ActiveHealth = "recovered", sample
+	t.Set("done", true)
+	if err := s.failoverProgress(t, f); err != nil {
+		return stateInvalid(t)
+	}
+	return nil
+}
+
 func (s *svc) failoverProbe(t *compat.Task) error {
 	if err := s.requireOrdinarySelection(t); err != nil {
 		return err
@@ -716,11 +778,14 @@ func (s *svc) failoverProbe(t *compat.Task) error {
 		}
 		h := s.currentFailoverHealth(f)
 		if h == nil {
-			return changed(t)
+			var err error
+			h, err = s.measureFailoverHealth(t, f)
+			if err != nil {
+				return err
+			}
 		}
 		if h["status"] != "unhealthy" {
-			t.Set("done", true)
-			return nil
+			return s.finishRecoveredFailover(t, f, h)
 		}
 		e := f.Servers[f.Cursor]
 		res, err := s.checkServer(t.Ctx, e.ID, "auto-switch", e.SHA256)
@@ -770,13 +835,8 @@ func (s *svc) failoverProbe(t *compat.Task) error {
 		return nil
 	}
 	// preparing (broray_auto_failover_step, f_status=preparing)
-	h := s.currentFailoverHealth(f)
-	if h == nil {
-		return changed(t)
-	}
-	if h["status"] != "unhealthy" {
-		t.Set("done", true)
-		return nil
+	if h := s.currentFailoverHealth(f); h != nil && h["status"] != "unhealthy" {
+		return s.finishRecoveredFailover(t, f, h)
 	}
 	id := asString(f.Selected["id"])
 	if hh, err := fileSHA256(RecordPath(s.d, id)); err != nil || hh != f.Selected["sha256"] {
@@ -801,33 +861,19 @@ func (s *svc) failoverProbe(t *compat.Task) error {
 	if hh, _ := fileSHA256(RecordPath(s.d, id)); s.runtimeContext(f.Active) != f.Context || hh != f.Selected["sha256"] {
 		return changed(t)
 	}
-	health, result, hctx := s.activeMeasure(t.Ctx, f.Active)
-	if err := s.requireOrdinarySelection(t); err != nil {
+	result, err := s.measureFailoverHealth(t, f)
+	if err != nil {
 		return err
 	}
-	if t.Ctx.Err() != nil {
-		return t.Ctx.Err()
+	if result["status"] != "unhealthy" {
+		return s.finishRecoveredFailover(t, f, result)
 	}
-	if ah, _ := fileSHA256(autoSwitchFile(s.d)); hctx != f.Context || ah != f.Hash {
-		return changed(t)
-	}
-	switch health {
-	case "false":
-		f.Status = "prepared"
-	case "true":
-		f.Status = "recovered"
-	default:
-		return changed(t)
-	}
-	f.ActiveHealth = result
+	f.Status, f.ActiveHealth = "prepared", result
 	f.PrevRuntime, f.NewBytes = prev, cfg
 	f.Prepared = map[string]any{"previousSha256": compat.SHA256Hex(prev), "newSha256": compat.SHA256Hex(cfg),
 		"systemSettingsSha256": settingsHash}
 	if err := s.failoverProgress(t, f); err != nil {
 		return stateInvalid(t)
-	}
-	if f.Status != "prepared" {
-		t.Set("done", true)
 	}
 	return nil
 }
@@ -914,15 +960,17 @@ func (s *svc) failoverActivate(t *compat.Task) error {
 			switched = s.xrayRunning() && s.socksListening(st.socksAddr, st.socksPort) && compat.SHA256Hex(cur) == f.Prepared["newSha256"]
 		}
 	}
-	status := "switched"
+	status, failureCode, failureMessage := "switched", "", ""
 	if !switched {
-		// roll back the exact previous runtime
-		if err := s.d.Svc.ApplyXrayConfig(ctx, f.PrevRuntime); err != nil {
-			s.logf("SERVER_AUTO_SWITCH_ROLLBACK=FAIL SERVER=%s ERROR=%v", f.Active, err)
-		}
-		_ = setActiveID(s.d, f.Active)
-		_ = s.ensureInterface(ctx)
 		status = "rolled-back"
+		failureCode = "FAILOVER_ACTIVATION_ROLLED_BACK"
+		failureMessage = "Переключение не подтверждено. Прежняя конфигурация восстановлена."
+		if err := s.restoreFailover(ctx, f); err != nil {
+			s.logf("SERVER_AUTO_SWITCH_ROLLBACK=FAIL SERVER=%s ERROR=%v", f.Active, err)
+			status = "rollback-failed"
+			failureCode = "FAILOVER_ROLLBACK_UNCONFIRMED"
+			failureMessage = "Переключение не удалось. Восстановление прежней конфигурации не подтверждено."
+		}
 	}
 	name := id
 	if rec, err := ReadRecord(s.d, id); err == nil {
@@ -933,10 +981,13 @@ func (s *svc) failoverActivate(t *compat.Task) error {
 		st["schemaVersion"] = 3
 		st["backgroundOperationId"] = t.Op.ID
 		st["status"] = status
-		if status == "switched" {
+		switch status {
+		case "switched":
 			st["activeServerId"] = id
-		} else {
+		case "rolled-back":
 			st["activeServerId"] = f.Active
+		default:
+			st["activeServerId"] = nil
 		}
 		st["activeHealth"], st["lastProxyContext"], st["consecutiveFailures"] = nil, nil, 0
 		st["candidateCount"], st["lastAttemptEpoch"] = len(f.Candidates), f.AttemptEpoch
@@ -958,8 +1009,7 @@ func (s *svc) failoverActivate(t *compat.Task) error {
 			st["lastSwitchFrom"], st["lastSwitchTo"], st["lastSwitchName"] = f.Active, id, name
 			st["lastReason"], st["lastError"] = "Выбран резервный сервер; ожидается проверка активного соединения", nil
 		} else {
-			st["lastReason"] = "Переключение не подтверждено; прежняя конфигурация восстановлена"
-			st["lastError"] = "FAILOVER_ACTIVATION_ROLLED_BACK"
+			st["lastReason"], st["lastError"] = failureMessage, failureCode
 		}
 		return true
 	})
@@ -967,8 +1017,33 @@ func (s *svc) failoverActivate(t *compat.Task) error {
 		return stateInvalid(t)
 	}
 	s.logf("SERVER_AUTO_SWITCH_FAILOVER=%s FROM=%s TO=%s", status, f.Active, id)
-	if status != "switched" {
-		return stepError(t, "FAILOVER_ACTIVATION_ROLLED_BACK", "Переключение не подтверждено; прежняя конфигурация восстановлена.")
+	if failureCode != "" {
+		return stepError(t, failureCode, failureMessage)
+	}
+	return nil
+}
+
+func (s *svc) restoreFailover(ctx context.Context, f *failState) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 90*time.Second)
+	defer cancel()
+
+	if err := s.d.Svc.ApplyXrayConfig(ctx, f.PrevRuntime); err != nil {
+		return err
+	}
+	if err := setActiveID(s.d, f.Active); err != nil {
+		return err
+	}
+	if err := s.ensureInterface(ctx); err != nil {
+		return err
+	}
+	config, err := os.ReadFile(s.d.Root.XrayConfig())
+	if err != nil {
+		return err
+	}
+	settings := s.settings(ctx)
+	if compat.SHA256Hex(config) != f.Prepared["previousSha256"] || ActiveID(s.d) != f.Active ||
+		!s.xrayRunning() || !s.socksListening(settings.socksAddr, settings.socksPort) {
+		return errors.New("previous failover runtime could not be verified")
 	}
 	return nil
 }

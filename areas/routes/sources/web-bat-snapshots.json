@@ -1,0 +1,957 @@
+{
+  "service-adobe": {
+    "ipv4": [
+      "23.36.163.27",
+      "23.50.131.121"
+    ],
+    "hosts": [
+      "adobe.com"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/adobe/adobe.bat",
+      "sha256": "b7305f90c22a87c252523aa5a0fab1bf7faf97b3543e26e775740d508dc76b04"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/adobe.com",
+      "sha256": "4952136d14b34371b62fe6d998d6b0fed6f2ec9225552501b5956461f63e46b5"
+    }
+  },
+  "service-aeroflot": {
+    "ipv4": [
+      "37.220.161.51",
+      "37.220.163.9",
+      "195.209.66.33",
+      "195.209.82.84",
+      "195.209.82.227",
+      "212.193.153.14"
+    ],
+    "hosts": [
+      "aeroflot.ru"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/RU-RU/aeroflot.ru.bat",
+      "sha256": "fa51316031829e8c00425318a5f6ce8cf37093f7cc4395338540cf90e0bd7ff7"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/aeroflot.ru",
+      "sha256": "a1dd7bbcbb8bbc944f6f32145ad77093b8ec77fd1c9b1947057f2d1477a15544"
+    }
+  },
+  "service-anydesk": {
+    "ipv4": [
+      "104.18.30.170",
+      "104.18.31.170"
+    ],
+    "hosts": [
+      "anydesk.com"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/anydesk/anydesk.bat",
+      "sha256": "065b95fff6f05db294bb6bc157d21b8762f2256236201123d9293cedef581447"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/anydesk.com",
+      "sha256": "c9da30b3d59f7ff4d5f1606f17bd71f86ea183af62a4fdb9127c7a4a968860b8"
+    }
+  },
+  "service-autodesk": {
+    "ipv4": [
+      "23.21.189.113",
+      "50.19.149.4"
+    ],
+    "hosts": [
+      "autodesk.com"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/Autodesk/autodesk.bat",
+      "sha256": "94ba4da6fa2931debbaba2a34b1121989d7f975e6a3117f742b8e7f1f361bd23"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/autodesk.com",
+      "sha256": "215e076c4e7cfc0ab05e4e18d81361b1d766670c0f4fc335fb94514ff6c0fda3"
+    }
+  },
+  "service-binance": {
+    "ipv4": [
+      "3.114.146.17",
+      "18.176.109.13",
+      "18.181.132.102"
+    ],
+    "hosts": [
+      "binance.com"
+    ],
+    "rockBlack": {
+      "url": "https://rockbl.info/resolve/?domains=binance.com&format=bat&data=ip4",
+      "sha256": "8a6b80ffc84b722c51b54dc7480c1eb2d479741c80f4d492ee9b3f62a0fdb3e8"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/generate",
+      "sha256": "88c340272857aedcae34fbff0f8059bf121f98cbd3890c907485edbbe858b057"
+    }
+  },
+  "service-discord": {
+    "ipv4": [
+      "162.159.128.233",
+      "162.159.135.232",
+      "162.159.136.232",
+      "162.159.137.232",
+      "162.159.138.232"
+    ],
+    "hosts": [
+      "discord.com"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/Discord/Discord.bat",
+      "sha256": "cc32063f90c81301253fb181b19037cdd7e878ca3adf9f171ad00f15f8162def"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/discord.com",
+      "sha256": "4359c9b89cce76ae65ee150298c26f0e2eaadc8b5cd3db7b47685f2c79bc732a"
+    }
+  },
+  "service-dzen": {
+    "ipv4": [
+      "95.163.218.220"
+    ],
+    "hosts": [
+      "dzen.ru"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/RU-RU/dzen.ru.bat",
+      "sha256": "576ae043b79f9decc056a86585d462eee0df0e25350818456ad49a50d352b266"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/dzen.ru",
+      "sha256": "778caa934e2b587bae4d06fd5708a1454ee4db7917cfe3dd7343e2943e173549"
+    }
+  },
+  "service-element": {
+    "ipv4": [
+      "104.20.39.237",
+      "172.66.165.154"
+    ],
+    "hosts": [
+      "element.io",
+      "app.element.io"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/Element/element.bat",
+      "sha256": "a19ce36288490432494ad37409bb3c82f745dfe23cffce169561a515ebfcfe06"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/element.io",
+      "sha256": "ccdaf012350e898c809dcfa287b2bdc14e19192bb207772122e092820a9efec8"
+    }
+  },
+  "service-envato": {
+    "ipv4": [
+      "104.16.239.191",
+      "104.18.208.202"
+    ],
+    "hosts": [
+      "envato.com"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/envato.com/envato.com.bat",
+      "sha256": "7a01c0ed4e6f7a0192bfaa285caf124ba3436bfa678bdde65bc7659b9c8a27ce"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/envato.com",
+      "sha256": "e5963f0974a38dbf858e891d26dbb61aab5e45f0a6252851d6c5740b47896ab5"
+    }
+  },
+  "service-facetime": {
+    "ipv4": [
+      "17.248.214.16"
+    ],
+    "hosts": [
+      "facetime.apple.com"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/Facetime/Facetime.bat",
+      "sha256": "e3a5485ff23e09c9734244b6b2dd8e6c508bfb0ccba790bee7906ce906eb8d16"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/facetime.apple.com",
+      "sha256": "13967d869f17f903577c9594695fafcab4730bb4c87dba81b5a1414a2013fb96"
+    }
+  },
+  "service-figma": {
+    "ipv4": [
+      "18.173.205.18",
+      "18.173.205.77",
+      "18.173.205.100",
+      "18.173.205.115"
+    ],
+    "hosts": [
+      "figma.com"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/figma/figma.com.bat",
+      "sha256": "751a9173711a9afc2e55f01049e6b0ff9454f7268c1d603d78619de1d04f6699"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/figma.com",
+      "sha256": "e6589ad426e390f3071ea484dbf688f3270b5d00002dad1c296350bec31dc5bf"
+    }
+  },
+  "service-gemini": {
+    "ipv4": [
+      "142.251.150.2",
+      "142.251.151.2",
+      "142.251.152.2",
+      "142.251.153.2",
+      "142.251.154.2",
+      "142.251.155.2",
+      "142.251.156.2",
+      "142.251.157.2"
+    ],
+    "hosts": [
+      "gemini.google.com"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/gemini/gemini.bat",
+      "sha256": "57a793312b1302324dcca80d20b9f11eb9cf0d824ff90fd32849614f285f9040"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/gemini.google.com",
+      "sha256": "d79a62c0c80c0fab198b2bfb43a63d8cf4a0b68e961a0dadfd2ae2373f2d699f"
+    }
+  },
+  "service-gosuslugi": {
+    "ipv4": [
+      "213.59.253.7",
+      "213.59.254.7"
+    ],
+    "hosts": [
+      "gosuslugi.ru"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/RU-RU/gosuslugi.bat",
+      "sha256": "2aabc36761fd3d2516e4afb4e00579649722c4df3a51824e1453896a1274fa92"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/gosuslugi.ru",
+      "sha256": "aecaa14ba1395bc4521b01d048fe7c067f7d40ef7768245cfd259ca15c654a18"
+    }
+  },
+  "service-grok": {
+    "ipv4": [
+      "104.18.18.80",
+      "104.18.19.80",
+      "104.18.28.234",
+      "104.18.29.234"
+    ],
+    "hosts": [
+      "grok.com",
+      "x.ai"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/grok/Grok.bat",
+      "sha256": "d6ff88aa469783240f4fb65104c301a5558e9d3635b4f703f84a908b9649cfcc"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/grok.com",
+      "sha256": "050e2725fc97ede198285cbeda176a6088a8be1e82e3b3a79c1206e45b9b388a"
+    }
+  },
+  "service-hetzner": {
+    "ipv4": [
+      "213.133.116.44",
+      "213.239.246.80"
+    ],
+    "hosts": [
+      "hetzner.com",
+      "hetzner.cloud",
+      "hetzner.de"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/hetzner/hetzner.bat",
+      "sha256": "5047dd2944f10fab5272e32085cf2ddfc6c39b19a888e03fcf8a50ef73fcd3ef"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/hetzner.com",
+      "sha256": "600500b60db71b03b0b26ff3dbffa13f9077709fa7de817b26231a3746574afd"
+    }
+  },
+  "service-hornet": {
+    "ipv4": [
+      "3.174.46.25",
+      "3.174.46.28",
+      "3.174.46.76",
+      "3.174.46.94"
+    ],
+    "hosts": [
+      "hornet.com"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/hornet/hornet.bat",
+      "sha256": "1a3be65d74e95fe22828cbd20bd831bb208e8e646cbbb0854c50df87eb104caa"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/hornet.com",
+      "sha256": "1d7424dc2e40edfe2a0ab8b3b2af25110cb023962a092c9bdac656662450a953"
+    }
+  },
+  "service-jetbrains": {
+    "ipv4": [
+      "13.249.8.20",
+      "13.249.8.77",
+      "13.249.8.122",
+      "13.249.8.124"
+    ],
+    "hosts": [
+      "jetbrains.com"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/jetbrains.com/jetbrains.com.bat",
+      "sha256": "cb4e240bc78a47b60c44aaf1db52b01654b5dd56b4fafccffec436cefb2e9ad2"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/jetbrains.com",
+      "sha256": "2e778af38bb2a29e86e2edaff38542d44eabe64a5f6c3f64f79f7f8f90c6b4ab"
+    }
+  },
+  "service-keenetic": {
+    "ipv4": [
+      "5.35.2.35",
+      "84.38.177.194",
+      "95.213.212.60"
+    ],
+    "hosts": [
+      "keenetic.ru"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/RU-RU/keenetic.ru.bat",
+      "sha256": "6285834971589489702c3368e74da357e52aaf78407931fdf99e518ca332fe3a"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/keenetic.ru",
+      "sha256": "57278a04b37e6fb7a2af9813f65f3f001c6771f6372576a6fffa8f88a80e6524"
+    }
+  },
+  "service-kinopoisk": {
+    "ipv4": [
+      "213.180.199.9"
+    ],
+    "hosts": [
+      "kinopoisk.ru"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/RU-RU/kinopoisk.ru.bat",
+      "sha256": "2e4ef78dfcf1043e687fbd1bdd5b7a5a7b131cc17b98b4eb841b4234b502d681"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/kinopoisk.ru",
+      "sha256": "8b2330678a63406f65324ef7fc237acd4c66ed07eec4b9309703eb0f835a8542"
+    }
+  },
+  "service-kion": {
+    "ipv4": [
+      "185.65.148.187"
+    ],
+    "hosts": [
+      "kion.ru"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/RU-RU/kion.ru.bat",
+      "sha256": "e588c661155a1030f4afb16ad652ff1ee1d76cba36008068e2afbb1653e559d1"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/kion.ru",
+      "sha256": "e00a636f5cc6abf2448bc1593c1eb90116ea4fd79c5ee251454a47035c4138ad"
+    }
+  },
+  "service-linkedin": {
+    "ipv4": [
+      "130.211.32.14"
+    ],
+    "hosts": [
+      "linkedin.com"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/LinkedIn/LinkedIn_0.0.3.bat",
+      "sha256": "a1a1d5b3d64404cf39a7a82aaec7e2b790b77b0a3080f73a068cc2b94dfef269"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/linkedin.com",
+      "sha256": "2588159ed423d648023bc2033fdc896cf0b42ab0c8412053f760c53e02329372"
+    }
+  },
+  "service-mail": {
+    "ipv4": [
+      "89.221.239.1",
+      "90.156.232.4",
+      "185.180.201.1"
+    ],
+    "hosts": [
+      "mail.ru"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/RU-RU/mail.ru.bat",
+      "sha256": "93d901ec33041691e24a2b44ff4785ce425bfa443c925dfff4da182a6053d11b"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/mail.ru",
+      "sha256": "b87b61ed1743cbe082f991cef589aae6ea074be793f8ec43a6e0ef2da4e6ecb5"
+    }
+  },
+  "service-manus": {
+    "ipv4": [
+      "3.164.68.57",
+      "3.164.68.58",
+      "3.164.68.73",
+      "3.164.68.84",
+      "108.157.229.63",
+      "108.157.229.87",
+      "108.157.229.109",
+      "108.157.229.118"
+    ],
+    "hosts": [
+      "manus.im"
+    ],
+    "rockBlack": {
+      "url": "https://rockbl.info/resolve/?domains=manus.im&format=bat&data=ip4",
+      "sha256": "c87beb4847535fb5c0b40d8d230b9b828a26be37a7a05234365f5c22562575d2"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/manus.im",
+      "sha256": "0225e766e4be305f2458c6e91708c88a1f82a1c900ef48babb938c8b6e0dc6c0"
+    }
+  },
+  "service-mos": {
+    "ipv4": [
+      "212.11.155.134"
+    ],
+    "hosts": [
+      "mos.ru"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/RU-RU/mos.ru.bat",
+      "sha256": "5957b72cb4df61eb942744fd9372664e5539f38509c9c1d2219bf03006eda321"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/mos.ru",
+      "sha256": "81c7de02d16e726e19f1c128c548d47d8ce634c5a60c64c4d5e51c7a15556549"
+    }
+  },
+  "service-mvd": {
+    "ipv4": [
+      "185.6.47.14",
+      "185.6.47.15"
+    ],
+    "hosts": [
+      "xn--b1aew.xn--p1ai"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/RU-RU/%D0%BC%D0%B2%D0%B4.%D1%80%D1%84.bat",
+      "sha256": "e8690e31ffc333eb77e59edc97f2aca6e610c5446fa4a2e40028444d3926639a"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/%D0%BC%D0%B2%D0%B4.%D1%80%D1%84",
+      "sha256": "75e1853404f5c50756c432ed28c50244b899b6f8e6242ddc79d65fa3a05845a6"
+    }
+  },
+  "service-nalog": {
+    "ipv4": [
+      "195.208.66.236"
+    ],
+    "hosts": [
+      "nalog.ru"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/RU-RU/nalog.ru.bat",
+      "sha256": "e19d8555727d63e0d93a5073d002f4f418809540e7340cd08e04446e81193b53"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/nalog.ru",
+      "sha256": "d367d2f73ec12ff17c90e8d2bae03cb8c55b27181f2bf43157addd148259a3ec"
+    }
+  },
+  "service-okko": {
+    "ipv4": [
+      "185.169.155.116"
+    ],
+    "hosts": [
+      "okko.ru"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/RU-RU/okko.ru.bat",
+      "sha256": "5783df515a1050753ca387f3399f2fce188c5726f38d51d3f347d8af4cb53f9d"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/okko.ru",
+      "sha256": "16c7efa75f378e3bde6acdf3da73792677711a88017a7609d7c2d70d240435fd"
+    }
+  },
+  "service-patreon": {
+    "ipv4": [
+      "104.16.24.14",
+      "104.16.25.14"
+    ],
+    "hosts": [
+      "patreon.com"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/patreon/patreon.bat",
+      "sha256": "47245b35c60e1e2d0b85f0cea5690739be2acd8eed859e87932729fc7bbed202"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/patreon.com",
+      "sha256": "1a9c69d957415827d71b38cbc40e5b42531b7f24755bd0497f7a5b1dc6e6f548"
+    }
+  },
+  "service-pinterest": {
+    "ipv4": [
+      "151.101.0.84",
+      "151.101.64.84",
+      "151.101.128.84",
+      "151.101.192.84"
+    ],
+    "hosts": [
+      "pinterest.com"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/Pinterest/pinterest.bat",
+      "sha256": "fd86fe7f54d6e0e79b47f672c1620fb1b1a70b8d1e89fb2605f6572dd132e2ce"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/pinterest.com",
+      "sha256": "2fb44cd653686646822f01534556b3c866f93042ae9d6abf67af5ba1fb8528a1"
+    }
+  },
+  "service-premier": {
+    "ipv4": [
+      "155.212.235.231",
+      "185.65.149.69"
+    ],
+    "hosts": [
+      "premier.one"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/RU-RU/premiere.one.bat",
+      "sha256": "b9e0ac999f5ff6fa84c82a20767c8ce8e813453dafabb1af5319603a506f21fc"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/premiere.one",
+      "sha256": "cb792ff515b424a071fd0681955e1dfa7ddc550b2f27b4b242f1ca97712c4bb7"
+    }
+  },
+  "service-protonmail": {
+    "ipv4": [
+      "185.70.42.12",
+      "185.70.42.36",
+      "185.70.42.37"
+    ],
+    "hosts": [
+      "protonmail.com",
+      "mail.proton.me",
+      "account.proton.me"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/protonmail/protonmail.bat",
+      "sha256": "d4f408977c18655c162b0eab9ed867378157e6ad1865e9d289b881ed58b78b2f"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/proton.me",
+      "sha256": "e0e5c44a206f79cb49f56e935d3576c9beef4155367a68fc0858f46258abe955"
+    }
+  },
+  "service-qoder": {
+    "ipv4": [
+      "139.95.0.9",
+      "139.95.4.188"
+    ],
+    "hosts": [
+      "qoder.com"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/qoder/qoder.bat",
+      "sha256": "46113ded8bd904aa073f721c529a95ece115ba14da8cfa88de150461bb477d60"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/qoder.com",
+      "sha256": "aa7a91a640cf7ee1827a3557b5fd125e70d95bad4472852eebd0d1f88aefe7bf"
+    }
+  },
+  "service-roblox": {
+    "ipv4": [
+      "128.116.5.3"
+    ],
+    "hosts": [
+      "roblox.com"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/Roblox/Roblox.bat",
+      "sha256": "2a4038d9a1b2b7006f91ae1b1701cae831ab5a0b4db1126e99b19ce3b4e24493"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/roblox.com",
+      "sha256": "6292e2543af925c1a5ed3261d1221e9d4d211ad3f99526029a3bf05dcf5853e8"
+    }
+  },
+  "service-rockblack": {
+    "ipv4": [
+      "31.76.6.69"
+    ],
+    "hosts": [
+      "rockblack.su"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/RU-RU/rockblack.su.bat",
+      "sha256": "718cc1c115a925f19ab42f49864aea34924c818e6d16b4d1bc8966f5aa6e0c9e"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/rockblack.su",
+      "sha256": "c7392fe596d2d7e243291fa7430de6c0d6433da1ddf23d3f984e07d03f849ee0"
+    }
+  },
+  "service-rutube": {
+    "ipv4": [
+      "109.238.90.239",
+      "178.248.233.148"
+    ],
+    "hosts": [
+      "rutube.ru"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/RU-RU/rutube/rutube.bat",
+      "sha256": "e91ce4d8fcd258c2130577140831483b3f639078e1cec6654562861730f2f212"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/rutube.ru",
+      "sha256": "e43aedb0e9471864986d8a3eea0d075489e0b9e9804225b8d4ac3bdcaf7b45f1"
+    }
+  },
+  "service-rzd": {
+    "ipv4": [
+      "212.164.138.120",
+      "212.164.138.121",
+      "212.164.138.122",
+      "212.164.138.123",
+      "212.164.138.124",
+      "212.164.138.125",
+      "212.164.138.126",
+      "212.164.138.127",
+      "212.164.138.128",
+      "212.164.138.129",
+      "212.164.138.130",
+      "212.164.138.131",
+      "212.164.140.170",
+      "212.164.140.180"
+    ],
+    "hosts": [
+      "rzd.ru"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/RU-RU/rzd.ru.bat",
+      "sha256": "64a0a5a43b22190c30b69965af379653a297a4a5ba23ea67693c385228670f85"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/rzd.ru",
+      "sha256": "ab256403e9916b0c4c2f423343138fddb0e63543fd495efcbeb9af58bde7e21d"
+    }
+  },
+  "service-sfr": {
+    "ipv4": [
+      "195.161.52.80"
+    ],
+    "hosts": [
+      "sfr.gov.ru"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/RU-RU/sfr.gov.ru.bat",
+      "sha256": "69b5b60d7546fd61c07987b44611e4710a1f2d4af03a04ce297c66923b7494ed"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/sfr.gov.ru",
+      "sha256": "9049c3e7699acb07cc1775277a081898ed00c10c401285a2a6426dccd22a37da"
+    }
+  },
+  "service-signal": {
+    "ipv4": [
+      "104.18.10.47",
+      "104.18.11.47"
+    ],
+    "hosts": [
+      "signal.org"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/Signal/signal.bat",
+      "sha256": "1f5c59f1c2d39c75de285504d59664102faa09a80a8a6e4652cb430aca3ec8b7"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/signal.org",
+      "sha256": "ab09c5c29d50063c238e476704bac1d30ddd60e81e141d067a819492c0c60420"
+    }
+  },
+  "service-smotrim": {
+    "ipv4": [
+      "178.248.234.241"
+    ],
+    "hosts": [
+      "smotrim.ru"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/RU-RU/smotrim.ru.bat",
+      "sha256": "d52880a9cec7621c91ed800a8f5962efd47b624df08da0cefbeaf226c8d68ddb"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/smotrim.ru",
+      "sha256": "0a17cf52852e7324d9b7da7f2681871a7fa820e02de6661835e365a6c5b0a717"
+    }
+  },
+  "service-snapchat": {
+    "ipv4": [
+      "34.149.46.130"
+    ],
+    "hosts": [
+      "snapchat.com"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/snapchat/snapchat.bat",
+      "sha256": "869a127971c4b955c4c2615179bff580793ef6fafc2379e99c05ef482a37f712"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/snapchat.com",
+      "sha256": "1fa62501e3a3788e81a3e65c0b4a8aeddb9f46c44ccff33ff2c6cefb2ec809fd"
+    }
+  },
+  "service-soundcloud": {
+    "ipv4": [
+      "52.84.150.35",
+      "52.84.150.39",
+      "52.84.150.52",
+      "52.84.150.57"
+    ],
+    "hosts": [
+      "soundcloud.com"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/SoundCloud/SoundCloud.bat",
+      "sha256": "1edb4679e3fbba0ed6e527fb6a7a3413546ee022cc252c03cdde7f1c34e3ca97"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/soundcloud.com",
+      "sha256": "ef2f6eb3d411c12f6f599a7e1e086948328da391f7f25ee9b65afdf4614f0cf0"
+    }
+  },
+  "service-spotify": {
+    "ipv4": [
+      "35.186.224.24"
+    ],
+    "hosts": [
+      "spotify.com"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/Spotify/Spotify_0.0.4.bat",
+      "sha256": "bd584851be58cf78156d998d7d93e7eac22f6510ea90c1fb3e93cbef01d38b93"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/spotify.com",
+      "sha256": "29f510faed6206aad0bc7a1ce9900eb11bf179de23f5fc6f3d414777cd5cf2ff"
+    }
+  },
+  "service-tor": {
+    "ipv4": [
+      "95.216.163.36",
+      "116.202.120.165",
+      "116.202.120.166",
+      "204.8.99.144",
+      "204.8.99.146"
+    ],
+    "hosts": [
+      "torproject.org"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/tor/tor.bat",
+      "sha256": "237e6f7174038c3ca3da2afa8f97b65ceff9eb2f5789a4356d4208a6d7b8a92b"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/tor.org",
+      "sha256": "52890f693c79ad50af54ce5a00527ed6cbb75692dcff2861e8156512ae89a153"
+    }
+  },
+  "service-trae": {
+    "ipv4": [
+      "2.16.56.48",
+      "2.16.56.213"
+    ],
+    "hosts": [
+      "trae.ai"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/trae.ai/trae.ai.bat",
+      "sha256": "bcd45188688bd897cc6480e39fb6f4751c85a074a9800cec96c922f0288acace"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/trae.ai",
+      "sha256": "d367627784c14e8b3e0f71459c5c77b7871e866a7591685988ef6d24637e79a7"
+    }
+  },
+  "service-twitch": {
+    "ipv4": [
+      "151.101.2.167",
+      "151.101.66.167",
+      "151.101.130.167",
+      "151.101.194.167"
+    ],
+    "hosts": [
+      "twitch.tv"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/twitch/twitch.bat",
+      "sha256": "0e3c8a1e70691a8777fee6025e5f974db9c23885ade983877827c4bf001e5e29"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/twitch.tv",
+      "sha256": "3041936c22e003596b921c17e05afd825fadeac1774e8d44f4de355daa51bd79"
+    }
+  },
+  "service-viber": {
+    "ipv4": [
+      "18.214.190.233"
+    ],
+    "hosts": [
+      "viber.com"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/Viber/Viber.bat",
+      "sha256": "97cde1b09a1e42d90c887d0a6cc377d455c84349f2edccf91ce9e84ade7d1cfa"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/viber.com",
+      "sha256": "6b7435ceb1b499fefa8ad34ad822e150601df56430889077cc8164b37e66d755"
+    }
+  },
+  "service-viju": {
+    "ipv4": [
+      "178.248.237.198"
+    ],
+    "hosts": [
+      "viju.ru"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/RU-RU/viju.ru.bat",
+      "sha256": "8ab566cc5ca0311593acc8416db632b7d58a6c139ee7ce162f78ae9602689ab5"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/viju.ru",
+      "sha256": "05be6112489d1664350c792c3b49b2659e1f599d64c9d6585fc318087ffc24ac"
+    }
+  },
+  "service-vk": {
+    "ipv4": [
+      "87.240.129.133",
+      "87.240.132.67",
+      "87.240.132.72",
+      "87.240.132.78",
+      "87.240.137.164",
+      "93.186.225.194"
+    ],
+    "hosts": [
+      "vk.com"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/RU-RU/vk/vk.bat",
+      "sha256": "794d0c4a30f49dd902015fe37bc5d3b7bc59ad21e9408eb40ab335835699911f"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/vk.com",
+      "sha256": "97d8792b62b580a12db8d757e36f9b225e29ca1c95319f3494ab35986ba32af5"
+    }
+  },
+  "service-warehouse": {
+    "ipv4": [
+      "18.66.147.59",
+      "18.66.147.62",
+      "18.66.147.87",
+      "18.66.147.97"
+    ],
+    "hosts": [
+      "3dwarehouse.sketchup.com"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/3dwarehouse.sketchup.com/3dwarehouse.sketchup.com.bat",
+      "sha256": "23d82c6ea2315b1a024b2a8557b1b4d1c7de658570821312805b4c17a5beb3dc"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/3dwarehouse.sketchup.com",
+      "sha256": "a3e0fa92e1d940b0e1b768ed284d83d8c6cda76799ac2947a2897321c07c1809"
+    }
+  },
+  "service-windsurf": {
+    "ipv4": [
+      "76.76.21.21"
+    ],
+    "hosts": [
+      "windsurf.com"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/windsurf/windsurf.bat",
+      "sha256": "0018c7dd5c5109adf8c1a7df1b06625ce40da223aff4ee2442de70c1f189c777"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/windsurf.dev",
+      "sha256": "a81911ca3b6865f4b791de145cc6c82084d114d135d2fcf428a24d8833a4841a"
+    }
+  },
+  "service-wink": {
+    "ipv4": [
+      "46.235.186.238",
+      "46.235.189.201",
+      "212.193.153.131",
+      "212.193.153.133",
+      "212.193.153.139",
+      "212.193.153.141",
+      "212.193.153.154",
+      "212.193.157.252"
+    ],
+    "hosts": [
+      "wink.ru",
+      "wink.rt.ru"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/RU-RU/wink.ru.bat",
+      "sha256": "05d8e102851940983a3fb0ef0335bad3d9c18431e35b9586752f2e542cf4776a"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/wink.ru",
+      "sha256": "eb71efc0cd1b7c8b870182f500b627ac0fdcbcdb4b12ab50eb66f55a43376af4"
+    }
+  },
+  "service-x": {
+    "ipv4": [
+      "172.66.0.227"
+    ],
+    "hosts": [
+      "x.com"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/Twitter/Twitter.bat",
+      "sha256": "aff64d3c2290d53583418ae95cf77018eff49f74fde723ba4b76213f3c0bc5bf"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/twitter.com",
+      "sha256": "59d6bf89a88262fd9e5e4e968f86f5dfb431465eceb5f75f3149b056f644dd04"
+    }
+  },
+  "service-yandex": {
+    "ipv4": [
+      "5.255.255.77",
+      "77.88.44.55",
+      "77.88.55.88"
+    ],
+    "hosts": [
+      "yandex.ru"
+    ],
+    "rockBlack": {
+      "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/RU-RU/yandex.bat",
+      "sha256": "c69b00b3575dd325816116670826f06c906b7e9c7a004cdaeee2dc449c4d7aef"
+    },
+    "impDomain": {
+      "url": "https://impdomain.com/services/yandex.ru",
+      "sha256": "8b2330678a63406f65324ef7fc237acd4c66ed07eec4b9309703eb0f835a8542"
+    }
+  }
+}

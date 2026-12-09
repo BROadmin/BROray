@@ -279,6 +279,9 @@ func parseNativeDocument(text, id string, source map[string]any) (Record, *Parse
 	for _, warning := range input.Warnings {
 		addNativeImportWarning(rec, warning)
 	}
+	if input.ServerDescription != "" {
+		rec["serverDescription"] = input.ServerDescription
+	}
 	return rec, nil
 }
 

@@ -6,6 +6,22 @@ import (
 	"strings"
 )
 
+// The open Happ import link prefixes the original subscription URL verbatim.
+const happAddPrefix = "happ://add/"
+
+// parseSubscriptionInput validates a URL submitted by the user before it is saved.
+func (s *svc) parseSubscriptionInput(raw string) (string, *subErr) {
+	if version := happEncryptedVersion(raw); version != "" {
+		if _, err := s.resolveHappURL(raw, version); err != nil {
+			return "", err
+		}
+		return raw, nil
+	}
+	url := strings.TrimPrefix(raw, happAddPrefix)
+	_, err := parseURL(url)
+	return url, err
+}
+
 // maskURL is broray_subscription_mask_url (displayUrl).
 func maskURL(u string) string {
 	if !strings.HasPrefix(u, "http://") && !strings.HasPrefix(u, "https://") {

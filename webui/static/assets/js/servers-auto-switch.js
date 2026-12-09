@@ -91,11 +91,14 @@
             cooldown: "Защитный интервал",
             "checking-candidates": "Проверка кандидатов",
             "no-candidate": "Кандидат не найден",
+            "no-candidates": "Кандидат не найден",
             recovered: "Связь восстановилась",
             cancelled: "Отменено",
             "dry-run": "Пробный расчёт",
             switching: "Переключение",
             switched: "Сервер переключён",
+            "rolled-back": "Прежняя конфигурация восстановлена",
+            "rollback-failed": "Восстановление не подтверждено",
             error: "Ошибка"
         };
 
@@ -225,8 +228,12 @@
                         : "")
                 : "Не выполнялось";
 
+        var reason = state.lastReason || "Ожидание";
+        if (confirmedEnabled && payload.preferredServerMissing === true) {
+            reason += " Предпочтительный сервер отсутствует. Выбор по качеству.";
+        }
         element("auto-switch-reason").textContent =
-            paused ? "Автовыбор приостановлен вместе с фоновой автоматикой." : (state.lastReason || "Ожидание");
+            paused ? "Автовыбор приостановлен вместе с фоновой автоматикой." : reason;
 
         if (state.lastError) {
             element("auto-switch-error").hidden = false;
@@ -247,7 +254,7 @@
         if (element("servers-selection-rule")) {
             element("servers-selection-rule").textContent =
                 confirmedEnabled
-                    ? ruleTitle(config.selectionRule)
+                    ? ruleTitle(payload.effectiveSelectionRule || config.selectionRule)
                     : "Ручной выбор";
         }
     }

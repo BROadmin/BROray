@@ -5,6 +5,7 @@
     var timer = null;
     var inFlight = null;
     var controller = null;
+    var hasSnapshot = false;
 
     function byId(id) { return document.getElementById(id); }
 
@@ -27,6 +28,13 @@
         if (node) node.textContent = value === null || value === undefined || value === "" ? "—" : String(value);
     }
 
+    function reportFailure() {
+        setText("routes-overview-message", hasSnapshot
+            ? "Данные устарели. Не удалось обновить состояние маршрутов."
+            : "Не удалось получить обзор маршрутов.");
+        setText("routes-overview-refresh-label", "Повторить запрос");
+    }
+
     function operationText(operation) {
         if (!operation || !operation.active) return "Нет";
         if (operation.resumable) return "Приостановлена";
@@ -47,7 +55,7 @@
         setText("routes-overview-custom-total", Number(custom.total || 0));
         setText("routes-overview-custom-installed", Number(custom.installed || 0));
         setText("routes-overview-custom-attention", Number(custom.attention || 0));
-        setText("routes-overview-catalog-total", Number(catalog.total || 10));
+        setText("routes-overview-catalog-total", Number.isSafeInteger(catalog.total) ? catalog.total : null);
         setText("routes-overview-catalog-installed", Number(catalog.installed || 0));
         setText("routes-overview-catalog-attention", Number(catalog.attention || 0));
 
@@ -56,8 +64,10 @@
                 message.textContent = (operation.bundleName || "Набор маршрутов") + ": " + operationText(operation).toLowerCase() + ". Прогресс показан в общем окне операции.";
             } else if (Number(custom.attention || 0) + Number(catalog.attention || 0) > 0) {
                 message.textContent = "Некоторые наборы требуют внимания. Откройте соответствующий раздел для подробностей.";
+            } else if (data.vpnSelectionConfigured === false) {
+                message.textContent = "Для выборочной маршрутизации установите хотя бы один готовый или свой IP-набор либо включите список в «По доменам и IP».";
             } else {
-                message.textContent = "Сводка получена. Пользовательские и готовые маршруты используют единый реестр владельцев.";
+                message.textContent = "Состояние маршрутов получено.";
             }
         }
         renderIPv6(data.ipv6);
@@ -92,30 +102,38 @@
 
     function load(showToast) {
         var button = byId("routes-overview-refresh");
+        if (inFlight && controller && controller.signal.aborted) {
+            return inFlight.then(function () { return document.hidden ? null : load(showToast); });
+        }
         if (inFlight) return inFlight;
         if (controller) controller.abort();
         controller = window.AbortController ? new AbortController() : null;
-        if (button) button.disabled = true;
+        var signal = controller ? controller.signal : undefined;
+        if (button) button.setAttribute("aria-disabled", "true");
         inFlight = request("/api/routes/overview.cgi", {
             method: "GET",
             credentials: "same-origin",
-            signal: controller ? controller.signal : undefined
+            signal: signal
         }).then(function (data) {
+            if (signal && signal.aborted) return null;
             render(data || {});
+            hasSnapshot = true;
+            setText("routes-overview-refresh-label", "Обновить состояние");
             if (showToast) window.BROrayUI.toast("Состояние маршрутов обновлено.", "success");
             return data;
         }).catch(function (error) {
-            if (error && error.name === "AbortError") return null;
+            if ((signal && signal.aborted) || (error && error.name === "AbortError")) return null;
             if (error && error.status === 401) {
                 window.BROrayUI.redirectToLogin();
                 return null;
             }
-            window.BROrayUI.toast(error && error.message ? error.message : "Не удалось получить обзор маршрутов.", "error");
+            reportFailure();
+            if (showToast && error && error.message) window.BROrayUI.toast(error.message, "error");
             return null;
         }).then(function (value) {
             inFlight = null;
             controller = null;
-            if (button) button.disabled = false;
+            if (button) button.removeAttribute("aria-disabled");
             schedule();
             return value;
         });
@@ -153,7 +171,7 @@
         }).catch(function (error) {
             if (error && error.status === 401) return window.BROrayUI.redirectToLogin();
             reveal(null);
-            window.BROrayUI.toast("Не удалось открыть обзор маршрутов.", "error");
+            reportFailure();
         });
     }
 

@@ -23,6 +23,7 @@ type exportLink struct{ format, url string }
 type sourceDocument struct {
 	body   []byte
 	format string
+	md     *metadata
 }
 
 func exportError() *subErr {
@@ -327,6 +328,13 @@ func rememberExports(rec map[string]any, formats []string) {
 // Metadata from the HTML representation and exports is deliberately separate.
 func (s *svc) fetchDocuments(ctx context.Context, rec map[string]any, p *prepared) error {
 	in := inputOf(rec)
+	if version := happEncryptedVersion(in.URL); version != "" {
+		resolved, err := s.resolveHappURL(in.URL, version)
+		if err != nil {
+			return err
+		}
+		in.URL, in.happEncrypted = resolved, true
+	}
 	final := ""
 	in.FinalURL = &final
 	body, err := s.fetch(ctx, in, p.md)
@@ -347,13 +355,13 @@ func (s *svc) fetchDocuments(ctx context.Context, rec map[string]any, p *prepare
 		if primaryHTML {
 			return fail("ALTERNATE_EXPORT_DISABLED", "По ссылке получена веб-страница. Включите дополнительный JSON или Clash в настройках подписки либо укажите прямую ссылку на конфигурацию. Прежние серверы сохранены.")
 		}
-		p.documents = append(p.documents, sourceDocument{body: body})
+		p.documents = append(p.documents, sourceDocument{body: body, md: p.md})
 		return nil
 	}
 	page := body
 	total := len(body)
 	if !primaryHTML {
-		p.documents = append(p.documents, sourceDocument{body: body})
+		p.documents = append(p.documents, sourceDocument{body: body, md: p.md})
 		bp, _ := parseURL(final)
 		probe := in
 		probe.URL, probe.Accept, probe.Origin, probe.FinalURL = final, "text/html", normalizedOrigin(bp), nil
@@ -419,7 +427,8 @@ func (s *svc) fetchDocuments(ctx context.Context, rec map[string]any, p *prepare
 		}
 		export := in
 		export.URL, export.Origin, export.FinalURL = link.url, normalizedOrigin(bp), nil
-		b, err := s.fetch(ctx, export, newMetadata())
+		exportMetadata := newMetadata()
+		b, err := s.fetch(ctx, export, exportMetadata)
 		if err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
@@ -430,7 +439,7 @@ func (s *svc) fetchDocuments(ctx context.Context, rec map[string]any, p *prepare
 		if total > maxCombinedBytes {
 			return errTooLarge
 		}
-		p.documents = append(p.documents, sourceDocument{b, link.format})
+		p.documents = append(p.documents, sourceDocument{body: b, format: link.format, md: exportMetadata})
 	}
 	return nil
 }
@@ -460,9 +469,12 @@ func stageDocuments(id string, docs []sourceDocument, md *metadata, enabled bool
 	var batches []documentRecords
 	rotationMultiple := map[string]bool{}
 	for index, doc := range docs {
-		dm := newMetadata()
-		if index == 0 && doc.format == "" {
-			dm = md
+		dm := doc.md
+		if dm == nil {
+			dm = newMetadata()
+			if index == 0 && doc.format == "" {
+				dm = md
+			}
 		}
 		ex, err := extractNodes(doc.body, dm)
 		if err != nil {

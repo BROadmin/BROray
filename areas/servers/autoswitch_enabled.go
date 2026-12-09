@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 
 	"github.com/BROadmin/broray/internal/cgi"
@@ -52,26 +53,30 @@ func (s *svc) handleServerSettingEnabled(c *cgi.Req, field string) (any, error) 
 		return nil, cgi.E(409, "SETTINGS_CHANGED", "Настройки изменились. Обновите состояние.")
 	}
 	raw, _ := json.Marshal(cur)
-	// A legacy catalog can retain a valid but absent preferred ID. A narrow
-	// toggle must preserve that unrelated field; only enabling preferred mode
-	// below needs a live, supported record. Backup imports separately validate
-	// the reference when preferred mode is selected.
+	// Keep a saved preference when its record disappears. The candidate ranking
+	// uses the remaining servers and honors the preference again if it returns.
 	if _, err := s.backupAutoSwitch(raw, func(string) bool { return true }); err != nil {
 		return nil, cgi.E(500, "CONFIG_INVALID", "Текущие настройки повреждены; состояние не изменено.")
 	}
 	if field == "enabled" && *body.Enabled && cur["selectionRule"] == "preferred" {
 		rec, err := ReadRecord(s.d, jqRawEmpty(cur["preferredServerId"]))
-		if err != nil {
+		if err != nil && !errors.Is(err, ErrNotFound) {
 			return nil, cgi.E(400, "SERVER_NOT_FOUND", "Предпочтительный сервер не найден.")
 		}
-		if err := s.requireRuntimeSupport(s.d.Ctx, rec); err != nil {
-			return nil, err
+		if err == nil {
+			if err := s.requireRuntimeSupport(s.d.Ctx, rec); err != nil {
+				return nil, err
+			}
 		}
 	}
+	modeChanged := field == "enabled" && automaticSelectionEnabled(cur) != *body.Enabled
 	cur[field] = *body.Enabled
 	cur["updatedAt"] = compat.Stamp(s.now())
 	if err := compat.WriteJSON(autoSwitchFile(s.d), cur); err != nil {
 		return nil, cgi.E(500, "CONFIG_WRITE_FAILED", "Не удалось сохранить состояние.")
+	}
+	if modeChanged {
+		s.syncAutoSelectionDescription(compat.WithFence(c.R.Context()))
 	}
 	return map[string]any{"value": *body.Enabled, "revision": autoSwitchRevision(cur)}, nil
 }

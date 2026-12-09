@@ -57,6 +57,35 @@ func TestRoutePolicyOperationUsesPublicRouteType(t *testing.T) {
 	}
 }
 
+func TestReserveMonitorRepeatedFailuresKeepOtherCauses(t *testing.T) {
+	c := testDeps(t).Queue
+	const repeated = "RESERVE_MONITOR_CONFIG_UNREADABLE"
+	const other = "RESERVE_MONITOR_ENDPOINT_MISSING"
+	record := func(action, phase, cause string) any {
+		op := c.StartOperation("", "server_operation", action, "SCHEDULER", "protected", "")
+		op.Phase(phase)
+		id := op.Public()["operationId"]
+		if id == nil {
+			t.Fatal("fixture operation has no public identity")
+		}
+		op.Finish(errors.New(cause))
+		return id
+	}
+	record(ReserveSwitchAction, "checking", other)
+	first := record(ReserveSwitchAction, "checking", repeated)
+	record("routes:geodata", "committing", "GEODATA_VPN_CHECK_FAILED")
+	var last any
+	for i := 1; i < 32; i++ {
+		last = record(ReserveSwitchAction, "checking", repeated)
+	}
+	failures := NewJournal(c.Journal().dir).ReportEvents()["failures"].([]map[string]any)
+	if len(failures) != 3 || failures[0]["errorCode"] != repeated || failures[0]["repeatCount"] != 32 ||
+		failures[0]["firstOperationId"] != first || failures[0]["operationId"] != last || failures[0]["firstFailedAt"] == nil ||
+		failures[1]["errorCode"] != "GEODATA_VPN_CHECK_FAILED" || failures[2]["errorCode"] != other {
+		t.Fatalf("repeated reserve failures hid other causes: %d rows", len(failures))
+	}
+}
+
 func TestGlobalLockPending(t *testing.T) {
 	d := testDeps(t)
 	rel, ok := d.Lock.TryAcquire("routes", "export", "netflix")

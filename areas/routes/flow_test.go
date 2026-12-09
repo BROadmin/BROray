@@ -2,6 +2,7 @@ package routes
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -22,17 +23,17 @@ func TestCatalogFullLifecycle(t *testing.T) {
 	env := newEnv(t)
 	n := telegramRouteCount(t)
 
-	// catalog summary before anything: one alphabetical list of 12 bundles
+	// catalog summary before anything: one alphabetical list of available bundles
 	sum := env.mustOK(env.get("/api/routes/catalog-summary.cgi"))
 	bundles := sum["bundles"].([]any)
 	var order []string
 	for _, b := range bundles {
 		order = append(order, b.(map[string]any)["id"].(string))
 	}
-	if strings.Join(order, ",") != "chatgpt,claude,facebook,instagram,meta,netflix,speedtest,telegram,tiktok,whatsapp,wikipedia,youtube" {
+	if !slices.Equal(order, builtinIDs()) {
 		t.Fatalf("bundles order: %v", order)
 	}
-	if sum["totals"].(map[string]any)["bundleCount"].(float64) != 12 {
+	if sum["totals"].(map[string]any)["bundleCount"].(float64) != float64(len(builtins)) {
 		t.Fatal(sum["totals"])
 	}
 	if sum["managedInterface"] != "Proxy0" || sum["managedInterfaceDisplay"] != "BROray" {
@@ -43,6 +44,9 @@ func TestCatalogFullLifecycle(t *testing.T) {
 	st := env.mustOK(env.post("/api/routes/check.cgi?bundleId=telegram"))
 	if st["status"] != "available" || st["checkResult"].(map[string]any)["result"] != "initial_available" || int(st["routeCount"].(float64)) != n {
 		t.Fatalf("check: %v", st["checkResult"])
+	}
+	if files := st["availableVersion"].(map[string]any)["sourceFiles"].([]any); len(files) != 2 {
+		t.Fatalf("Telegram should include the verified extra BAT without changing its routes: %v", files)
 	}
 	if op := st["operation"].(map[string]any); op["type"] != "check" || !strings.Contains(op["output"].(string), "Набор: telegram") {
 		t.Fatal(op)
@@ -478,7 +482,7 @@ func TestInterruptedProgressAndHomeSnapshot(t *testing.T) {
 		t.Fatal("snapshot not registered")
 	}
 	snap, err := fn(context.Background())
-	if err != nil || snap["schemaVersion"] != 2 || snap["availableBundles"] != 12 || snap["health"] == nil {
+	if err != nil || snap["schemaVersion"] != 2 || snap["availableBundles"] != len(builtins) || snap["health"] == nil {
 		t.Fatalf("snapshot %v %v", err, snap["availableBundles"])
 	}
 	h := snap["health"].(obj)

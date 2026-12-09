@@ -108,6 +108,7 @@ func (p *Process) reserveOutboundIfCurrent(ctx context.Context, expected Runtime
 	if err := currentPeer(); err != nil {
 		return errors.Join(ErrReserveSelectorUnconfirmed, err)
 	}
+	p.cur.profileSelector = tag
 	return nil
 }
 

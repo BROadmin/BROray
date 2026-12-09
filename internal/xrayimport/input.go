@@ -28,11 +28,12 @@ type converter struct {
 // Input is private parse input, not a public preview or a stored record.
 // Native transports retain their structured credentials instead of a fake URI.
 type Input struct {
-	Link           string
-	NativeOutbound map[string]any
-	Name           string
-	Warnings       []string
-	ClientFields   map[string]any
+	Link              string
+	NativeOutbound    map[string]any
+	Name              string
+	ServerDescription string
+	Warnings          []string
+	ClientFields      map[string]any
 	// UnavailableSource is private intent. Link/NativeOutbound are then only
 	// validation projections and MUST NOT be connected or stored as runnable.
 	UnavailableSource map[string]any
@@ -158,6 +159,9 @@ func DecodeJSON(text []byte, maxNodes int, checks Checks) (result Result, err er
 			if fromProfile {
 				profile = m
 				outbounds = m["outbounds"].([]any)
+			} else if meta, ok := m["meta"].(map[string]any); ok && has(meta, "serverDescription") && keysOnly(meta, "serverDescription") {
+				profile = map[string]any{"meta": meta}
+				outbounds = []any{without(m, "meta")}
 			}
 			var clients []map[string]any
 			for _, value := range outbounds {
@@ -192,6 +196,7 @@ func (c *converter) inputs(profile, out map[string]any, index int, multiple, fro
 			nodes = []Input{{Rejected: true, RejectionField: field, FromProfile: fromProfile}}
 		}
 	}()
+	description := profileServerDescription(profile)
 	// Preserve this public enum diagnostic before structural validation.
 	// Other schema failures keep their existing generic rejection envelope.
 	if mux, ok := out["mux"].(map[string]any); ok && has(mux, "xudpProxyUDP443") {
@@ -222,7 +227,7 @@ func (c *converter) inputs(profile, out map[string]any, index int, multiple, fro
 		if !fromProfile {
 			name = stringField(out, "tag", "")
 		}
-		return []Input{{NativeOutbound: out, Name: name, ClientFields: clientFields, UnavailableSource: unavailable, FromProfile: fromProfile}}
+		return []Input{{NativeOutbound: out, Name: name, ServerDescription: description, ClientFields: clientFields, UnavailableSource: unavailable, FromProfile: fromProfile}}
 	}
 	lines := c.outboundURIs(profile, out, index, multiple)
 	need(unavailable == nil || len(lines) == 1)
@@ -236,7 +241,7 @@ func (c *converter) inputs(profile, out map[string]any, index int, multiple, fro
 				fields[key] = value
 			}
 		}
-		node := Input{Link: link, ClientFields: fields, UnavailableSource: unavailable, FromProfile: fromProfile}
+		node := Input{Link: link, ServerDescription: description, ClientFields: fields, UnavailableSource: unavailable, FromProfile: fromProfile}
 		if out["protocol"] == "hysteria" {
 			hysteria, _ := stream["hysteriaSettings"].(map[string]any)
 			if has(hysteria, "masquerade") {

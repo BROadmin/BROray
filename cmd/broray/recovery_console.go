@@ -26,6 +26,7 @@ func runRecoveryConsole(ctx context.Context, a *app.App, d *compat.Deps, reason 
 	if !d.DaemonGuard.Owns(a.Root.DaemonLock()) {
 		return 1
 	}
+	a.Xray.RecordBootDecision("skipped", "recovery_required")
 	status := func() map[string]any {
 		next := "Сохраните диагностический отчёт. Требуется штатное восстановление исходной транзакции; удаление блокировки не подтверждает откат."
 		if reason == "UPDATE_MAINTENANCE_RECOVERY_REQUIRED" {
@@ -48,6 +49,7 @@ func runRecoveryConsole(ctx context.Context, a *app.App, d *compat.Deps, reason 
 		data := status()
 		if r.URL.Path == "/api/recovery/report.cgi" {
 			data["reportKind"], data["schemaVersion"] = "broray-recovery-diagnostics", 1
+			data["xrayLifecycle"] = a.Xray.LifecycleReport()
 			w.Header().Set("Content-Disposition", `attachment; filename="broray-recovery.json"`)
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "data": data})

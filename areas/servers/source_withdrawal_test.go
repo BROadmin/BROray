@@ -173,7 +173,7 @@ func TestRemovedSourceWithdrawal(t *testing.T) {
 			}
 			wantDescription := "BROray - A"
 			if kind == "enabled-reserve" {
-				wantDescription = "BROray - mix-auto"
+				wantDescription = "BROray - mix"
 			}
 			if *desc != wantDescription {
 				t.Fatal("interface renamed", *desc)

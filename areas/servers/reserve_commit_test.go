@@ -34,13 +34,13 @@ func TestReserveCommitBindsMainSocketAndRouterWithoutRestart(t *testing.T) {
 	before := f.process.RuntimeSnapshot()
 	calls := 0
 	f.e.d.Svc.KeeneticVerifyInterfaceTarget = func(ctx context.Context, description string) (compat.OwnedInterfaceTarget, error) {
-		if !compat.FenceHeld(ctx) || description != "BROray - mix-auto" {
+		if !compat.FenceHeld(ctx) || description != "BROray - mix" {
 			t.Fatal("wrong verification request")
 		}
 		calls++
 		return target, nil
 	}
-	got, err := f.e.s.verifyReserveCommit(f.ctx, f.binding, "BROray - mix-auto")
+	got, err := f.e.s.verifyReserveCommit(f.ctx, f.binding, "BROray - mix")
 	if err != nil || got.Interface != target || got.Listener.Process != f.binding.target.Process || got.Listener.Endpoint != target.Upstream || got.Listener.SocketInode == 0 {
 		t.Fatalf("main socket commit proof: %+v %v", got, err)
 	}
@@ -100,7 +100,7 @@ func TestReserveCommitRefusesUnownedAndMixedTargets(t *testing.T) {
 			if tc == "unfenced" {
 				ctx = context.Background()
 			}
-			if got, err := f.e.s.verifyReserveCommit(ctx, f.binding, "BROray - mix-auto"); err == nil || got != (reserveCommitProof{}) {
+			if got, err := f.e.s.verifyReserveCommit(ctx, f.binding, "BROray - mix"); err == nil || got != (reserveCommitProof{}) {
 				t.Fatalf("unconfirmed %s accepted: %+v %v", tc, got, err)
 			}
 		})
@@ -143,7 +143,7 @@ func TestReserveCommitRejectsAuthorityChangedDuringRouterRead(t *testing.T) {
 				}
 				return target, nil
 			}
-			if got, err := f.e.s.verifyReserveCommit(ctx, f.binding, "BROray - mix-auto"); err == nil || got != (reserveCommitProof{}) {
+			if got, err := f.e.s.verifyReserveCommit(ctx, f.binding, "BROray - mix"); err == nil || got != (reserveCommitProof{}) {
 				t.Fatalf("stale %s accepted: %+v %v", tc, got, err)
 			}
 		})

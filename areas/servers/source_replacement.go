@@ -201,10 +201,15 @@ func (s *svc) replaceSourceCandidateDescription(ctx context.Context, sourceID, a
 	phase = "replacement/interface-description"
 	description := previousDescription
 	var descriptionErr error
-	if description == "" {
-		description, descriptionErr = s.d.Svc.OrdinaryInterfaceDescription()
+	if prefs.Enabled {
+		if description != "" && !reserve.IsInterfaceDescription(description) {
+			return errReserveRuntime
+		}
+		description, descriptionErr = s.recordedReserveInterfaceDescription()
+	} else if description == "" {
+		description, descriptionErr = s.ordinaryInterfaceDescription()
 	}
-	if descriptionErr != nil || description == "" || (description == "BROray - mix-auto") != prefs.Enabled {
+	if descriptionErr != nil || description == "" {
 		return errReserveRuntime
 	}
 	phase = "replacement/interface-before"
@@ -277,10 +282,10 @@ func (s *svc) replaceSourceCandidateDescription(ctx context.Context, sourceID, a
 	if name == "" {
 		name = nextID
 	}
-	nextDescription := "BROray - mix-auto"
+	nextDescription := description
 	if !prefs.Enabled {
-		nextDescription, err = s.d.Svc.PreviewOrdinaryDescription(name)
-		if err != nil || nextDescription == "" || nextDescription == "BROray - mix-auto" {
+		nextDescription, err = s.previewOrdinaryInterfaceDescription(name)
+		if err != nil || nextDescription == "" {
 			return errReserveRuntime
 		}
 	}

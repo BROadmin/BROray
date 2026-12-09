@@ -73,7 +73,7 @@ func TestReserveConfirmedSelectionMatrix(t *testing.T) {
 					return err
 				}
 				if prefs.Enabled {
-					*desc = "BROray - mix-auto"
+					*desc = "BROray - mix"
 					return nil
 				}
 				if tc.syncFail {
@@ -134,7 +134,7 @@ func TestReserveConfirmedSelectionMatrix(t *testing.T) {
 				t.Fatal("runtime or fence unconfirmed", err)
 			}
 			if wantRefusal || tc.unavailable || tc.syncFail {
-				if result.Revision != prefs.Revision || ActiveID(f.e.d) != f.plan.node.ID || *desc != "BROray - mix-auto" || !bytes.Equal(config, currentConfig) {
+				if result.Revision != prefs.Revision || ActiveID(f.e.d) != f.plan.node.ID || *desc != "BROray - mix" || !bytes.Equal(config, currentConfig) {
 					t.Fatal("refusal or rollback disturbed the prior state")
 				}
 				return
@@ -153,7 +153,7 @@ func TestReserveConfirmedSelectionMatrix(t *testing.T) {
 				if tc.member {
 					wantBackups = f.plan.node.ID
 				}
-				if !result.Enabled || !diagnostic || *desc != "BROray - mix-auto" || result.PrimaryServerID != target || strings.Join(result.BackupServerIDs, ",") != wantBackups {
+				if !result.Enabled || !diagnostic || *desc != "BROray - mix" || result.PrimaryServerID != target || strings.Join(result.BackupServerIDs, ",") != wantBackups {
 					t.Fatal("promotion did not install the verified roster and retain mode")
 				}
 			}
@@ -225,7 +225,7 @@ func TestReserveManualUnavailableMemberKeepsDiagnostic(t *testing.T) {
 	config, err := os.ReadFile(f.e.d.Root.XrayConfig())
 	_, diagnostic := reserve.DiagnosticEndpoint(config)
 	if state != "failed" || code != "RESERVE_NO_REACHABLE_SERVER" || err != nil || !diagnostic ||
-		ActiveID(f.e.d) != f.plan.node.ID || f.process.RuntimeSnapshot() != before || *desc != "BROray - mix-auto" {
+		ActiveID(f.e.d) != f.plan.node.ID || f.process.RuntimeSnapshot() != before || *desc != "BROray - mix" {
 		t.Fatalf("unavailable member disturbed reserve: %s %s diagnostic=%t err=%v", state, code, diagnostic, err)
 	}
 }
@@ -234,7 +234,7 @@ func TestReserveManualRepairWithNoReachableMemberKeepsConnection(t *testing.T) {
 	f, desc := reserveModeQueueFixture(t)
 	second := f.e.addServer(t, "trojan://test@127.0.0.1:3#Third")
 	writeReserveAutomatic(t, f.e, f.backup, second, true)
-	*desc = "BROray - mix-auto"
+	*desc = "BROray - mix"
 	prefs, _ := readReservePreferences(f.e.d)
 	beforeConfig, err := os.ReadFile(f.e.d.Root.XrayConfig())
 	if err != nil {
@@ -250,7 +250,7 @@ func TestReserveManualRepairWithNoReachableMemberKeepsConnection(t *testing.T) {
 	afterConfig, err := os.ReadFile(f.e.d.Root.XrayConfig())
 	afterPrefs, _ := readReservePreferences(f.e.d)
 	if state != "failed" || code != "RESERVE_NO_REACHABLE_SERVER" || err != nil || !bytes.Equal(beforeConfig, afterConfig) ||
-		ActiveID(f.e.d) != f.plan.node.ID || f.process.RuntimeSnapshot() != before || afterPrefs.Revision != prefs.Revision || *desc != "BROray - mix-auto" {
+		ActiveID(f.e.d) != f.plan.node.ID || f.process.RuntimeSnapshot() != before || afterPrefs.Revision != prefs.Revision || *desc != "BROray - mix" {
 		t.Fatalf("failed repair disturbed the live connection: %s %s %v", state, code, err)
 	}
 }
@@ -282,7 +282,7 @@ func TestReserveManualSelectionCommitsThroughProtectedQueue(t *testing.T) {
 	config, err := os.ReadFile(f.e.d.Root.XrayConfig())
 	_, diagnostic := reserve.DiagnosticEndpoint(config)
 	if ActiveID(f.e.d) != f.backup || err != nil || !diagnostic || after.Revision != prefs.Revision ||
-		!f.process.RuntimeSnapshot().Running || before == f.process.RuntimeSnapshot() || *desc != "BROray - mix-auto" || f.e.d.Lock.Busy() {
+		!f.process.RuntimeSnapshot().Running || before == f.process.RuntimeSnapshot() || *desc != "BROray - mix" || f.e.d.Lock.Busy() {
 		t.Fatal("manual selection did not retain the reserve identity and roster", err)
 	}
 	last := f.e.d.Queue.Journal().LastReserveEvent()
@@ -302,7 +302,7 @@ func TestReserveManualRepairSelectsFirstVerifiedMember(t *testing.T) {
 			f, desc := reserveModeQueueFixture(t)
 			backup := f.e.addServer(t, "trojan://test@127.0.0.1:3#Third")
 			writeReserveAutomatic(t, f.e, f.backup, backup, true)
-			*desc = "BROray - mix-auto"
+			*desc = "BROray - mix"
 			var probes []string
 			f.e.s.reserveSelectionProbe = func(ctx context.Context, id string) (reserve.Sample, error) {
 				probes = append(probes, id)
@@ -331,7 +331,7 @@ func TestReserveManualRepairSelectsFirstVerifiedMember(t *testing.T) {
 			config, err := os.ReadFile(f.e.d.Root.XrayConfig())
 			_, diagnostic := reserve.DiagnosticEndpoint(config)
 			if ActiveID(f.e.d) != want || strings.Join(probes, ",") != order || err != nil || !diagnostic ||
-				after.Revision != prefs.Revision || *desc != "BROray - mix-auto" || f.e.d.Lock.Busy() {
+				after.Revision != prefs.Revision || *desc != "BROray - mix" || f.e.d.Lock.Busy() {
 				t.Fatal("repair did not use priority, preserve roster, or clear the fence", probes, err)
 			}
 		})

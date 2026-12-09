@@ -6,6 +6,7 @@ package xray
 
 import (
 	"context"
+	"errors"
 	"os"
 	"sync"
 	"sync/atomic"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/BROadmin/broray/internal/cgi"
 	"github.com/BROadmin/broray/internal/compat"
+	"github.com/BROadmin/broray/modules/reserve"
 )
 
 func init() { compat.Area("xray", 50, setup) }
@@ -26,6 +28,7 @@ type service struct {
 	cacheAt         time.Time
 	cachePID        string
 	cacheGeneration uint64
+	cacheRefresh    *statusRefresh
 
 	jobs                   sync.WaitGroup
 	resourceProbe          func() (storageResources, error)
@@ -50,11 +53,13 @@ func setup(d *compat.Deps) error {
 	}
 	d.Svc.XrayRunning = func() bool { return d.App.Xray.Running() }
 	compat.RegisterSnapshot("xray", func(ctx context.Context) (map[string]any, error) {
-		return current.Load().computeStatus(ctx), nil
+		return current.Load().statusCached(ctx), ctx.Err()
 	})
 	if d.Maintenance {
+		d.App.Xray.RecordBootDecision("skipped", "maintenance")
 		return nil
 	}
+	d.App.Xray.RecordBootDecision("pending", "checking_prerequisites")
 	s.recoverInstall()
 	go s.logMaintenance(d.Ctx)
 	go func() {
@@ -88,22 +93,50 @@ func register() {
 // config exist. Deviation: also requires an active server (config/active-server),
 // so a deactivated BROray stays stopped after a router restart.
 func (s *service) bootStart(ctx context.Context) {
+	record := s.d.App.Xray.RecordBootDecision
 	if s.maintenanceBlocksAuto() {
+		record("skipped", "maintenance")
 		return
 	}
-	for _, p := range []string{s.d.Root.XrayBinary(), s.d.Root.XrayConfig(), s.d.Path("config", "active-server")} {
-		if _, err := os.Stat(p); err != nil {
+	for _, check := range []struct{ path, missing string }{
+		{s.d.Root.XrayBinary(), "binary_missing"},
+		{s.d.Root.XrayConfig(), "config_missing"},
+		{s.d.Path("config", "active-server"), "no_active_server"},
+	} {
+		if _, err := os.Stat(check.path); err != nil {
+			reason := "prerequisite_read_failed"
+			if os.IsNotExist(err) {
+				reason = check.missing
+			}
+			record("skipped", reason)
 			return
 		}
 	}
 	if s.d.App.Xray.Running() {
+		record("skipped", "already_running")
 		return
 	}
+	record("pending", "waiting_for_clock")
 	waitClock(ctx, s.d.Log.Printf)
 	if out, err := s.lifecycle(ctx, "boot-start"); err != nil {
+		result, reason := "failed", "process_start_failed"
+		switch {
+		case ctx.Err() != nil:
+			result, reason = "skipped", "cancelled"
+		case errors.Is(err, reserve.ErrProfileBootHeld):
+			result, reason = "skipped", "profile_stopped"
+		case errors.Is(err, errMaintenanceRequired):
+			result, reason = "skipped", "maintenance"
+		case errors.Is(err, errConfigValidation):
+			reason = "config_validation_failed"
+		case errors.Is(err, errProcessNotRunning):
+			reason = "process_not_running"
+		}
+		record(result, reason)
 		s.d.Log.Printf("xray: boot start failed: %v %s", err, out)
 		return
 	}
+	record("running", "")
 	s.d.Log.Printf("xray: started at boot")
 }
 

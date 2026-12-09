@@ -28,6 +28,9 @@ func (s *service) bootstrapInstall(ctx context.Context) {
 		if _, err := os.Stat(s.d.Root.XrayBinary()); err == nil {
 			return
 		}
+		if attempt == 0 {
+			s.d.App.Xray.RecordBootDecision("pending", "waiting_for_core_install")
+		}
 		tags := mxray.PinnedTags()
 		if len(tags) == 0 {
 			return
@@ -58,7 +61,6 @@ func (s *service) bootstrapInstall(ctx context.Context) {
 			release()
 			if _, err := os.Stat(s.d.Root.XrayBinary()); err == nil {
 				s.d.Log.Printf("xray: first install of %s done", tags[0])
-				s.bootStart(ctx)
 				return
 			}
 			s.d.Log.Printf("xray: first install of %s failed; retry in %s", tags[0], wait)

@@ -64,6 +64,7 @@ func setup(d *compat.Deps) error {
 	d.Svc.KeeneticVerifyInterfaceBracketed = s.verifyOwnedInterfaceTarget
 	registerReserveDescriptionServices(s)
 	d.Svc.KeeneticIPv6 = func(ctx context.Context) map[string]any { return current.Load().ipv6Fact(ctx) }
+	d.Svc.KeeneticDiagnostics = s.reportDiagnostics
 	d.Svc.KeeneticWaitUDPJobs = func(ctx context.Context) error { return current.Load().waitUDPJobs(ctx) }
 	compat.KeenDNSOrigin = func(ctx context.Context) (string, bool) { return current.Load().keenDNSOrigin(ctx) }
 	compat.RegisterSnapshot("keenetic", func(ctx context.Context) (map[string]any, error) { return current.Load().status(ctx) })

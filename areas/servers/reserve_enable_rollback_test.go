@@ -81,7 +81,7 @@ func TestReserveEnableQueuedRollbackRestoresOrdinary(t *testing.T) {
 						terminateReserveEnableReplacement(t, f)
 					}
 					if kind != "ordinary-before" {
-						*desc = "BROray - mix-auto"
+						*desc = "BROray - mix"
 						if err := os.WriteFile(f.e.d.Path("config", "interface.json"), []byte(`{"fixture":"canonical-enabled"}`), 0600); err != nil {
 							return err
 						}
@@ -174,7 +174,7 @@ func TestReserveEnableRollbackRetainsUncertainAuthority(t *testing.T) {
 					*desc = "BROray - A"
 					return nil
 				}
-				*desc = "BROray - mix-auto"
+				*desc = "BROray - mix"
 				switch kind {
 				case "manual-stop":
 					if e := f.process.Stop(ctx); e != nil {

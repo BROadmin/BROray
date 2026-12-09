@@ -63,7 +63,9 @@ func (s *svc) handleAutoSwitchSave(c *cgi.Req) (any, error) {
 	rule := jqText(body, "selectionRule")
 	preferred := jqRawEmpty(body["preferredServerId"])
 	qrEnabled, qrInterval := false, int64(60)
+	var previousEnabled bool
 	if cur, ok := readObjectFile(autoSwitchFile(s.d)); ok {
+		previousEnabled = automaticSelectionEnabled(cur)
 		if b, ok := cur["qualityRefreshEnabled"].(bool); ok {
 			qrEnabled = b
 		}
@@ -118,6 +120,9 @@ func (s *svc) handleAutoSwitchSave(c *cgi.Req) (any, error) {
 	}
 	if err := compat.WriteJSON(autoSwitchFile(s.d), cfg); err != nil {
 		return nil, cgi.E(500, "CONFIG_WRITE_FAILED", "Не удалось сохранить настройки.")
+	}
+	if previousEnabled != automaticSelectionEnabled(cfg) {
+		s.syncAutoSelectionDescription(compat.WithFence(c.R.Context()))
 	}
 	s.logf("SERVER_AUTO_SWITCH_SETTINGS=SAVED ENABLED=%s RULE=%s", enabled, rule)
 	return normalize(cfg), nil
@@ -252,9 +257,17 @@ func (s *svc) serviceStatus() map[string]any {
 }
 
 func (s *svc) handleAutoSwitchStatus(c *cgi.Req) (any, error) {
-	var cfg any = map[string]any{"enabled": false}
+	cfg := map[string]any{"enabled": false}
 	if m, ok := readObjectFile(autoSwitchFile(s.d)); ok {
 		cfg = m
+	}
+	rule := asString(alt(cfg["selectionRule"], "best-quality"))
+	preferredMissing := false
+	if id := asString(cfg["preferredServerId"]); rule == "preferred" && ValidID(id) {
+		_, err := os.Lstat(RecordPath(s.d, id))
+		if os.IsNotExist(err) {
+			rule, preferredMissing = "best-quality", true
+		}
 	}
 	var monitor any
 	if m, ok := readObjectFile(s.d.RunPath("connection-status.json")); ok {
@@ -275,6 +288,7 @@ func (s *svc) handleAutoSwitchStatus(c *cgi.Req) (any, error) {
 		}
 	}
 	return map[string]any{"config": cfg, "revision": autoSwitchRevision(cfg), "state": s.publicState(), "monitor": monitor, "service": s.serviceStatus(),
+		"effectiveSelectionRule": rule, "preferredServerMissing": preferredMissing,
 		"connectionMonitor": map[string]any{"running": s.monitorRunning.Load(), "pid": pid},
 		"automation":        map[string]any{"paused": s.d.Queue.Paused(), "complete": true},
 		"logTail":           logTail, "checkedAt": compat.Stamp(s.now())}, nil

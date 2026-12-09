@@ -62,6 +62,10 @@
         try {
             payload = await response.json();
         } catch (error) {
+            if (requestOptions.signal && requestOptions.signal.aborted) {
+                throw requestOptions.signal.reason || new DOMException("Request aborted", "AbortError");
+            }
+            if (error && error.name === "AbortError") throw error;
             payload = null;
         }
 

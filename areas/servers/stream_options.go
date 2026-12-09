@@ -2,6 +2,7 @@ package servers
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
 
 	"github.com/BROadmin/broray/internal/strictjson"
@@ -109,6 +110,15 @@ func parseLink(link, id string, source map[string]any) (Record, *ParseError) {
 	if rec, handled, err := parseInputEnvelope(link, id, source); handled {
 		return rec, err
 	}
+	original := link
+	link, err := expandHappSOCKS(link)
+	if err != nil {
+		return nil, err
+	}
+	link, description, err := splitHappURIFragment(link)
+	if err != nil {
+		return nil, err
+	}
 	r, err := parseBaseLink(link, id, source)
 	if err != nil {
 		return nil, err
@@ -163,11 +173,43 @@ func parseLink(link, id string, source map[string]any) (Record, *ParseError) {
 			return nil, e
 		}
 	}
+	if q.has("heartbeatPeriod") {
+		raw, err := q.value("heartbeatPeriod")
+		if err != nil {
+			return nil, err
+		}
+		period, parseErr := strconv.ParseUint(raw, 10, 32)
+		if parseErr != nil {
+			return nil, die("неправильное поле URI: heartbeatPeriod")
+		}
+		options, _ := r["streamOptions"].(map[string]any)
+		if options == nil {
+			options = map[string]any{}
+			r["streamOptions"] = options
+		}
+		ws, _ := options["wsSettings"].(map[string]any)
+		if ws == nil {
+			ws = map[string]any{}
+			options["wsSettings"] = ws
+		}
+		if existing, ok := ws["heartbeatPeriod"]; ok {
+			if n, valid := freshUnsigned(existing, 32); !valid || n != period {
+				return nil, die("конфликт heartbeatPeriod и streamOptions.wsSettings.heartbeatPeriod")
+			}
+		}
+		ws["heartbeatPeriod"] = json.Number(strconv.FormatUint(period, 10))
+	}
+	if description != "" {
+		r["serverDescription"] = description
+	}
 	if e := validate(r, tempLabel()); e != nil {
 		return nil, e
 	}
 	if e := validateFreshFinalMasks(r); e != nil {
 		return nil, e
+	}
+	if original != link {
+		r["uri"] = original
 	}
 	return r, nil
 }
@@ -184,9 +226,12 @@ func auditQuery(q query, r Record) *ParseError {
 	case "http", "socks":
 		allowed = append(allowed, clientStreamQueryKeys...)
 	case "hysteria2":
-		allowed = append(allowed, "sni", "peer", "security", "fp", "insecure", "alpn", "pinSHA256", "obfs", "obfs-password", "fm", "udpIdleTimeout", "ech", "pcs", "vcn", "pqv")
+		allowed = append(allowed, "sni", "peer", "security", "fp", "insecure", "alpn", "pinSHA256", "obfs", "obfs-password", "fm", "udpIdleTimeout", "mport", "ports", "mportHopInt", "ech", "pcs", "vcn", "pqv")
 	case "shadowsocks":
 		allowed = append(append(allowed, clientStreamQueryKeys...), "plugin")
+	}
+	if r["network"] == "ws" {
+		allowed = append(allowed, "heartbeatPeriod")
 	}
 	if q.has("extra") && r["network"] != "xhttp" {
 		raw, _ := q.value("extra")

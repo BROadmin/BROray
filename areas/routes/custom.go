@@ -222,11 +222,32 @@ func hCustomPreview(e *engine, c *cgi.Req) (any, error) {
 	if aerr != nil {
 		return nil, aerr
 	}
+	var icon func() customRouteIcon
+	if raw, present := req["primaryDomain"]; present {
+		host, ok := raw.(string)
+		if !ok {
+			return nil, customError("PRIMARY_DOMAIN_INVALID", "Укажите только доменное имя сайта.", "")
+		}
+		host = strings.TrimSpace(host)
+		if host != "" {
+			host, ok = premiumDomain(host)
+			if !ok {
+				return nil, customError("PRIMARY_DOMAIN_INVALID", "Укажите только доменное имя сайта.", "")
+			}
+		}
+		icon = func() customRouteIcon {
+			result := customRouteIcon{Domain: host}
+			if host != "" {
+				result.DataURL = loadCustomFavicon(c.R.Context(), host)
+			}
+			return result
+		}
+	}
 	j, aerr := e.customJob("preview", "")
 	if aerr != nil {
 		return nil, aerr
 	}
-	data, perr := e.userPreview(req)
+	data, perr := e.userPreviewWithIcon(req, nil, icon)
 	endJob(j, perr)
 	if perr != nil {
 		return nil, perr
@@ -239,6 +260,10 @@ func (e *engine) userPreview(req obj) (obj, *cgi.APIError) {
 }
 
 func (e *engine) userPreviewWithHook(req obj, beforeStore func(string)) (obj, *cgi.APIError) {
+	return e.userPreviewWithIcon(req, beforeStore, nil)
+}
+
+func (e *engine) userPreviewWithIcon(req obj, beforeStore func(string), icon func() customRouteIcon) (obj, *cgi.APIError) {
 	if err := e.userPrepareRuntime(); err != nil {
 		return nil, err
 	}
@@ -357,6 +382,9 @@ func (e *engine) userPreviewWithHook(req obj, beforeStore func(string)) (obj, *c
 		"canonicalRouteCount": len(canonical), "exportRouteCount": len(optimized), "normalizedNetworkCount": normalizedLines,
 		"duplicateCount": totalLines - len(canonical), "rejectedLineCount": 0, "broadRouteCount": len(broad), "broadRoutes": broad,
 		"normalizedSha256": normSHA, "exportSha256": optSHA, "sourceFiles": sourceFiles, "ready": true, "warning": warning}
+	if icon != nil {
+		icon().apply(report)
+	}
 	root, err := platform.OpenDirNoFollow(e.previewsDir())
 	if err != nil {
 		return nil, customGeneric(err.Error())
@@ -679,6 +707,16 @@ func (e *engine) userCommitAsWithWriter(req obj, newID string, writer func(strin
 		return nil, customError("ROUTES_BUSY", "Другая операция с маршрутами уже выполняется.", "")
 	}
 	defer e.importMu.Unlock()
+	if replacing {
+		existing, _ := readObj(e.stateFile(bundleID))
+		oldIcon := customIconFromReport(sub(existing, "customImport"))
+		newIcon := customIconFromReport(report)
+		_, specified := report["primaryDomain"]
+		if oldIcon.Domain != "" && oldIcon.valid() &&
+			(!specified || (newIcon.Domain == oldIcon.Domain && newIcon.DataURL == "")) {
+			oldIcon.apply(report)
+		}
+	}
 	now := stamp()
 	iface := e.managedInterface()
 	if len(iface) < 6 || !strings.HasPrefix(iface, "Proxy") || iface[5] < '0' || iface[5] > '9' { // case Proxy[0-9]*

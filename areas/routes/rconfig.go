@@ -223,20 +223,65 @@ func (s *rcSnapshot) nonRouteCanonical() string {
 
 // ---------- shared running-config cache ----------
 
-// configSnapshot returns a cached snapshot no older than ttl, otherwise reads
-// running-config (one read at a time, like the 3.x guarded cache refresh).
+type rcSnapshotRead struct {
+	revision       uint64
+	finished       chan struct{}
+	result         *rcSnapshot
+	err            error
+	ownerCancelled bool
+}
+
+// configSnapshot shares a refresh while each caller can cancel its wait.
 func (e *engine) configSnapshot(ctx context.Context, ttl time.Duration) (*rcSnapshot, error) {
-	e.cacheMu.Lock()
-	defer e.cacheMu.Unlock()
-	if e.cache != nil && nowFn().Sub(e.cacheAt) <= ttl {
-		return e.cache, nil
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		e.cacheMu.Lock()
+		if e.cache != nil && nowFn().Sub(e.cacheAt) <= ttl {
+			result := e.cache
+			e.cacheMu.Unlock()
+			return result, nil
+		}
+		read := e.cacheRead
+		if read != nil && read.revision == e.cacheRevision {
+			e.cacheMu.Unlock()
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-read.finished:
+			}
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			e.cacheMu.Lock()
+			current := read.revision == e.cacheRevision
+			e.cacheMu.Unlock()
+			if !current || read.ownerCancelled {
+				continue
+			}
+			return read.result, read.err
+		}
+		read = &rcSnapshotRead{revision: e.cacheRevision, finished: make(chan struct{})}
+		e.cacheRead = read
+		e.cacheMu.Unlock()
+
+		read.result, read.err = e.readConfig(ctx)
+		read.ownerCancelled = ctx.Err() != nil
+		e.cacheMu.Lock()
+		current := read.revision == e.cacheRevision
+		if current && read.err == nil {
+			e.cache, e.cacheAt = read.result, nowFn()
+		}
+		if e.cacheRead == read {
+			e.cacheRead = nil
+		}
+		close(read.finished)
+		e.cacheMu.Unlock()
+		if current {
+			return read.result, read.err
+		}
 	}
-	s, err := e.readConfig(ctx)
-	if err != nil {
-		return nil, err
-	}
-	e.cache, e.cacheAt = s, nowFn()
-	return s, nil
 }
 
 // fetchConfig always reads running-config and refreshes the cache.
@@ -246,6 +291,7 @@ func (e *engine) fetchConfig(ctx context.Context) (*rcSnapshot, error) {
 		return nil, err
 	}
 	e.cacheMu.Lock()
+	e.cacheRevision++
 	e.cache, e.cacheAt = s, nowFn()
 	e.cacheMu.Unlock()
 	return s, nil
@@ -266,6 +312,7 @@ func (e *engine) readConfig(ctx context.Context) (*rcSnapshot, error) {
 
 func (e *engine) invalidateCache() {
 	e.cacheMu.Lock()
+	e.cacheRevision++
 	e.cache = nil
 	e.cacheMu.Unlock()
 }

@@ -172,6 +172,18 @@ func (s *svc) pendingActiveProfileStatus(subID string) map[string]string {
 	return map[string]string{"serverId": b.profile.ServerID, "revision": b.revision()}
 }
 
+func (s *svc) pendingProfileDiagnostic(subID, serverID string) map[string]any {
+	b, err := s.bindPendingActiveProfile(subID)
+	if err != nil || b.profile.ServerID != serverID {
+		return nil
+	}
+	record, ok := decodeObject(b.profile.Candidate)
+	if !ok {
+		return nil
+	}
+	return servers.ProfileDiagnosticForRecord(record)
+}
+
 // Retain the working active record while refreshing the rest of the catalog.
 // Only a complete response can replace or retire a pending candidate.
 func (s *svc) planPendingActiveProfile(subID string, p *refreshCatalogPlan) (*pendingProfileWrite, error) {

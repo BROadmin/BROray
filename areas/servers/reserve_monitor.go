@@ -73,18 +73,28 @@ type reserveMonitorResult struct {
 	AutoConfigSHA string
 }
 
+// reserveMonitorFailure identifies an existing guard without carrying any
+// runtime inputs into the diagnostic report.
+type reserveMonitorFailure string
+
+func (e reserveMonitorFailure) Error() string { return string(e) }
+func (e reserveMonitorFailure) Unwrap() error { return errReserveRuntime }
+
 func (s *svc) monitorReserve(ctx context.Context, m *reserveMonitor) (reserveMonitorResult, error) {
 	return s.monitorReserveWith(ctx, m, reserve.Probe)
 }
 
 func (s *svc) monitorReserveWith(ctx context.Context, m *reserveMonitor, probe func(context.Context, reserve.ProbeTarget) reserve.ProbeOutcome) (reserveMonitorResult, error) {
 	var result reserveMonitorResult
-	if m == nil || probe == nil || !s.reserveRuntimeFence(ctx) || !m.mu.TryLock() {
-		return result, errReserveRuntime
+	if m == nil || probe == nil || !s.reserveRuntimeFence(ctx) {
+		return result, reserveMonitorFailure("RESERVE_MONITOR_AUTHORITY_UNCONFIRMED")
+	}
+	if !m.mu.TryLock() {
+		return result, reserveMonitorFailure("RESERVE_MONITOR_BUSY")
 	}
 	defer m.mu.Unlock()
 	if m.owner != nil && m.owner != s {
-		return result, errReserveRuntime
+		return result, reserveMonitorFailure("RESERVE_MONITOR_AUTHORITY_UNCONFIRMED")
 	}
 	m.owner = s
 	// The future queue owner must keep its fence on this error. Disabling or
@@ -116,18 +126,18 @@ func (s *svc) monitorReserveWith(ctx context.Context, m *reserveMonitor, probe f
 	config, err := reserveRuntimeFile(s.d.Root.XrayConfig(), 2<<20)
 	if err != nil {
 		invalidate()
-		return result, errReserveRuntime
+		return result, reserveMonitorFailure("RESERVE_MONITOR_CONFIG_UNREADABLE")
 	}
 	endpoint, ok := reserve.DiagnosticEndpoint(config)
 	if !ok {
 		invalidate()
-		return result, errReserveRuntime
+		return result, reserveMonitorFailure("RESERVE_MONITOR_ENDPOINT_MISSING")
 	}
 	active := ActiveID(s.d)
 	inRoster := reserveRosterContains(prefs, active)
 	if (prefs.Emergency == nil && !inRoster) || (prefs.Emergency != nil && prefs.Emergency.ServerID != active) {
 		invalidate()
-		return result, errReserveRuntime
+		return result, reserveMonitorFailure("RESERVE_MONITOR_ACTIVE_MISMATCH")
 	}
 	plans := map[string]reserveRuntimePlan{}
 	settings := reserve.Settings{Enabled: true}
@@ -136,7 +146,10 @@ func (s *svc) monitorReserveWith(ctx context.Context, m *reserveMonitor, probe f
 		plan, e := s.prepareReserveRuntime(ctx, id, endpoint)
 		if e != nil || plan.revision != prefs.Revision {
 			invalidate()
-			return result, errReserveRuntime
+			if i == 0 {
+				return result, reserveMonitorFailure("RESERVE_MONITOR_PRIMARY_PLAN_UNCONFIRMED")
+			}
+			return result, reserveMonitorFailure("RESERVE_MONITOR_BACKUP_PLAN_UNCONFIRMED")
 		}
 		plans[id] = plan
 		authority += id + "\x00" + plan.revision + plan.recordSHA + plan.settingsSHA + plan.configSHA
@@ -151,7 +164,7 @@ func (s *svc) monitorReserveWith(ctx context.Context, m *reserveMonitor, probe f
 		plan, err := s.prepareReserveRuntime(ctx, active, endpoint)
 		if err != nil || plan.revision != prefs.Revision {
 			invalidate()
-			return result, errReserveRuntime
+			return result, reserveMonitorFailure("RESERVE_MONITOR_EMERGENCY_PLAN_UNCONFIRMED")
 		}
 		plans[active] = plan
 		emergency = plan.node
@@ -165,7 +178,7 @@ func (s *svc) monitorReserveWith(ctx context.Context, m *reserveMonitor, probe f
 		if previous == nil || previous.process == nil || !sameReservePlan(previous.plan, plan) ||
 			!previous.process.RuntimeSnapshot().ConfirmsUnexpectedExit(previous.snapshot) {
 			invalidate()
-			return result, errReserveRuntime
+			return result, reserveMonitorFailure("RESERVE_MONITOR_ACTIVE_BINDING_UNCONFIRMED")
 		}
 		binding = *previous
 		err = nil
@@ -175,7 +188,7 @@ func (s *svc) monitorReserveWith(ctx context.Context, m *reserveMonitor, probe f
 		m.state, _ = reserve.Advance(m.state, reserve.Event{Kind: "configure", Settings: settings, CurrentID: active, CurrentIdentity: binding.identity, Emergency: emergency, Verified: true}, time.Now(), reserve.DefaultPolicy())
 		if m.state.Reason != "configured" {
 			invalidate()
-			return result, errReserveRuntime
+			return result, reserveMonitorFailure("RESERVE_MONITOR_STATE_UNCONFIRMED")
 		}
 		m.authority = authority
 		m.lastFailure = nil
@@ -226,7 +239,7 @@ func (s *svc) monitorReserveWith(ctx context.Context, m *reserveMonitor, probe f
 	result.Sample = observed
 	if !valid {
 		invalidate()
-		return result, errReserveRuntime
+		return result, reserveMonitorFailure("RESERVE_MONITOR_EVIDENCE_CHANGED")
 	}
 	if err != nil {
 		return result, err
@@ -269,12 +282,12 @@ func (s *svc) monitorReserveWith(ctx context.Context, m *reserveMonitor, probe f
 		guard := binding
 		if intent.Reason == "active-failed" || intent.Reason == "auto-choice" {
 			if m.lastFailure == nil {
-				return result, errReserveRuntime
+				return result, reserveMonitorFailure("RESERVE_MONITOR_INTENT_UNCONFIRMED")
 			}
 			guard = *m.lastFailure
 		}
 		if guard.identity != intent.ActiveIdentity || guard.plan.node.ID != intent.From {
-			return result, errReserveRuntime
+			return result, reserveMonitorFailure("RESERVE_MONITOR_INTENT_UNCONFIRMED")
 		}
 		result.Intent = &intent
 		result.Guard = guard

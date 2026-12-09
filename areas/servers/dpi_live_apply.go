@@ -176,7 +176,7 @@ func (s *svc) applyDPIWith(ctx context.Context, id, revision string, enabled boo
 			return err
 		}
 		if description == "" {
-			description, err = s.d.Svc.OrdinaryInterfaceDescription()
+			description, err = s.ordinaryInterfaceDescription()
 		}
 		if err != nil || description == "" {
 			return errReserveRuntime

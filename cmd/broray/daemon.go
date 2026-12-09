@@ -28,6 +28,7 @@ import (
 	"github.com/BROadmin/broray/internal/web"
 	"github.com/BROadmin/broray/modules/reserve"
 	"github.com/BROadmin/broray/modules/routepolicy"
+	"github.com/BROadmin/broray/modules/xray"
 )
 
 // devVerifierOverride is set only by the dev build tag (dev_auth.go).
@@ -312,7 +313,7 @@ func runDaemon(root platform.Root) int {
 	webShut, webCancel := context.WithTimeout(shut, 10*time.Second)
 	_ = webSrv.Shutdown(webShut)
 	webCancel()
-	_ = a.Xray.Stop(shut)
+	_ = a.Xray.StopFor(shut, xray.StopShutdown)
 	_ = ctlSrv.Shutdown(shut)
 	_ = os.Remove(root.DaemonSocket())
 	logger.Printf("stopped")

@@ -39,6 +39,7 @@ func setup(d *compat.Deps) error {
 	current.Store(s)
 	registerOnce.Do(register)
 	s.defineActions()
+	d.Svc.SubscriptionsPendingProfile = s.pendingProfileDiagnostic
 	registerBackup(s)
 	compat.RegisterSnapshot("subscriptions", func(ctx context.Context) (map[string]any, error) { return s.summary(), nil })
 	if d.Maintenance {

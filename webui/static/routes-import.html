@@ -12,7 +12,8 @@
     <link rel="icon" type="image/png" sizes="16x16" href="/assets/images/branding/favicon-16.png?v=WebUI-3.5.9-c5">
     <link rel="apple-touch-icon" sizes="180x180" href="/assets/images/branding/apple-touch-icon.png?v=WebUI-3.5.9-c5">
     <link rel="manifest" href="/manifest.json?v=WebUI-3.5.9-c5">
-    <link rel="stylesheet" href="/assets/css/allpage.css?v=c0da3a94c200120a">
+    <link rel="stylesheet" href="/assets/css/allpage.css?v=fab0922f3964d0ac">
+    <link rel="stylesheet" href="/assets/css/route-card.css?v=d2ca7271e6bb019b">
     <script src="/assets/js/theme-init.js?v=WebUI-3.5.9-c5"></script>
     <link rel="stylesheet" href="/assets/css/action-feedback.css?v=WebUI-3.5.9-c5">
 </head>
@@ -114,22 +115,22 @@
         <div class="routes-summary-copy">
             <span class="eyebrow">Интегрированные варианты</span>
             <h2 id="routes-import-summary-title">Готовые наборы</h2>
-            <p id="routes-summary-message">Получение состояния 12 наборов…</p>
+            <p id="routes-summary-message">Получение состояния наборов…</p>
+            <p id="routes-catalog-pending" hidden></p>
         </div>
         <div class="routes-summary-metrics" role="list">
             <div class="routes-summary-metric" role="listitem"><strong id="routes-installed-count">—</strong><span>установлено</span></div>
             <div class="routes-summary-metric" role="listitem"><strong id="routes-attention-count">—</strong><span>требуют действия</span></div>
-            <div class="routes-summary-metric" role="listitem"><strong id="routes-total-count">12</strong><span>всего наборов</span></div>
+            <div class="routes-summary-metric" role="listitem"><strong id="routes-total-count">—</strong><span>доступно IP-наборов</span></div>
         </div>
     </section>
 
     <section id="routes-schedule" class="routes-schedule ui-card" aria-labelledby="routes-schedule-title">
         <div class="routes-schedule-heading">
-            <div>
-                <span class="eyebrow">Источник наборов</span>
+            <header>
+                <span class="eyebrow">Источники наборов</span>
                 <h2 id="routes-schedule-title">Проверка обновлений</h2>
-                <p>BROray сверяет наборы с последней версией каталога RockBlack-VPN/ip-address на GitHub. Найденное обновление установленного набора скачивается, проверяется и ждёт в карточке со статусом «Готово обновление».</p>
-            </div>
+            </header>
             <span id="routes-schedule-badge" class="status-badge status-loading" data-icon="update" role="status">Загрузка…</span>
         </div>
         <div class="routes-schedule-controls">
@@ -160,7 +161,7 @@
         <div class="routes-schedule-state" aria-live="polite">
             <div><span>Последняя проверка</span><strong id="routes-schedule-last">Не выполнялась</strong></div>
             <div><span>Следующая проверка</span><strong id="routes-schedule-next">Не запланирована</strong></div>
-            <div><span>Версия на GitHub</span><strong id="routes-schedule-head">—</strong></div>
+            <div><span>Версия каталога</span><strong id="routes-schedule-head">—</strong></div>
         </div>
         <p id="routes-schedule-result" class="routes-schedule-result">Результатов проверки пока нет.</p>
         <div class="routes-schedule-actions">
@@ -172,9 +173,14 @@
         <div class="routes-loading-card ui-card"><span class="large-spinner" aria-hidden="true"></span><span>Загрузка готовых наборов…</span></div>
     </div>
 
+    <section id="routes-retired" aria-labelledby="routes-retired-title" hidden>
+        <h2 id="routes-retired-title">Ранее установленные наборы</h2>
+        <div id="routes-retired-bundles" class="routes-bundle-list"></div>
+    </section>
+
     <section class="routes-more ui-card" aria-labelledby="routes-more-title">
         <div><span class="eyebrow">Другие ресурсы</span><h2 id="routes-more-title">Дополнительные маршруты</h2><p>Другие каталоги можно использовать как источник для собственного BAT-файла.</p></div>
-        <a class="button button-primary" data-icon="routes" href="https://github.com/RockBlack-VPN/ip-address/tree/main/Global" target="_blank" rel="noopener noreferrer">Открыть каталог</a>
+        <a class="button button-primary" data-icon="routes" href="https://routes.brovibe.cloud/" target="_blank" rel="noopener noreferrer">Открыть каталог</a>
     </section>
 
     <section id="routes-operation-float" class="routes-operation-float ui-card" hidden aria-live="polite" aria-label="Текущая операция с маршрутами">
@@ -260,14 +266,15 @@
         </section>
     </div>
 
-    <script src="/assets/js/common.js?v=8d8420686f516601"></script>
+    <script src="/assets/js/common.js?v=69def534b9e7b996"></script>
     <script src="/assets/js/action-feedback.js?v=WebUI-3.5.9-c5"></script>
     <script src="/assets/js/icons.js?v=WebUI-3.5.9-c5"></script>
-    <script src="/assets/js/app-shell.js?v=WebUI-3.5.9-c8-premium-ip"></script>
+    <script src="/assets/js/app-shell.js?v=e4d7f761b4ceb5f0"></script>
     <script src="/assets/js/theme.js?v=WebUI-3.5.9-c5"></script>
     <script src="/assets/js/dialogs.js?v=WebUI-3.5.9-c5"></script>
-    <script src="/assets/js/routes-operation.js?v=WebUI-3.5.9-c5"></script>
-    <script src="/assets/js/routes-catalog.js?v=WebUI-3.5.9-c7"></script>
-    <script src="/assets/js/routes-schedule.js?v=WebUI-3.5.9-c7"></script>
+    <script src="/assets/js/routes-operation.js?v=6b5c5256b0293ee5"></script>
+    <script src="/assets/js/route-card.js?v=92df7ca6f443d778"></script>
+    <script src="/assets/js/routes-catalog.js?v=aaf27c50e24be6d5"></script>
+    <script src="/assets/js/routes-schedule.js?v=b8182d0f449ac84"></script>
 </body>
 </html>

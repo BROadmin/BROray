@@ -136,6 +136,8 @@ func kcpFinalMask(s Record) any {
 	return map[string]any{"udp": udp}
 }
 
+const defaultHysteriaHopInterval = 30
+
 func hysteriaFinalMask(s Record) any {
 	fm := alt(get(s, "hysteria", "finalMask"), map[string]any{})
 	var obfs, hop []any
@@ -147,7 +149,8 @@ func hysteriaFinalMask(s Record) any {
 		obfs = append(obfs, map[string]any{"type": "salamander", "settings": st})
 	}
 	if alt(get(s, "hysteria", "ports"), "") != "" {
-		hop = append(hop, map[string]any{"type": "udphop", "settings": map[string]any{"mode": "intervalremote", "interval": 30, "remotePorts": get(s, "hysteria", "ports")}})
+		interval := alt(get(s, "hysteria", "portHopInterval"), defaultHysteriaHopInterval)
+		hop = append(hop, map[string]any{"type": "udphop", "settings": map[string]any{"mode": "intervalremote", "interval": interval, "remotePorts": get(s, "hysteria", "ports")}})
 	}
 	if len(obfs)+len(hop) == 0 {
 		return fm

@@ -18,6 +18,7 @@ import (
 
 	"github.com/BROadmin/broray/internal/compat"
 	"github.com/BROadmin/broray/modules/reserve"
+	"github.com/BROadmin/broray/modules/xray"
 )
 
 // svc is the servers area runtime (one per daemon).
@@ -67,7 +68,7 @@ func newSvc(d *compat.Deps) *svc {
 	s.socksListening = procSocksListening
 	s.stopXray = func(ctx context.Context) error {
 		if d.App != nil && d.App.Xray != nil {
-			return d.App.Xray.Stop(ctx)
+			return d.App.Xray.StopFor(ctx, xray.StopDeactivate)
 		}
 		return nil
 	}

@@ -26,11 +26,15 @@ func (s *svc) disableReserve(ctx context.Context, binding reserveActiveBinding, 
 	if err != nil || !prefs.Enabled || !prefs.Configured || prefs.Revision != revision {
 		return errReserveRuntime
 	}
-	before, err := s.verifyReserveCommit(ctx, binding, "BROray - mix-auto")
+	currentDescription, err := s.recordedReserveInterfaceDescription()
 	if err != nil {
 		return err
 	}
-	description, err := s.d.Svc.OrdinaryInterfaceDescription()
+	before, err := s.verifyReserveCommit(ctx, binding, currentDescription)
+	if err != nil {
+		return err
+	}
+	description, err := s.ordinaryInterfaceDescription()
 	if err != nil || description == "" {
 		return errors.Join(errReserveRuntime, err)
 	}
@@ -54,7 +58,7 @@ func (s *svc) disableReserve(ctx context.Context, binding reserveActiveBinding, 
 		return err
 	}
 	unchanged := func() bool {
-		proof, err := s.verifyReserveCommit(ctx, binding, "BROray - mix-auto")
+		proof, err := s.verifyReserveCommit(ctx, binding, currentDescription)
 		return err == nil && proof == before
 	}
 	if !unchanged() {
@@ -74,7 +78,7 @@ func (s *svc) disableReserve(ctx context.Context, binding reserveActiveBinding, 
 	id, err := j.Begin(ctx, reserve.TransactionFiles{Config: binding.plan.config, Preferences: nextBytes, Active: active}, reserve.TransactionIntent{
 		Action: "disable", Authority: compat.SHA256Hex([]byte(binding.identity + revision)),
 		InterfaceName: before.Interface.Name, Upstream: before.Interface.Upstream.String(),
-		PreviousDescription: "BROray - mix-auto", PreviousDescriptionLine: before.Interface.DescriptionLine,
+		PreviousDescription: currentDescription, PreviousDescriptionLine: before.Interface.DescriptionLine,
 		NextDescription: description, ReceiptSHA256: compat.SHA256Hex(receipt),
 	})
 	var rollbackRecord reserve.TransactionRecord
@@ -89,7 +93,7 @@ func (s *svc) disableReserve(ctx context.Context, binding reserveActiveBinding, 
 					return s.rollbackReserveMetadata(retryCtx, j, rollbackRecord, binding.plan, func() bool {
 						return s.d.App != nil && s.d.App.Xray == binding.process && binding.process.RuntimeSnapshot() == binding.snapshot && s.reserveCoreMatches(binding.target.Process)
 					}, func(ctx context.Context) error {
-						proof, err := s.verifyReserveCommit(ctx, binding, "BROray - mix-auto")
+						proof, err := s.verifyReserveCommit(ctx, binding, currentDescription)
 						if err != nil || proof.Interface.Name != before.Interface.Name || proof.Interface.Upstream != before.Interface.Upstream || proof.Listener != before.Listener {
 							return errReserveRuntime
 						}

@@ -50,6 +50,9 @@ func pinnedTree(t *testing.T) map[string][]byte {
 	t.Helper()
 	tree := map[string][]byte{}
 	for _, b := range builtins {
+		if b.EmbeddedBAT != "" {
+			continue
+		}
 		entries, err := os.ReadDir(filepath.Join(cloneDir, b.Directory))
 		if err != nil {
 			t.Fatal(err)
@@ -206,6 +209,9 @@ func (env *testEnv) runUpdate() obj {
 
 func TestPinnedGitBlobSHA(t *testing.T) {
 	for _, b := range builtins {
+		if b.EmbeddedBAT != "" {
+			continue
+		}
 		for _, f := range b.Files {
 			body, err := readCloneFile(b.Directory, f.Name)
 			if err != nil {
@@ -252,6 +258,66 @@ func TestScheduleNoChange(t *testing.T) {
 	}
 	if !env.e.sourceFor(builtins[0]).Pinned {
 		t.Fatal("unchanged directory got a new listing")
+	}
+}
+
+func TestScheduleAdoptsNewSupplementAtSameCommit(t *testing.T) {
+	for _, id := range []string{"chatgpt", "service-github", "whatsapp"} {
+		t.Run(id, func(t *testing.T) {
+			env, github := schedEnv(t)
+			env.mustOK(env.post("/api/routes/check.cgi?bundleId=" + id))
+			state := env.state(id)
+			version := sub(state, "availableVersion")
+			files := anyList(version["sourceFiles"])
+			if len(files) != 2 {
+				t.Fatal("fixture requires both verified BAT files")
+			}
+			version["sourceFiles"], version["sourceFileCount"] = files[:1], 1
+			version["sourceSetSha256"] = sourceSetSHA(files[:1])
+			delete(version, "supplementalSourceSha256")
+			if err := writeObj(env.e.stateFile(id), state); err != nil {
+				t.Fatal(err)
+			}
+			env.mustOK(env.post("/api/routes/download.cgi?bundleId=" + id))
+			installed := id != "whatsapp"
+			if installed {
+				env.exportBundle(id)
+			}
+			before := env.state(id)
+			if installed && str(sub(sub(before, "verifyResult"), "keenetic"), "status") != "complete" {
+				t.Fatal("fixture requires previous successful router verification")
+			}
+			cmds := env.r.cmdCount
+			env.runUpdate()
+			after := env.state(id)
+			available := sub(after, "availableVersion")
+			downloaded := sub(after, "downloadedVersion")
+			if len(anyList(available["sourceFiles"])) != 2 {
+				t.Fatalf("scheduler ignored new second BAT at the same commit: %v", available)
+			}
+			if str(available, "contentSha256") != str(version, "contentSha256") || !sameJSON(before["installedVersion"], after["installedVersion"]) || env.r.cmdCount != cmds {
+				t.Fatal("adding the second source changed installed route content or called Keenetic")
+			}
+			wantDownloaded := 1
+			if installed {
+				wantDownloaded = 2
+			}
+			if len(anyList(downloaded["sourceFiles"])) != wantDownloaded {
+				t.Fatal("scheduled download did not respect installed state")
+			}
+			if installed {
+				verification := sub(after, "verifyResult")
+				if str(sub(verification, "keenetic"), "status") != "complete" ||
+					intOr(sub(verification, "local")["sourceFileCount"], 0) != wantDownloaded {
+					t.Fatal("unchanged installed routes lost successful verification after updating source files")
+				}
+			}
+			calls := github.rawCalls
+			env.runUpdate()
+			if github.rawCalls != calls || env.r.cmdCount != cmds {
+				t.Fatal("already verified local snapshot triggered a repeated check")
+			}
+		})
 	}
 }
 
@@ -435,6 +501,32 @@ func TestScheduleMassRemovalGuard(t *testing.T) {
 	env.mustOK(env.post("/api/routes/download.cgi?bundleId=telegram"))
 	if env.state("telegram")["scheduledUpdate"] != nil {
 		t.Fatal("mark kept after manual download")
+	}
+}
+
+func TestScheduleKeepsPreviousVersionWhenSecondSourceNoLongerAgrees(t *testing.T) {
+	env, g := schedEnv(t)
+	env.installBundle("telegram")
+	env.setSchedule(6, true)
+	before := env.state("telegram")
+	cmds := env.r.cmdCount
+	g.addCommit(commit2, "2026-11-01T10:00:00Z", map[string][]byte{
+		telegramPath(): []byte("route add 9.9.9.0 mask 255.255.255.0 0.0.0.0\r\n"),
+	})
+	env.runUpdate()
+	state := env.state("telegram")
+	for _, key := range []string{"availableVersion", "downloadedVersion", "installedVersion"} {
+		if !sameJSON(before[key], state[key]) {
+			t.Errorf("%s changed without a confirming second source", key)
+		}
+	}
+	if env.r.cmdCount != cmds {
+		t.Error("scheduled check changed router state")
+	}
+	review := sub(state, "scheduledUpdate")
+	if str(review, "status") != "review_required" || str(review, "reason") != "invalid_source" ||
+		!strings.Contains(str(review, "message"), "Второй источник") {
+		t.Fatalf("no source-specific review warning: %v", review)
 	}
 }
 

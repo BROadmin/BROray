@@ -1,0 +1,3650 @@
+{
+  "counts": {
+    "foreign": 46,
+    "russian": 24
+  },
+  "schema": 1,
+  "services": [
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Работа",
+      "description": "Библиотека 3D-моделей для SketchUp",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 212,
+          "label": "BAT",
+          "path": "foreign/warehouse/warehouse.bat",
+          "sha256": "c326b4da94ab9554f591a0982c23fa8c1d878761f488c259880237470ee24f73"
+        },
+        "domains": {
+          "bytes": 25,
+          "label": "Домены TXT",
+          "path": "foreign/warehouse/warehouse_domen.txt",
+          "sha256": "91e33a32c34201c30dad5e6c0787e7544af91e07d01b78b56ec5c10baae2cedb"
+        },
+        "ip": {
+          "bytes": 64,
+          "label": "IP-сети TXT",
+          "path": "foreign/warehouse/warehouse_ip.txt",
+          "sha256": "3b8c28c78c0f54cfc3331d3755e11a3d046946210f5d05dfd54885dce8c95745"
+        }
+      },
+      "hosts": [
+        "3dwarehouse.sketchup.com"
+      ],
+      "id": "service-warehouse",
+      "name": "3D Warehouse (SketchUp)",
+      "region": "foreign",
+      "slug": "warehouse",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "23d82c6ea2315b1a024b2a8557b1b4d1c7de658570821312805b4c17a5beb3dc",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/3dwarehouse.sketchup.com/3dwarehouse.sketchup.com.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "a3e0fa92e1d940b0e1b768ed284d83d8c6cda76799ac2947a2897321c07c1809",
+          "url": "https://impdomain.com/services/3dwarehouse.sketchup.com"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Работа",
+      "description": "Графика, видео и облачные инструменты Adobe",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 107,
+          "label": "BAT",
+          "path": "foreign/adobe/adobe.bat",
+          "sha256": "e2ce17f5cfb910246e7d50167bd48ddce8a05503a8ed195b6f5b8fabea1cebc9"
+        },
+        "domains": {
+          "bytes": 10,
+          "label": "Домены TXT",
+          "path": "foreign/adobe/adobe_domen.txt",
+          "sha256": "c9c4a1c1c5c3d6ac2d7075806d231e4bbc5c9ac1afbe7258fe31680d0442f20b"
+        },
+        "ip": {
+          "bytes": 33,
+          "label": "IP-сети TXT",
+          "path": "foreign/adobe/adobe_ip.txt",
+          "sha256": "2f30cfd77b0c396d175cf15f79c189a12249b27c1f5515f1f92c57850a570552"
+        }
+      },
+      "hosts": [
+        "adobe.com"
+      ],
+      "id": "service-adobe",
+      "name": "Adobe",
+      "region": "foreign",
+      "slug": "adobe",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "b7305f90c22a87c252523aa5a0fab1bf7faf97b3543e26e775740d508dc76b04",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/adobe/adobe.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "4952136d14b34371b62fe6d998d6b0fed6f2ec9225552501b5956461f63e46b5",
+          "url": "https://impdomain.com/services/adobe.com"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Работа",
+      "description": "Удалённый доступ к компьютерам",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 108,
+          "label": "BAT",
+          "path": "foreign/anydesk/anydesk.bat",
+          "sha256": "b996deb6c75fddb442d80bd8d52d9bc40868ab84b8b2c59d0a7fb60597f987ae"
+        },
+        "domains": {
+          "bytes": 12,
+          "label": "Домены TXT",
+          "path": "foreign/anydesk/anydesk_domen.txt",
+          "sha256": "8951b0a373c5c1cdfcff48fa271a4d3734c6d5d99995288a0c290e224fe33deb"
+        },
+        "ip": {
+          "bytes": 34,
+          "label": "IP-сети TXT",
+          "path": "foreign/anydesk/anydesk_ip.txt",
+          "sha256": "e085cc1ef1447d25b8461256d7a3f6d65ed2cb6d3cc10e7baa856f114056ae8d"
+        }
+      },
+      "hosts": [
+        "anydesk.com"
+      ],
+      "id": "service-anydesk",
+      "name": "AnyDesk",
+      "region": "foreign",
+      "slug": "anydesk",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "065b95fff6f05db294bb6bc157d21b8762f2256236201123d9293cedef581447",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/anydesk/anydesk.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "c9da30b3d59f7ff4d5f1606f17bd71f86ea183af62a4fdb9127c7a4a968860b8",
+          "url": "https://impdomain.com/services/anydesk.com"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Работа",
+      "description": "Проектирование, 3D и инженерные приложения",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 106,
+          "label": "BAT",
+          "path": "foreign/autodesk/autodesk.bat",
+          "sha256": "30cb2a23564264401b84d44b33727c531db90e456660e333b7119d562afad40a"
+        },
+        "domains": {
+          "bytes": 13,
+          "label": "Домены TXT",
+          "path": "foreign/autodesk/autodesk_domen.txt",
+          "sha256": "a17014a77363a59faf6939508524085642ce40d7ad72368d37be44e42519238f"
+        },
+        "ip": {
+          "bytes": 32,
+          "label": "IP-сети TXT",
+          "path": "foreign/autodesk/autodesk_ip.txt",
+          "sha256": "03c01b7272a9ccb2bd7e7fbd451ada055e0f39963c76b916d24a596217a6c81d"
+        }
+      },
+      "hosts": [
+        "autodesk.com"
+      ],
+      "id": "service-autodesk",
+      "name": "Autodesk",
+      "region": "foreign",
+      "slug": "autodesk",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "94ba4da6fa2931debbaba2a34b1121989d7f975e6a3117f742b8e7f1f361bd23",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/Autodesk/autodesk.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "215e076c4e7cfc0ab05e4e18d81361b1d766670c0f4fc335fb94514ff6c0fda3",
+          "url": "https://impdomain.com/services/autodesk.com"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Финансы",
+      "description": "Криптовалютная биржа и кошелёк",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 162,
+          "label": "BAT",
+          "path": "foreign/binance/binance.bat",
+          "sha256": "88c340272857aedcae34fbff0f8059bf121f98cbd3890c907485edbbe858b057"
+        },
+        "domains": {
+          "bytes": 12,
+          "label": "Домены TXT",
+          "path": "foreign/binance/binance_domen.txt",
+          "sha256": "baa9bc961b87cb1851d1c49a2f79cee9943d00038edb58d123545cd14c6633de"
+        },
+        "ip": {
+          "bytes": 51,
+          "label": "IP-сети TXT",
+          "path": "foreign/binance/binance_ip.txt",
+          "sha256": "00e184ad4305f403290f6ccddd737b5d18660eac271512b7b6eafcb854c67678"
+        }
+      },
+      "hosts": [
+        "binance.com"
+      ],
+      "id": "service-binance",
+      "name": "Binance",
+      "region": "foreign",
+      "slug": "binance",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "8a6b80ffc84b722c51b54dc7480c1eb2d479741c80f4d492ee9b3f62a0fdb3e8",
+          "url": "https://rockbl.info/resolve/?domains=binance.com&format=bat&data=ip4"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "88c340272857aedcae34fbff0f8059bf121f98cbd3890c907485edbbe858b057",
+          "url": "https://impdomain.com/generate"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "ИИ",
+      "description": "Чат и приложения OpenAI",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 517,
+          "label": "BAT",
+          "path": "foreign/chatgpt/chatgpt.bat",
+          "sha256": "85a0abbdf46800c22a0717a8ee2681f9625c52b1b46ebe47ac233a4f0e90824e"
+        },
+        "domains": {
+          "bytes": 12,
+          "label": "Домены TXT",
+          "path": "foreign/chatgpt/chatgpt_domen.txt",
+          "sha256": "fcf0ced4cf30e52df70f34614e5ea7e710b79e4c1d13d2c64021e5cf72838bc7"
+        },
+        "ip": {
+          "bytes": 157,
+          "label": "IP-сети TXT",
+          "path": "foreign/chatgpt/chatgpt_ip.txt",
+          "sha256": "cad941fbb2555e09178c78084f87c8cdc9c30c9f5e505c762d44ae0e17aa4cae"
+        }
+      },
+      "hosts": [
+        "chatgpt.com"
+      ],
+      "id": "chatgpt",
+      "name": "ChatGPT (OpenAI)",
+      "region": "foreign",
+      "slug": "chatgpt",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "d8db5002b1128c161bc82cd7604aace91d86b4e6ccedf92a9b466dfadff9e9ce",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/ChatGPT%28OpenAI%29/ChatGPT%28OpenAI%29_0.0.6.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "2e3e581cde67323f2fc374e654ccee033e10968958a7c08f4b9198f85d487364",
+          "url": "https://impdomain.com/services/chatgpt.com"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "ИИ",
+      "description": "Чат и рабочие инструменты Anthropic",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 94,
+          "label": "BAT",
+          "path": "foreign/claude/claude.bat",
+          "sha256": "26b4a4129166a9cdf28f585bd39ad3b163871bfd108ac65bfd55e1bca0b0c7d4"
+        },
+        "domains": {
+          "bytes": 10,
+          "label": "Домены TXT",
+          "path": "foreign/claude/claude_domen.txt",
+          "sha256": "7ea97dcf861f61065b9bdadea01741c1537b798f1cd174c057c4c3f58f05f3e0"
+        },
+        "ip": {
+          "bytes": 28,
+          "label": "IP-сети TXT",
+          "path": "foreign/claude/claude_ip.txt",
+          "sha256": "a646af3d054b2823d7ab50df42c02c28714f72d5dc5fcfeebca8f437e4eedb8e"
+        }
+      },
+      "hosts": [
+        "claude.ai"
+      ],
+      "id": "claude",
+      "name": "Claude",
+      "region": "foreign",
+      "slug": "claude",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "8cbd1ffbd602242e6d2e44a422ebd202e228ab1a7fee7245fc50f6e61317dde5",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/claude/claude.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "849792d4a26755ba36bf071d0deedd8d9a208d96f47286ab1ad43571bad56794",
+          "url": "https://impdomain.com/services/claude.ai"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [
+        "дискорд"
+      ],
+      "bat_families": [
+        4
+      ],
+      "category": "Общение",
+      "description": "Голосовые и текстовые каналы",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 280,
+          "label": "BAT",
+          "path": "foreign/discord/discord.bat",
+          "sha256": "bdd26a463a02d329dd25fe7cba2ceb0bafa39752f2cc0c439b7f9bb8c56cfa70"
+        },
+        "domains": {
+          "bytes": 12,
+          "label": "Домены TXT",
+          "path": "foreign/discord/discord_domen.txt",
+          "sha256": "f5deeba083b31bcf1052561f2bf623d2df7752e77214c263bd4bd0591c5266da"
+        },
+        "ip": {
+          "bytes": 95,
+          "label": "IP-сети TXT",
+          "path": "foreign/discord/discord_ip.txt",
+          "sha256": "b6b48c18208d9f86efb32a6fdc8b2119106e007f126f11a82e42abeb7dbb2875"
+        }
+      },
+      "hosts": [
+        "discord.com"
+      ],
+      "id": "service-discord",
+      "name": "Discord",
+      "region": "foreign",
+      "slug": "discord",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "cc32063f90c81301253fb181b19037cdd7e878ca3adf9f171ad00f15f8162def",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/Discord/Discord.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "4359c9b89cce76ae65ee150298c26f0e2eaadc8b5cd3db7b47685f2c79bc732a",
+          "url": "https://impdomain.com/services/discord.com"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Общение",
+      "description": "Мессенджер сети Matrix",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 109,
+          "label": "BAT",
+          "path": "foreign/element/element.bat",
+          "sha256": "70780fc41ce787694dc19ae091c033cebefbf51ac92030de140d2cf9160d593d"
+        },
+        "domains": {
+          "bytes": 26,
+          "label": "Домены TXT",
+          "path": "foreign/element/element_domen.txt",
+          "sha256": "219dbb47f841b5c2562afda4b92785c6a1f352ad97e58bd95aeade28fc5bdf53"
+        },
+        "ip": {
+          "bytes": 35,
+          "label": "IP-сети TXT",
+          "path": "foreign/element/element_ip.txt",
+          "sha256": "03f429e1f17d412b24c4a79983b83c1b14a845915820d6f53c9af03f2b48b00f"
+        }
+      },
+      "hosts": [
+        "app.element.io",
+        "element.io"
+      ],
+      "id": "service-element",
+      "name": "Element",
+      "region": "foreign",
+      "slug": "element",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "a19ce36288490432494ad37409bb3c82f745dfe23cffce169561a515ebfcfe06",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/Element/element.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "ccdaf012350e898c809dcfa287b2bdc14e19192bb207772122e092820a9efec8",
+          "url": "https://impdomain.com/services/element.io"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Работа",
+      "description": "Шаблоны, графика и материалы для проектов",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 110,
+          "label": "BAT",
+          "path": "foreign/envato/envato.bat",
+          "sha256": "7ae5451b809a7a356ae7c78967e2844c1550679c11cb282cda3b1ce74cb382e2"
+        },
+        "domains": {
+          "bytes": 11,
+          "label": "Домены TXT",
+          "path": "foreign/envato/envato_domen.txt",
+          "sha256": "593ee4c21c5fed05442795c625dc0663b77f445ec3567e6a9027f2ac202dd746"
+        },
+        "ip": {
+          "bytes": 36,
+          "label": "IP-сети TXT",
+          "path": "foreign/envato/envato_ip.txt",
+          "sha256": "3a2664f8ddd9657282d79382e266e68651cdfef69337487e3c4758d0ec74638e"
+        }
+      },
+      "hosts": [
+        "envato.com"
+      ],
+      "id": "service-envato",
+      "name": "Envato",
+      "region": "foreign",
+      "slug": "envato",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "7a01c0ed4e6f7a0192bfaa285caf124ba3436bfa678bdde65bc7659b9c8a27ce",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/envato.com/envato.com.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "e5963f0974a38dbf858e891d26dbb61aab5e45f0a6252851d6c5740b47896ab5",
+          "url": "https://impdomain.com/services/envato.com"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Общение",
+      "description": "Публикации, сообщества и события",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 556,
+          "label": "BAT",
+          "path": "foreign/facebook/facebook.bat",
+          "sha256": "ebcf7a146e94e192c49c78e58c6c52be81de07c602c3290bdad5c41d909e1fcc"
+        },
+        "domains": {
+          "bytes": 13,
+          "label": "Домены TXT",
+          "path": "foreign/facebook/facebook_domen.txt",
+          "sha256": "225237d2d8c627dc83a0428da3c8b86105beee81163a01eeaa03d547ca7cabc2"
+        },
+        "ip": {
+          "bytes": 171,
+          "label": "IP-сети TXT",
+          "path": "foreign/facebook/facebook_ip.txt",
+          "sha256": "daeb71e912d9755fe10be6547b6893f7b54a832e32cea1b643e2a9769e1e2562"
+        }
+      },
+      "hosts": [
+        "facebook.com"
+      ],
+      "id": "facebook",
+      "name": "Facebook",
+      "region": "foreign",
+      "slug": "facebook",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "4c7dc3e8c97b6771cb14a0a682f34ee0885e0eb7a7f71679995be91cbbd2a346",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/Facebook/Facebook.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "222de58eea79f79327e3987e730a45417aa806af294a657863d16ac48ed2f418",
+          "url": "https://impdomain.com/services/facebook.com"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Работа",
+      "description": "Дизайн интерфейсов и совместное редактирование",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 218,
+          "label": "BAT",
+          "path": "foreign/figma/figma.bat",
+          "sha256": "481782fe1340fe52ab2fe72f678f21021e897abec842f28fb064566421763c6d"
+        },
+        "domains": {
+          "bytes": 10,
+          "label": "Домены TXT",
+          "path": "foreign/figma/figma_domen.txt",
+          "sha256": "8d7caddac6403a19b7a3dc403f6255db4ba90e459ee2ca9a29502ead7fb16f3e"
+        },
+        "ip": {
+          "bytes": 70,
+          "label": "IP-сети TXT",
+          "path": "foreign/figma/figma_ip.txt",
+          "sha256": "681a9ca68e058bdd586ee83a136760c14e9d11a6be5c1f1af4f8f6d642046a3c"
+        }
+      },
+      "hosts": [
+        "figma.com"
+      ],
+      "id": "service-figma",
+      "name": "Figma",
+      "region": "foreign",
+      "slug": "figma",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "751a9173711a9afc2e55f01049e6b0ff9454f7268c1d603d78619de1d04f6699",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/figma/figma.com.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "e6589ad426e390f3071ea484dbf688f3270b5d00002dad1c296350bec31dc5bf",
+          "url": "https://impdomain.com/services/figma.com"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "ИИ",
+      "description": "Google Gemini и AI Studio",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 432,
+          "label": "BAT",
+          "path": "foreign/gemini/gemini.bat",
+          "sha256": "612b3a91446b858ed4f7c5e0863ad27043b413ee8866398787a6c7f0b2716d72"
+        },
+        "domains": {
+          "bytes": 18,
+          "label": "Домены TXT",
+          "path": "foreign/gemini/gemini_domen.txt",
+          "sha256": "b441a40ff09b0deaf79ba8fa938ffd932164bc2f05825c2703427559af7cec15"
+        },
+        "ip": {
+          "bytes": 136,
+          "label": "IP-сети TXT",
+          "path": "foreign/gemini/gemini_ip.txt",
+          "sha256": "efad96c27383a0d98959026c60eae562a81f4801324f03d4a6c5b6f44523f609"
+        }
+      },
+      "hosts": [
+        "gemini.google.com"
+      ],
+      "id": "service-gemini",
+      "name": "Gemini / Google AI Studio",
+      "region": "foreign",
+      "slug": "gemini",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "57a793312b1302324dcca80d20b9f11eb9cf0d824ff90fd32849614f285f9040",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/gemini/gemini.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "d79a62c0c80c0fab198b2bfb43a63d8cf4a0b68e961a0dadfd2ae2373f2d699f",
+          "url": "https://impdomain.com/services/gemini.google.com"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [
+        "гитхаб"
+      ],
+      "bat_families": [
+        4
+      ],
+      "category": "Работа",
+      "description": "Репозитории и совместная разработка",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 51,
+          "label": "BAT",
+          "path": "foreign/github/GitHub.bat",
+          "sha256": "5c66ac6856072a03af84b169a8847a0060743e53b11bed8c209e6b22c725bc27"
+        },
+        "domains": {
+          "bytes": 11,
+          "label": "Домены TXT",
+          "path": "foreign/github/GitHub_domen.txt",
+          "sha256": "f501e3c74311a7d142608a1b810141aa04c4c8d03787a2df72240fc5eb1691e2"
+        },
+        "ip": {
+          "bytes": 16,
+          "label": "IP-сети TXT",
+          "path": "foreign/github/GitHub_ip.txt",
+          "sha256": "0c035c757305f14e15cb0876daa46979e673da47f60e1fd5e0293425ead313c4"
+        }
+      },
+      "hosts": [
+        "github.com"
+      ],
+      "id": "service-github",
+      "name": "GitHub",
+      "region": "foreign",
+      "slug": "github",
+      "sources": [
+        {
+          "provider": "github",
+          "sha256": "357a46a92b542ca47c1c75a9dcc6821270317f37c392f7d64c0ecfb73ad1d5a3",
+          "url": "https://api.github.com/meta"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "a72595d9bdbc828aaae05530075016c1bd9a6f9583d9b98b1ae9f56ab63ff096",
+          "url": "https://impdomain.com/services/github.com"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "ИИ",
+      "description": "Чат и приложения xAI",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 214,
+          "label": "BAT",
+          "path": "foreign/grok/grok.bat",
+          "sha256": "33aabb0968cc895df15a9d1577db4a875ad6655fad8a55874d938d857d8487b8"
+        },
+        "domains": {
+          "bytes": 14,
+          "label": "Домены TXT",
+          "path": "foreign/grok/grok_domen.txt",
+          "sha256": "a390d58d68bf1c2c06084a9e9cc3fa85627547680eb7e940e9a2d4e463062ad5"
+        },
+        "ip": {
+          "bytes": 66,
+          "label": "IP-сети TXT",
+          "path": "foreign/grok/grok_ip.txt",
+          "sha256": "04c77e09663950b00f3822bd678c2ea113e14759707641feeb767ae775e62a2d"
+        }
+      },
+      "hosts": [
+        "grok.com",
+        "x.ai"
+      ],
+      "id": "service-grok",
+      "name": "Grok",
+      "region": "foreign",
+      "slug": "grok",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "d6ff88aa469783240f4fb65104c301a5558e9d3635b4f703f84a908b9649cfcc",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/grok/Grok.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "050e2725fc97ede198285cbeda176a6088a8be1e82e3b3a79c1206e45b9b388a",
+          "url": "https://impdomain.com/services/grok.com"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Сети",
+      "description": "Облачные и выделенные серверы",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 110,
+          "label": "BAT",
+          "path": "foreign/hetzner/hetzner.bat",
+          "sha256": "cf13ec8196e6222de8cd5a98aaf450a90e5a772c28a08f11c4e3020ad592a271"
+        },
+        "domains": {
+          "bytes": 37,
+          "label": "Домены TXT",
+          "path": "foreign/hetzner/hetzner_domen.txt",
+          "sha256": "bdccfa713c5e18fdff3a141efa2755c01a9b6a6aa0838e869c1738d04f88a112"
+        },
+        "ip": {
+          "bytes": 36,
+          "label": "IP-сети TXT",
+          "path": "foreign/hetzner/hetzner_ip.txt",
+          "sha256": "18598aaad548da84b2cc87ff3bafc7f070c28ba6b7659620349f4970e878e741"
+        }
+      },
+      "hosts": [
+        "hetzner.cloud",
+        "hetzner.com",
+        "hetzner.de"
+      ],
+      "id": "service-hetzner",
+      "name": "Hetzner",
+      "region": "foreign",
+      "slug": "hetzner",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "5047dd2944f10fab5272e32085cf2ddfc6c39b19a888e03fcf8a50ef73fcd3ef",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/hetzner/hetzner.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "600500b60db71b03b0b26ff3dbffa13f9077709fa7de817b26231a3746574afd",
+          "url": "https://impdomain.com/services/hetzner.com"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Общение",
+      "description": "Фото, истории и короткие видео",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 1109,
+          "label": "BAT",
+          "path": "foreign/instagram/instagram.bat",
+          "sha256": "cf68e62bb1945cd7689d1b0cb749966e57a9091528dbda4b1cd698fb91d3b61f"
+        },
+        "domains": {
+          "bytes": 14,
+          "label": "Домены TXT",
+          "path": "foreign/instagram/instagram_domen.txt",
+          "sha256": "6b599d839a95b821183711e89f4851a1403f2d313afcb1fdc12b58e5a1f7716a"
+        },
+        "ip": {
+          "bytes": 339,
+          "label": "IP-сети TXT",
+          "path": "foreign/instagram/instagram_ip.txt",
+          "sha256": "c3ca423234f88d5c8fc9ca896cc18b2e8487f0de6315becb9c17ed765ac2cd00"
+        }
+      },
+      "hosts": [
+        "instagram.com"
+      ],
+      "id": "instagram",
+      "name": "Instagram",
+      "region": "foreign",
+      "slug": "instagram",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "b0eabab8142a4974f5a837c9324ca512f3b5271e7ba7677f37d5b780eebdcf86",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/Instagram/Instagram.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "16583f8359b78a7522528691a2f8a98e52e946346b93dbb6b800db9823708b25",
+          "url": "https://impdomain.com/services/instagram.com"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Работа",
+      "description": "IDE и сервисы разработки",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 210,
+          "label": "BAT",
+          "path": "foreign/jetbrains/jetbrains.bat",
+          "sha256": "eede81ca615e8c30391c66347dbb86b6ba09511568df1721a13f51b83357e11f"
+        },
+        "domains": {
+          "bytes": 14,
+          "label": "Домены TXT",
+          "path": "foreign/jetbrains/jetbrains_domen.txt",
+          "sha256": "be0dc4226a5dcee7bc6d449ed5921ea22a0c3d064cb082eefabecb4fd6b351fe"
+        },
+        "ip": {
+          "bytes": 62,
+          "label": "IP-сети TXT",
+          "path": "foreign/jetbrains/jetbrains_ip.txt",
+          "sha256": "4ec7f5caa1c69f54851c44fd82d6b91bba9b43758395a2de15b8dab60b86dc28"
+        }
+      },
+      "hosts": [
+        "jetbrains.com"
+      ],
+      "id": "service-jetbrains",
+      "name": "JetBrains",
+      "region": "foreign",
+      "slug": "jetbrains",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "cb4e240bc78a47b60c44aaf1db52b01654b5dd56b4fafccffec436cefb2e9ad2",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/jetbrains.com/jetbrains.com.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "2e778af38bb2a29e86e2edaff38542d44eabe64a5f6c3f64f79f7f8f90c6b4ab",
+          "url": "https://impdomain.com/services/jetbrains.com"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Общение",
+      "description": "Профессиональные связи и вакансии",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 54,
+          "label": "BAT",
+          "path": "foreign/linkedin/linkedin.bat",
+          "sha256": "c609bab32f6e73557c7d995a5950ffe8b5e0f974ac7582d78778fde06c0499c0"
+        },
+        "domains": {
+          "bytes": 13,
+          "label": "Домены TXT",
+          "path": "foreign/linkedin/linkedin_domen.txt",
+          "sha256": "fe6001205e8cb631dfcc3288d5cea578f8ccc6c79e62ca5d7f79764c73b7a3a5"
+        },
+        "ip": {
+          "bytes": 17,
+          "label": "IP-сети TXT",
+          "path": "foreign/linkedin/linkedin_ip.txt",
+          "sha256": "eb99c7e4416311188b80d2291665ea5d1271a776ecf0003aab9270c484cd17bf"
+        }
+      },
+      "hosts": [
+        "linkedin.com"
+      ],
+      "id": "service-linkedin",
+      "name": "LinkedIn",
+      "region": "foreign",
+      "slug": "linkedin",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "a1a1d5b3d64404cf39a7a82aaec7e2b790b77b0a3080f73a068cc2b94dfef269",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/LinkedIn/LinkedIn_0.0.3.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "2588159ed423d648023bc2033fdc896cf0b42ab0c8412053f760c53e02329372",
+          "url": "https://impdomain.com/services/linkedin.com"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "ИИ",
+      "description": "Агент для исследовательских и рабочих задач",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 430,
+          "label": "BAT",
+          "path": "foreign/manus/manus.bat",
+          "sha256": "5eb3b7f5fd3a188394cc3d1891ce241f58154e26630f3f31b5862b8b6bb4167d"
+        },
+        "domains": {
+          "bytes": 9,
+          "label": "Домены TXT",
+          "path": "foreign/manus/manus_domen.txt",
+          "sha256": "f6a12dc910d9e245109f654827cf263cb9f49e51c9cc8d7919dca1c2fe3c96b1"
+        },
+        "ip": {
+          "bytes": 134,
+          "label": "IP-сети TXT",
+          "path": "foreign/manus/manus_ip.txt",
+          "sha256": "b40316f1a387b953fb044ab05329951072982ea6485a3bb33dc4a3c19714e566"
+        }
+      },
+      "hosts": [
+        "manus.im"
+      ],
+      "id": "service-manus",
+      "name": "Manus",
+      "region": "foreign",
+      "slug": "manus",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "c87beb4847535fb5c0b40d8d230b9b828a26be37a7a05234365f5c22562575d2",
+          "url": "https://rockbl.info/resolve/?domains=manus.im&format=bat&data=ip4"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "0225e766e4be305f2458c6e91708c88a1f82a1c900ef48babb938c8b6e0dc6c0",
+          "url": "https://impdomain.com/services/manus.im"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Общение",
+      "description": "Сервисы и общая инфраструктура Meta",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 1058,
+          "label": "BAT",
+          "path": "foreign/meta/meta.bat",
+          "sha256": "5a6d404f9ead86511f014e2d02f8919dd43ac1ac0f8b100a6e546cfe2dbc5f69"
+        },
+        "domains": {
+          "bytes": 9,
+          "label": "Домены TXT",
+          "path": "foreign/meta/meta_domen.txt",
+          "sha256": "13d44199621d8629cf9e59891c99ccf63f1a5cca76379889ae4e36419896de1c"
+        },
+        "ip": {
+          "bytes": 323,
+          "label": "IP-сети TXT",
+          "path": "foreign/meta/meta_ip.txt",
+          "sha256": "51f850a33f405fd531ce740a4c62ef74f92951600569acdf60f10c84e7fb9f31"
+        }
+      },
+      "hosts": [
+        "meta.com"
+      ],
+      "id": "meta",
+      "name": "Meta",
+      "region": "foreign",
+      "slug": "meta",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "9cc3d9089c0c572dcf6c163cc2a8daf1b0f76598cb4d664589cc81ace3b4de58",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/Meta/Meta.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "409c2d84612be05819846c1247d8e4bcabfc9c78eaca162f1d2612b8f8dbb1a0",
+          "url": "https://impdomain.com/services/meta.com"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [
+        "нетфликс"
+      ],
+      "bat_families": [
+        4
+      ],
+      "category": "Видео",
+      "description": "Фильмы и сериалы",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 1031,
+          "label": "BAT",
+          "path": "foreign/netflix/netflix.bat",
+          "sha256": "c41bf2cb58b1376241bd194c6d653d204640911e661aed6bba8a13eeb7829f4d"
+        },
+        "domains": {
+          "bytes": 12,
+          "label": "Домены TXT",
+          "path": "foreign/netflix/netflix_domen.txt",
+          "sha256": "836487563e633075700fbd95159748daa00b7dfd847cbd47b95070b6232bd384"
+        },
+        "ip": {
+          "bytes": 308,
+          "label": "IP-сети TXT",
+          "path": "foreign/netflix/netflix_ip.txt",
+          "sha256": "b41bca8592aa1135012d96a241fbd0494865e857aa785061865a4f7743a8a2ab"
+        }
+      },
+      "hosts": [
+        "netflix.com"
+      ],
+      "id": "netflix",
+      "name": "Netflix",
+      "region": "foreign",
+      "slug": "netflix",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "104b65f64f27f82ab858df1e24a6c337418734a84d3760730b81859b68638113",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/Netflix/Netflix.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "fb460848509dd06a54d716b095e73f604bcfca2aa95f37306f0734f92e729edc",
+          "url": "https://impdomain.com/services/netflix.com"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Медиа",
+      "description": "Подписки на авторов и их материалы",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 106,
+          "label": "BAT",
+          "path": "foreign/patreon/patreon.bat",
+          "sha256": "1f792d649b808b64d4665f61ccdddc17f48759a11571641ef8b9b59d3a6dd2f9"
+        },
+        "domains": {
+          "bytes": 12,
+          "label": "Домены TXT",
+          "path": "foreign/patreon/patreon_domen.txt",
+          "sha256": "d5b89e2deb5543c78d11c9c3018ef2ca83ee166b1ec534d05205cbb712ccb933"
+        },
+        "ip": {
+          "bytes": 32,
+          "label": "IP-сети TXT",
+          "path": "foreign/patreon/patreon_ip.txt",
+          "sha256": "6e6b2569fdf45e446d6cfa58f25b53b900d156f2cec4a21babf11b9b1b2096f5"
+        }
+      },
+      "hosts": [
+        "patreon.com"
+      ],
+      "id": "service-patreon",
+      "name": "Patreon",
+      "region": "foreign",
+      "slug": "patreon",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "47245b35c60e1e2d0b85f0cea5690739be2acd8eed859e87932729fc7bbed202",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/patreon/patreon.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "1a9c69d957415827d71b38cbc40e5b42531b7f24755bd0497f7a5b1dc6e6f548",
+          "url": "https://impdomain.com/services/patreon.com"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Медиа",
+      "description": "Изображения, идеи и подборки",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 217,
+          "label": "BAT",
+          "path": "foreign/pinterest/pinterest.bat",
+          "sha256": "7671d1a7b4abb4ae03c0e10ac413fe3a6948ecb3915e27c85ddd40a8a0365556"
+        },
+        "domains": {
+          "bytes": 14,
+          "label": "Домены TXT",
+          "path": "foreign/pinterest/pinterest_domen.txt",
+          "sha256": "3885a4351f8fc29f3895363c1abd394ff9cb113c17b87bcc72fd5343ee817021"
+        },
+        "ip": {
+          "bytes": 69,
+          "label": "IP-сети TXT",
+          "path": "foreign/pinterest/pinterest_ip.txt",
+          "sha256": "c144b6b70c9cd2907d42ab57becd40bcec7459f50a338ae308fe615aa214b2ed"
+        }
+      },
+      "hosts": [
+        "pinterest.com"
+      ],
+      "id": "service-pinterest",
+      "name": "Pinterest",
+      "region": "foreign",
+      "slug": "pinterest",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "fd86fe7f54d6e0e79b47f672c1620fb1b1a70b8d1e89fb2605f6572dd132e2ce",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/Pinterest/pinterest.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "2fb44cd653686646822f01534556b3c866f93042ae9d6abf67af5ba1fb8528a1",
+          "url": "https://impdomain.com/services/pinterest.com"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Общение",
+      "description": "Электронная почта Proton",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 159,
+          "label": "BAT",
+          "path": "foreign/protonmail/protonmail.bat",
+          "sha256": "fd53f4d62ee08aca1778158d0c16b32a256a836f2055b214ed1ac310cf5accbc"
+        },
+        "domains": {
+          "bytes": 48,
+          "label": "Домены TXT",
+          "path": "foreign/protonmail/protonmail_domen.txt",
+          "sha256": "72ca9a499e38c30485660a67b7154eb8baece8619900bbb7c853c91a2bf97c94"
+        },
+        "ip": {
+          "bytes": 48,
+          "label": "IP-сети TXT",
+          "path": "foreign/protonmail/protonmail_ip.txt",
+          "sha256": "ef16c581c629c4960b31bbd08ef325d689c9d031bb503a292fef4ce0668ccdeb"
+        }
+      },
+      "hosts": [
+        "account.proton.me",
+        "mail.proton.me",
+        "protonmail.com"
+      ],
+      "id": "service-protonmail",
+      "name": "Proton Mail",
+      "region": "foreign",
+      "slug": "protonmail",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "d4f408977c18655c162b0eab9ed867378157e6ad1865e9d289b881ed58b78b2f",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/protonmail/protonmail.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "e0e5c44a206f79cb49f56e935d3576c9beef4155367a68fc0858f46258abe955",
+          "url": "https://impdomain.com/services/proton.me"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "ИИ",
+      "description": "Редактор кода с ИИ",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 104,
+          "label": "BAT",
+          "path": "foreign/qoder/qoder.bat",
+          "sha256": "ae53a080f18cc75e10879617b6ee68b4542edcd7ee7381ce8636f8435e311efa"
+        },
+        "domains": {
+          "bytes": 10,
+          "label": "Домены TXT",
+          "path": "foreign/qoder/qoder_domen.txt",
+          "sha256": "5584df36b65a1dc83bf9eac55350019e2510f9dcee784053185b90febfcee70c"
+        },
+        "ip": {
+          "bytes": 30,
+          "label": "IP-сети TXT",
+          "path": "foreign/qoder/qoder_ip.txt",
+          "sha256": "669b5d8e4e3a7885666d3a3540d7d8674ce78299c9ba33098cad3347eeb9372b"
+        }
+      },
+      "hosts": [
+        "qoder.com"
+      ],
+      "id": "service-qoder",
+      "name": "Qoder",
+      "region": "foreign",
+      "slug": "qoder",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "46113ded8bd904aa073f721c529a95ece115ba14da8cfa88de150461bb477d60",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/qoder/qoder.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "aa7a91a640cf7ee1827a3557b5fd125e70d95bad4472852eebd0d1f88aefe7bf",
+          "url": "https://impdomain.com/services/qoder.com"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Игры",
+      "description": "Игровая платформа и пользовательские миры",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 52,
+          "label": "BAT",
+          "path": "foreign/roblox/roblox.bat",
+          "sha256": "db614de181283899b50cbabb00a378eaa6c1ce49bd174a515c443fcdbef3848e"
+        },
+        "domains": {
+          "bytes": 11,
+          "label": "Домены TXT",
+          "path": "foreign/roblox/roblox_domen.txt",
+          "sha256": "48be546264eaed4f000ee29d012ab80358fe64dfd4c215f2555b9cc4058638d6"
+        },
+        "ip": {
+          "bytes": 15,
+          "label": "IP-сети TXT",
+          "path": "foreign/roblox/roblox_ip.txt",
+          "sha256": "f75e1dbbc31112ed94d41fa8e5633534f4b1d14aba56e26ccd7e192f20aeb1af"
+        }
+      },
+      "hosts": [
+        "roblox.com"
+      ],
+      "id": "service-roblox",
+      "name": "Roblox",
+      "region": "foreign",
+      "slug": "roblox",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "2a4038d9a1b2b7006f91ae1b1701cae831ab5a0b4db1126e99b19ce3b4e24493",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/Roblox/Roblox.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "6292e2543af925c1a5ed3261d1221e9d4d211ad3f99526029a3bf05dcf5853e8",
+          "url": "https://impdomain.com/services/roblox.com"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Общение",
+      "description": "Сообщения и звонки",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 106,
+          "label": "BAT",
+          "path": "foreign/signal/signal.bat",
+          "sha256": "c09b4b631282dc7ea8c36026f037f69793433f87644e0ede2d53312f34779268"
+        },
+        "domains": {
+          "bytes": 11,
+          "label": "Домены TXT",
+          "path": "foreign/signal/signal_domen.txt",
+          "sha256": "43e6e23a15674a02783f724d9521491345350b0e5264b254bc67241f01533583"
+        },
+        "ip": {
+          "bytes": 32,
+          "label": "IP-сети TXT",
+          "path": "foreign/signal/signal_ip.txt",
+          "sha256": "6a7bb097d55b4fa706694e5454238fb7a85d86e5749a82b374d76667c7559bdc"
+        }
+      },
+      "hosts": [
+        "signal.org"
+      ],
+      "id": "service-signal",
+      "name": "Signal",
+      "region": "foreign",
+      "slug": "signal",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "1f5c59f1c2d39c75de285504d59664102faa09a80a8a6e4652cb430aca3ec8b7",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/Signal/signal.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "ab09c5c29d50063c238e476704bac1d30ddd60e81e141d067a819492c0c60420",
+          "url": "https://impdomain.com/services/signal.org"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Общение",
+      "description": "Сообщения, фото и истории",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 54,
+          "label": "BAT",
+          "path": "foreign/snapchat/snapchat.bat",
+          "sha256": "40286edea05855e87bd42e118d327b955cc33efd1224185ac0c5fbd0574e3682"
+        },
+        "domains": {
+          "bytes": 13,
+          "label": "Домены TXT",
+          "path": "foreign/snapchat/snapchat_domen.txt",
+          "sha256": "65bb9960a8c8236fc9f5a8ed2ee97b0828e0cc24ee10d95edb3669950ec0bb57"
+        },
+        "ip": {
+          "bytes": 17,
+          "label": "IP-сети TXT",
+          "path": "foreign/snapchat/snapchat_ip.txt",
+          "sha256": "1e48cea846d70ad45289ed4e60c9df9fe576030af28239912df2503d5d67c7d3"
+        }
+      },
+      "hosts": [
+        "snapchat.com"
+      ],
+      "id": "service-snapchat",
+      "name": "Snapchat",
+      "region": "foreign",
+      "slug": "snapchat",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "869a127971c4b955c4c2615179bff580793ef6fafc2379e99c05ef482a37f712",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/snapchat/snapchat.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "1fa62501e3a3788e81a3e65c0b4a8aeddb9f46c44ccff33ff2c6cefb2ec809fd",
+          "url": "https://impdomain.com/services/snapchat.com"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Медиа",
+      "description": "Музыка и аудиозаписи",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 212,
+          "label": "BAT",
+          "path": "foreign/soundcloud/soundcloud.bat",
+          "sha256": "e60d4736f38f36911c63da8069c3cc7bc47edd5060980a8207f9e8d2896355dc"
+        },
+        "domains": {
+          "bytes": 15,
+          "label": "Домены TXT",
+          "path": "foreign/soundcloud/soundcloud_domen.txt",
+          "sha256": "f8ce28e0139655b95d8da707716837b68bb6e4ed1ffce745dd55b70c79bd5696"
+        },
+        "ip": {
+          "bytes": 64,
+          "label": "IP-сети TXT",
+          "path": "foreign/soundcloud/soundcloud_ip.txt",
+          "sha256": "d38c7679975d3980b5543a15096d32a3971afdc58d2a1c83776536d0077e29d2"
+        }
+      },
+      "hosts": [
+        "soundcloud.com"
+      ],
+      "id": "service-soundcloud",
+      "name": "SoundCloud",
+      "region": "foreign",
+      "slug": "soundcloud",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "1edb4679e3fbba0ed6e527fb6a7a3413546ee022cc252c03cdde7f1c34e3ca97",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/SoundCloud/SoundCloud.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "ef2f6eb3d411c12f6f599a7e1e086948328da391f7f25ee9b65afdf4614f0cf0",
+          "url": "https://impdomain.com/services/soundcloud.com"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Сети",
+      "description": "Проверка скорости подключения",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 96,
+          "label": "BAT",
+          "path": "foreign/speedtest/speedtest.bat",
+          "sha256": "6fb17d24e317a7de58121c207d59ef4c9ae0543b800a1e83c40e3c3adef85a8b"
+        },
+        "domains": {
+          "bytes": 14,
+          "label": "Домены TXT",
+          "path": "foreign/speedtest/speedtest_domen.txt",
+          "sha256": "f381d95565506ce04948716f2732221fb7361243757e7a986ab936043cff25be"
+        },
+        "ip": {
+          "bytes": 26,
+          "label": "IP-сети TXT",
+          "path": "foreign/speedtest/speedtest_ip.txt",
+          "sha256": "7b3df82b50b24002f649e29c3d16c881d3e6205c8f9ac8ae7b167173effab01c"
+        }
+      },
+      "hosts": [
+        "speedtest.net"
+      ],
+      "id": "speedtest",
+      "name": "Speedtest",
+      "region": "foreign",
+      "slug": "speedtest",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "5fdaf2b5ca48e68b86358203a18a5c107a61e951888b7002e0ade33c747c0a1f",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/speedtest/speedtest.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "ce3c2ee3eaf1f016a09aa3007697129752eb69a461262830e330c7a5e1cef183",
+          "url": "https://impdomain.com/services/speedtest.net"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Медиа",
+      "description": "Музыка и подкасты",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 54,
+          "label": "BAT",
+          "path": "foreign/spotify/spotify.bat",
+          "sha256": "24e6cf71a057b720c23f0235f9dcd62c64a44172e42b8df110bc8507e90e290a"
+        },
+        "domains": {
+          "bytes": 12,
+          "label": "Домены TXT",
+          "path": "foreign/spotify/spotify_domen.txt",
+          "sha256": "bf9af1b5e330a64146d91b8d12cc24e67ea462acfc337f048294ce80effe7191"
+        },
+        "ip": {
+          "bytes": 17,
+          "label": "IP-сети TXT",
+          "path": "foreign/spotify/spotify_ip.txt",
+          "sha256": "0c10ab29d14fed0dac9815e5877ec32e66eceedaf100bbb29f62fd1ed6ca0337"
+        }
+      },
+      "hosts": [
+        "spotify.com"
+      ],
+      "id": "service-spotify",
+      "name": "Spotify",
+      "region": "foreign",
+      "slug": "spotify",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "bd584851be58cf78156d998d7d93e7eac22f6510ea90c1fb3e93cbef01d38b93",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/Spotify/Spotify_0.0.4.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "29f510faed6206aad0bc7a1ce9900eb11bf179de23f5fc6f3d414777cd5cf2ff",
+          "url": "https://impdomain.com/services/spotify.com"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [
+        "телеграм",
+        "тг"
+      ],
+      "bat_families": [
+        4
+      ],
+      "category": "Общение",
+      "description": "Сообщения, звонки и медиафайлы",
+      "families": [
+        4,
+        6
+      ],
+      "files": {
+        "bat": {
+          "bytes": 563,
+          "label": "BAT",
+          "path": "foreign/telegram/Telegram.bat",
+          "sha256": "1f8372b83fea4de01975d67951968ecf771fa51f09155dd9e6e508d182a0a4ee"
+        },
+        "domains": {
+          "bytes": 13,
+          "label": "Домены TXT",
+          "path": "foreign/telegram/Telegram_domen.txt",
+          "sha256": "16dc0c3c646ce7243997284e28f9a2319995b57cda60931d6cf5217d21494461"
+        },
+        "ip": {
+          "bytes": 268,
+          "label": "IP-сети TXT",
+          "path": "foreign/telegram/Telegram_ip.txt",
+          "sha256": "e5047f25d981bf6ef4dcd43fcb7d20cc5ed64e945e11694602c9c1d8ac4c01c8"
+        }
+      },
+      "hosts": [
+        "telegram.org"
+      ],
+      "id": "telegram",
+      "name": "Telegram",
+      "region": "foreign",
+      "slug": "telegram",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "6c59ca39cd62acf90c1bdc8f6264bedd07807366e0d54aa9533fc730d4cda226",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/Telegram/telegram.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "1fb864f106c8ff861844612b206506fcc2b28202750a38fb98c91de4abbc7993",
+          "url": "https://impdomain.com/services/telegram.org"
+        },
+        {
+          "provider": "telegram",
+          "sha256": "3ecd072cedf72eceee6961b18a51e37f905d5ce4a656a5d24cf5fea63e6ec651",
+          "url": "https://core.telegram.org/resources/cidr.txt"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [
+        "тикток"
+      ],
+      "bat_families": [
+        4
+      ],
+      "category": "Видео",
+      "description": "Короткие видео",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 5255,
+          "label": "BAT",
+          "path": "foreign/tiktok/tiktok.bat",
+          "sha256": "8db2e964d865ff907da1d7d8d7378c6fe7efe20b49cc28b9665398c2ed6f8ff3"
+        },
+        "domains": {
+          "bytes": 11,
+          "label": "Домены TXT",
+          "path": "foreign/tiktok/tiktok_domen.txt",
+          "sha256": "db35a2991cdd8d71a9bd12bb64048a8c1fe26d79ab2fa2e9085b96b733be2b47"
+        },
+        "ip": {
+          "bytes": 1594,
+          "label": "IP-сети TXT",
+          "path": "foreign/tiktok/tiktok_ip.txt",
+          "sha256": "71f0285067fe1c82c3371afdedb1d715fc423b71bf8032ebb24c7551b26db9cc"
+        }
+      },
+      "hosts": [
+        "tiktok.com"
+      ],
+      "id": "tiktok",
+      "name": "TikTok",
+      "region": "foreign",
+      "slug": "tiktok",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "7ccc5b496224f4c822e9b60c1c228eef6cb929cb64edaf086c0a1b99a6b8f26e",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/TikTok/TikTok_0.0.3.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "b74cc8509bb649bda1ef980e3c792ee6690056eb6ef163963c7ead71fe73f033",
+          "url": "https://impdomain.com/services/tiktok.com"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Сети",
+      "description": "Ресурсы проекта Tor",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 272,
+          "label": "BAT",
+          "path": "foreign/tor/tor.bat",
+          "sha256": "4a87744a964a0920a73af4586a7df2e3c8f9a07ecde9ff33115f444abe162641"
+        },
+        "domains": {
+          "bytes": 15,
+          "label": "Домены TXT",
+          "path": "foreign/tor/tor_domen.txt",
+          "sha256": "6e53088ba144290741ee76729dcf783445aeb5868edf55da82d88fc1138ef9d8"
+        },
+        "ip": {
+          "bytes": 87,
+          "label": "IP-сети TXT",
+          "path": "foreign/tor/tor_ip.txt",
+          "sha256": "e348fde38926dbc870669ad627487666afa351f6805428547dec141c7921b493"
+        }
+      },
+      "hosts": [
+        "torproject.org"
+      ],
+      "id": "service-tor",
+      "name": "Tor",
+      "region": "foreign",
+      "slug": "tor",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "237e6f7174038c3ca3da2afa8f97b65ceff9eb2f5789a4356d4208a6d7b8a92b",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/tor/tor.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "52890f693c79ad50af54ce5a00527ed6cbb75692dcff2861e8156512ae89a153",
+          "url": "https://impdomain.com/services/tor.org"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "ИИ",
+      "description": "Инструменты разработки с ИИ",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 103,
+          "label": "BAT",
+          "path": "foreign/trae/trae.bat",
+          "sha256": "2abe8f70fe59ef391f97ce2fb8709dee6fba16047921754a1e6a3991255036f7"
+        },
+        "domains": {
+          "bytes": 8,
+          "label": "Домены TXT",
+          "path": "foreign/trae/trae_domen.txt",
+          "sha256": "0178e1c067ab610592aa274d34b8d81f7046116e3c47006a44a8d4093bd813ee"
+        },
+        "ip": {
+          "bytes": 29,
+          "label": "IP-сети TXT",
+          "path": "foreign/trae/trae_ip.txt",
+          "sha256": "cd612303c90a6b9769a0eb9477256c89e4a34061c484855dc5313444b9b748ed"
+        }
+      },
+      "hosts": [
+        "trae.ai"
+      ],
+      "id": "service-trae",
+      "name": "TRAE",
+      "region": "foreign",
+      "slug": "trae",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "bcd45188688bd897cc6480e39fb6f4751c85a074a9800cec96c922f0288acace",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/trae.ai/trae.ai.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "d367627784c14e8b3e0f71459c5c77b7871e866a7591685988ef6d24637e79a7",
+          "url": "https://impdomain.com/services/trae.ai"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Общение",
+      "description": "Электронная почта Tuta",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 51,
+          "label": "BAT",
+          "path": "foreign/tuta/tuta.bat",
+          "sha256": "b45d47fddce14304c11ca649a2b6d2484b8cb3fe1196919479185abc1748dea7"
+        },
+        "domains": {
+          "bytes": 30,
+          "label": "Домены TXT",
+          "path": "foreign/tuta/tuta_domen.txt",
+          "sha256": "57b245c61363554b7175439135792883b0d075d87a5c7866c301724f5eb40d2e"
+        },
+        "ip": {
+          "bytes": 16,
+          "label": "IP-сети TXT",
+          "path": "foreign/tuta/tuta_ip.txt",
+          "sha256": "82cf55137cf1e7511092aa46913707a8416457f475e6b9b49181729db704242e"
+        }
+      },
+      "hosts": [
+        "tuta.com",
+        "tuta.io",
+        "tutanota.com"
+      ],
+      "id": "service-tuta",
+      "name": "Tuta Mail",
+      "region": "foreign",
+      "slug": "tuta",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "ec119631f05c0dd8c942a2a2bf7f209d8725903765bb73b2f1e00be09d0176e7",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/tuta.io/tuta.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "b13aa8467c164a9b4f4d36534d42baee1521519ca62d26b1218356a8283d3174",
+          "url": "https://impdomain.com/services/tuta.io"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [
+        "твич"
+      ],
+      "bat_families": [
+        4
+      ],
+      "category": "Видео",
+      "description": "Прямые трансляции",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 221,
+          "label": "BAT",
+          "path": "foreign/twitch/twitch.bat",
+          "sha256": "4de25854ba1943c989fc54ca6ec4db0563b0e82584a703f1f01c87e01b038fba"
+        },
+        "domains": {
+          "bytes": 10,
+          "label": "Домены TXT",
+          "path": "foreign/twitch/twitch_domen.txt",
+          "sha256": "5bcb367f10094d50f4a7d7b0651a011334c444a596e13bb84eba1f0550a1c4c0"
+        },
+        "ip": {
+          "bytes": 73,
+          "label": "IP-сети TXT",
+          "path": "foreign/twitch/twitch_ip.txt",
+          "sha256": "5b4355e9ea061fc0804fc451a88e0803e42472d6562541624cf12cf3ac04f265"
+        }
+      },
+      "hosts": [
+        "twitch.tv"
+      ],
+      "id": "service-twitch",
+      "name": "Twitch",
+      "region": "foreign",
+      "slug": "twitch",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "0e3c8a1e70691a8777fee6025e5f974db9c23885ade983877827c4bf001e5e29",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/twitch/twitch.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "3041936c22e003596b921c17e05afd825fadeac1774e8d44f4de355daa51bd79",
+          "url": "https://impdomain.com/services/twitch.tv"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Общение",
+      "description": "Сообщения и звонки",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 55,
+          "label": "BAT",
+          "path": "foreign/viber/viber.bat",
+          "sha256": "4720305f0a8a97c4437cd850210a44e65d06e74f6e7d61ff691aee3b983440b8"
+        },
+        "domains": {
+          "bytes": 10,
+          "label": "Домены TXT",
+          "path": "foreign/viber/viber_domen.txt",
+          "sha256": "69e6de7ebb6d259326b3886515e7e94ed723a0325faf936ef6bbbf41ce0599e9"
+        },
+        "ip": {
+          "bytes": 18,
+          "label": "IP-сети TXT",
+          "path": "foreign/viber/viber_ip.txt",
+          "sha256": "31e9e0750ecb38a21f42533876a14d54768b96c48b3190813cf26aa852017089"
+        }
+      },
+      "hosts": [
+        "viber.com"
+      ],
+      "id": "service-viber",
+      "name": "Viber",
+      "region": "foreign",
+      "slug": "viber",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "97cde1b09a1e42d90c887d0a6cc377d455c84349f2edccf91ce9e84ade7d1cfa",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/Viber/Viber.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "6b7435ceb1b499fefa8ad34ad822e150601df56430889077cc8164b37e66d755",
+          "url": "https://impdomain.com/services/viber.com"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Общение",
+      "description": "Сообщения и сервисы WeChat",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 272,
+          "label": "BAT",
+          "path": "foreign/wechat/wechat.bat",
+          "sha256": "8f46e6a595c2d35aed7c0814bfc29ba66054b308f878b5d39a5462ab2b94a5ca"
+        },
+        "domains": {
+          "bytes": 35,
+          "label": "Домены TXT",
+          "path": "foreign/wechat/wechat_domen.txt",
+          "sha256": "61b605735514387b4e049cb94dd207a9a6313a1a1cefc9a52e22df8492fde856"
+        },
+        "ip": {
+          "bytes": 87,
+          "label": "IP-сети TXT",
+          "path": "foreign/wechat/wechat_ip.txt",
+          "sha256": "8192222478db8365e7e4fd22e22a4a7e1e31e6d109fb80e0f7c80bf722258700"
+        }
+      },
+      "hosts": [
+        "wechat.com",
+        "weixin.qq.com",
+        "wx.qq.com"
+      ],
+      "id": "service-wechat",
+      "name": "WeChat",
+      "region": "foreign",
+      "slug": "wechat",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "8395ff4ee756f66253f80687c06967210253e80295dd2e50fdf4928035cbbdd6",
+          "url": "https://rockbl.info/resolve/?format=bat&data=ip4&domains=wechat.com%2Cweixin.qq.com%2Cwx.qq.com"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "5caeee9c87f51d8754ab8369e266ce9552bfcf41213f390d7c2945cc7ae94e3d",
+          "url": "https://impdomain.com/services/wechat.com"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Общение",
+      "description": "Переписка, звонки и группы",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 805,
+          "label": "BAT",
+          "path": "foreign/whatsapp/whatsapp.bat",
+          "sha256": "3955726c16dfdfaf99e011552ce3c6030c6e3c3c234f31adfff77f5947645da5"
+        },
+        "domains": {
+          "bytes": 13,
+          "label": "Домены TXT",
+          "path": "foreign/whatsapp/whatsapp_domen.txt",
+          "sha256": "166719fb46155368dfb12931d014b74b1d4d0f50369d5d15b3c310978a2eeef5"
+        },
+        "ip": {
+          "bytes": 245,
+          "label": "IP-сети TXT",
+          "path": "foreign/whatsapp/whatsapp_ip.txt",
+          "sha256": "d61cd959c4286a261e0237903013ef9c42aa76a32cfb90dc4e7ac61f57150863"
+        }
+      },
+      "hosts": [
+        "whatsapp.com"
+      ],
+      "id": "whatsapp",
+      "name": "WhatsApp",
+      "region": "foreign",
+      "slug": "whatsapp",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "1e4d6286808702909380f4fe94037014b93fe496d38406aca314963bb085030a",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/Whatsapp/Whatsapp.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "6273453f6e38ed140711800ad1abe365c22d0db1f35bb12f500f42fbd83ce0f5",
+          "url": "https://impdomain.com/services/whatsapp.com"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Справочники",
+      "description": "Статьи онлайн-энциклопедии",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 154,
+          "label": "BAT",
+          "path": "foreign/wikipedia/wikipedia.bat",
+          "sha256": "72efcbf4b906d2ef6c16d2d552e673913d3a89e6c53d7db2ffe5e06219cd9515"
+        },
+        "domains": {
+          "bytes": 14,
+          "label": "Домены TXT",
+          "path": "foreign/wikipedia/wikipedia_domen.txt",
+          "sha256": "56310fd29714286078b3ef931c782c666b9d259d40af84fbd8b7811a7c129a68"
+        },
+        "ip": {
+          "bytes": 49,
+          "label": "IP-сети TXT",
+          "path": "foreign/wikipedia/wikipedia_ip.txt",
+          "sha256": "fed1968ed1da61bba09b7364be810f6a3a55156bf4076edc621d82bbcedcf7c4"
+        }
+      },
+      "hosts": [
+        "wikipedia.org"
+      ],
+      "id": "wikipedia",
+      "name": "Wikipedia",
+      "region": "foreign",
+      "slug": "wikipedia",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "a704788b81fd068e1fe45f20a1491864a9916e65f65062f0d5812c5711021700",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/wikipedia/wikipedia.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "36b5403c3e7a131342fe9925d13963ce89e6b032231d4a95275205cfafc43500",
+          "url": "https://impdomain.com/services/wikipedia.org"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "ИИ",
+      "description": "Редактор кода с ИИ",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 52,
+          "label": "BAT",
+          "path": "foreign/windsurf/windsurf.bat",
+          "sha256": "416773065c806ade9ec4cb8ae40b19c0df6034276bebd858442e4a7b18e4b5bb"
+        },
+        "domains": {
+          "bytes": 13,
+          "label": "Домены TXT",
+          "path": "foreign/windsurf/windsurf_domen.txt",
+          "sha256": "50f8ec12da711f8cf977e19ee1949d7862fb027cf0a6ed5e274f02726364142e"
+        },
+        "ip": {
+          "bytes": 15,
+          "label": "IP-сети TXT",
+          "path": "foreign/windsurf/windsurf_ip.txt",
+          "sha256": "09c6839eacb9f41fd3e48868f4fff1030a8d1732df85f27fac2cb555b8b7a817"
+        }
+      },
+      "hosts": [
+        "windsurf.com"
+      ],
+      "id": "service-windsurf",
+      "name": "Windsurf",
+      "region": "foreign",
+      "slug": "windsurf",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "0018c7dd5c5109adf8c1a7df1b06625ce40da223aff4ee2442de70c1f189c777",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/windsurf/windsurf.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "a81911ca3b6865f4b791de145cc6c82084d114d135d2fcf428a24d8833a4841a",
+          "url": "https://impdomain.com/services/windsurf.dev"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Общение",
+      "description": "Публикации и обсуждения в X",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 53,
+          "label": "BAT",
+          "path": "foreign/x/x.bat",
+          "sha256": "201faf135dba012922c52a6f062b626c266748758618af0c0087aec59cda9372"
+        },
+        "domains": {
+          "bytes": 6,
+          "label": "Домены TXT",
+          "path": "foreign/x/x_domen.txt",
+          "sha256": "924c3fe7cb0b5d81245c4d0333885c0f94bfa6219c11f3c4f95de549caf396a3"
+        },
+        "ip": {
+          "bytes": 16,
+          "label": "IP-сети TXT",
+          "path": "foreign/x/x_ip.txt",
+          "sha256": "6468869bee94b4561c19c7d894e49175e78c8ed008bbab24de03cce4f50315b3"
+        }
+      },
+      "hosts": [
+        "x.com"
+      ],
+      "id": "service-x",
+      "name": "X (Twitter)",
+      "region": "foreign",
+      "slug": "x",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "aff64d3c2290d53583418ae95cf77018eff49f74fde723ba4b76213f3c0bc5bf",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/Twitter/Twitter.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "59d6bf89a88262fd9e5e4e968f86f5dfb431465eceb5f75f3149b056f644dd04",
+          "url": "https://impdomain.com/services/twitter.com"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [
+        "ютуб",
+        "ютьюб"
+      ],
+      "bat_families": [
+        4
+      ],
+      "category": "Видео",
+      "description": "Видео, трансляции и видеоплееры",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 3387,
+          "label": "BAT",
+          "path": "foreign/youtube/YouTube.bat",
+          "sha256": "d39e987dacd63d81819037252f7e8f15d92e85cc0483c62585f9fc969bd60c2c"
+        },
+        "domains": {
+          "bytes": 168,
+          "label": "Домены TXT",
+          "path": "foreign/youtube/YouTube_domen.txt",
+          "sha256": "7929e637001d5b88314a0caabb5b977b56d2c6d8fa1925f2babbba85f2b7e1e6"
+        },
+        "ip": {
+          "bytes": 1052,
+          "label": "IP-сети TXT",
+          "path": "foreign/youtube/YouTube_ip.txt",
+          "sha256": "54fe648a19d17dcd8250b9c7861c3a3b0863fa7b85229d07e063f14d6050c086"
+        }
+      },
+      "hosts": [
+        "googlevideo.com",
+        "youtu.be",
+        "youtube-nocookie.com",
+        "youtube.com",
+        "youtube.googleapis.com",
+        "youtubeembeddedplayer.googleapis.com",
+        "youtubei.googleapis.com",
+        "youtubekids.com",
+        "ytimg.com"
+      ],
+      "id": "youtube",
+      "name": "YouTube",
+      "region": "foreign",
+      "slug": "youtube",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "54a8d3bd93678d5db9e6cda28ae6dfa60b16eb7917f941b9d7ea65ff2f3715a4",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/Youtube/Youtube.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "ae2b485f5f412f067119a0bd2a6764d950c3ec0492be1231769e67f4f1e1f101",
+          "url": "https://impdomain.com/services/youtube.com"
+        },
+        {
+          "provider": "rockblack",
+          "sha256": "a89bec5a9ffcf387ba5f2f5db2202d87019ff587cffb34d962bda544dabb1de0",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/Global/Youtube/Youtube_domain"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [
+        "зум"
+      ],
+      "bat_families": [
+        4
+      ],
+      "category": "Общение",
+      "description": "Видеовстречи и конференции",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 2591,
+          "label": "BAT",
+          "path": "foreign/zoom/zoom.bat",
+          "sha256": "4af7d61912c250da9a45f59831796e502b9de69272df7666d87b5e972693fdd1"
+        },
+        "domains": {
+          "bytes": 17,
+          "label": "Домены TXT",
+          "path": "foreign/zoom/zoom_domen.txt",
+          "sha256": "ba6297279997be3e73622093bb77fa8cdad2649eea5676b7fc6228199d207276"
+        },
+        "ip": {
+          "bytes": 807,
+          "label": "IP-сети TXT",
+          "path": "foreign/zoom/zoom_ip.txt",
+          "sha256": "0d9634bc2acc1bd7a0e359a1f3531cb9d28642c00bd0fa4a2f237fff90023167"
+        }
+      },
+      "hosts": [
+        "zoom.com",
+        "zoom.us"
+      ],
+      "id": "service-zoom",
+      "name": "Zoom Meetings",
+      "region": "foreign",
+      "slug": "zoom",
+      "sources": [
+        {
+          "provider": "zoom",
+          "sha256": "358438e395ab235a29a61370f1bafa944d89c31a4f30bd7c990e08f983c88ec6",
+          "url": "https://assets.zoom.us/docs/ipranges/ZoomMeetings.txt"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "67d03816ca7fef6cf8c4a9f97d3e8226205bdf6e5d3e4bd0d24456d2a53bd2ca",
+          "url": "https://impdomain.com/services/zoom.us"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Транспорт",
+      "description": "Авиабилеты и управление бронированием",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 325,
+          "label": "BAT",
+          "path": "russian/aeroflot/aeroflot.bat",
+          "sha256": "5764849788404494441f13d7f955aca2e0c23bb93e8e79ae6a76a120492b819e"
+        },
+        "domains": {
+          "bytes": 12,
+          "label": "Домены TXT",
+          "path": "russian/aeroflot/aeroflot_domen.txt",
+          "sha256": "74d10ee13e0afc710592c27b780ad073d692fb4483dc01acd4a6f0e3a85709cf"
+        },
+        "ip": {
+          "bytes": 103,
+          "label": "IP-сети TXT",
+          "path": "russian/aeroflot/aeroflot_ip.txt",
+          "sha256": "05badc4e64f47516183afe92c5fc6dc633b184ee4b3a53e6618c8df00258cdfe"
+        }
+      },
+      "hosts": [
+        "aeroflot.ru"
+      ],
+      "id": "service-aeroflot",
+      "name": "Аэрофлот",
+      "region": "russian",
+      "slug": "aeroflot",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "fa51316031829e8c00425318a5f6ce8cf37093f7cc4395338540cf90e0bd7ff7",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/RU-RU/aeroflot.ru.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "a1dd7bbcbb8bbc944f6f32145ad77093b8ec77fd1c9b1947057f2d1477a15544",
+          "url": "https://impdomain.com/services/aeroflot.ru"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [
+        "вк",
+        "vkontakte"
+      ],
+      "bat_families": [
+        4
+      ],
+      "category": "Общение",
+      "description": "Сообщества и общение",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 327,
+          "label": "BAT",
+          "path": "russian/vk/vk.bat",
+          "sha256": "3ed6cec0df1275acf2a92af65479a6e79436b850d081a648e4e705d3fb51cd5b"
+        },
+        "domains": {
+          "bytes": 7,
+          "label": "Домены TXT",
+          "path": "russian/vk/vk_domen.txt",
+          "sha256": "05ac5ebec47a8dc0e6bc3a41eef55a85b11d02a5b0e1c8c4f0f79900de4f0d93"
+        },
+        "ip": {
+          "bytes": 105,
+          "label": "IP-сети TXT",
+          "path": "russian/vk/vk_ip.txt",
+          "sha256": "e7dac82f98bdb731acf49efc7a6f96c2232d3bfc3fcd8675a44ec299f35e50c6"
+        }
+      },
+      "hosts": [
+        "vk.com"
+      ],
+      "id": "service-vk",
+      "name": "ВКонтакте",
+      "region": "russian",
+      "slug": "vk",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "794d0c4a30f49dd902015fe37bc5d3b7bc59ad21e9408eb40ab335835699911f",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/RU-RU/vk/vk.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "97d8792b62b580a12db8d757e36f9b225e29ca1c95319f3494ab35986ba32af5",
+          "url": "https://impdomain.com/services/vk.com"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [
+        "gosuslugi"
+      ],
+      "bat_families": [
+        4
+      ],
+      "category": "Госуслуги",
+      "description": "Государственные услуги и личный кабинет",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 106,
+          "label": "BAT",
+          "path": "russian/gosuslugi/gosuslugi.bat",
+          "sha256": "de8ef1366985adbed515d76b66c658a4a8feaf556405217687379b2eaf9296f5"
+        },
+        "domains": {
+          "bytes": 13,
+          "label": "Домены TXT",
+          "path": "russian/gosuslugi/gosuslugi_domen.txt",
+          "sha256": "b82e7be608b5f771da0abaf4d03448b1b0e0bee325d5ecb37a7d78e483e088e8"
+        },
+        "ip": {
+          "bytes": 32,
+          "label": "IP-сети TXT",
+          "path": "russian/gosuslugi/gosuslugi_ip.txt",
+          "sha256": "6318409e41b0aece21951a451ba923268f20e7ce9a38ef3b984d37643b2eb565"
+        }
+      },
+      "hosts": [
+        "gosuslugi.ru"
+      ],
+      "id": "service-gosuslugi",
+      "name": "Госуслуги",
+      "region": "russian",
+      "slug": "gosuslugi",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "2aabc36761fd3d2516e4afb4e00579649722c4df3a51824e1453896a1274fa92",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/RU-RU/gosuslugi.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "aecaa14ba1395bc4521b01d048fe7c067f7d40ef7768245cfd259ca15c654a18",
+          "url": "https://impdomain.com/services/gosuslugi.ru"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Медиа",
+      "description": "Статьи, видео и каналы авторов",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 55,
+          "label": "BAT",
+          "path": "russian/dzen/dzen.bat",
+          "sha256": "f90f166557ce16dc2aec875779757d915fb391b0ed2e7a41eb4710133326b74b"
+        },
+        "domains": {
+          "bytes": 8,
+          "label": "Домены TXT",
+          "path": "russian/dzen/dzen_domen.txt",
+          "sha256": "ce775ae5d34f2d9baa68186382b53a4085abb7ff0c585167368d8d29f1ad5645"
+        },
+        "ip": {
+          "bytes": 18,
+          "label": "IP-сети TXT",
+          "path": "russian/dzen/dzen_ip.txt",
+          "sha256": "79e2b7731ec017bb94afb980e23e28f8af5c42377e0b9997b930b963676ea71e"
+        }
+      },
+      "hosts": [
+        "dzen.ru"
+      ],
+      "id": "service-dzen",
+      "name": "Дзен",
+      "region": "russian",
+      "slug": "dzen",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "576ae043b79f9decc056a86585d462eee0df0e25350818456ad49a50d352b266",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/RU-RU/dzen.ru.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "778caa934e2b587bae4d06fd5708a1454ee4db7917cfe3dd7343e2943e173549",
+          "url": "https://impdomain.com/services/dzen.ru"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [
+        "ivi"
+      ],
+      "bat_families": [
+        4
+      ],
+      "category": "Видео",
+      "description": "Онлайн-кинотеатр",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 100,
+          "label": "BAT",
+          "path": "russian/ivi/ivi.bat",
+          "sha256": "2e30f113e7388307794033868f2872c21183b93dac2e57f725188aca841b5464"
+        },
+        "domains": {
+          "bytes": 7,
+          "label": "Домены TXT",
+          "path": "russian/ivi/ivi_domen.txt",
+          "sha256": "7427e51256ea743906d7a38779a508fdc6063d6f4e3c4b1ecdaecb64d8ca0d25"
+        },
+        "ip": {
+          "bytes": 30,
+          "label": "IP-сети TXT",
+          "path": "russian/ivi/ivi_ip.txt",
+          "sha256": "5fe172118045aa6d5e2220a581e6931ccf198642b8623f76e11417fa3bd0c36d"
+        }
+      },
+      "hosts": [
+        "ivi.ru"
+      ],
+      "id": "service-ivi",
+      "name": "Иви",
+      "region": "russian",
+      "slug": "ivi",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "db6f7bd385e1d754cd60601a6e8c6a5df1a1b38e6bf9c03a56faae921ff25f12",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/RU-RU/ivi.ru.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "3aef1799ae92db653c8d5f8caa3aba6342a9d3602762e4ed5cf0b3a74c04ac17",
+          "url": "https://impdomain.com/services/ivi.ru"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Видео",
+      "description": "Фильмы, сериалы и оценки",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 54,
+          "label": "BAT",
+          "path": "russian/kinopoisk/kinopoisk.bat",
+          "sha256": "364f8bf5a11cdc1803072e1847f37d56461f3f0e54bb7af18d44911b8a9c9e2c"
+        },
+        "domains": {
+          "bytes": 13,
+          "label": "Домены TXT",
+          "path": "russian/kinopoisk/kinopoisk_domen.txt",
+          "sha256": "8081cc4e22cef3fcd100a5211ea8beaf99a7aa9cfef9ff529f6756e5b87cc460"
+        },
+        "ip": {
+          "bytes": 17,
+          "label": "IP-сети TXT",
+          "path": "russian/kinopoisk/kinopoisk_ip.txt",
+          "sha256": "a0176747271415b7581adba3a1ab88d2f3726305c6e8564ebc9e85868f832a1f"
+        }
+      },
+      "hosts": [
+        "kinopoisk.ru"
+      ],
+      "id": "service-kinopoisk",
+      "name": "Кинопоиск",
+      "region": "russian",
+      "slug": "kinopoisk",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "2e4ef78dfcf1043e687fbd1bdd5b7a5a7b131cc17b98b4eb841b4234b502d681",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/RU-RU/kinopoisk.ru.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "8b2330678a63406f65324ef7fc237acd4c66ed07eec4b9309703eb0f835a8542",
+          "url": "https://impdomain.com/services/kinopoisk.ru"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Госуслуги",
+      "description": "Информация и сервисы МВД",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 104,
+          "label": "BAT",
+          "path": "russian/mvd/mvd.bat",
+          "sha256": "2fddea0c70221971b482bf00fd4d2e77cf41c4d92ba8e7d1e4314e137c00adb7"
+        },
+        "domains": {
+          "bytes": 19,
+          "label": "Домены TXT",
+          "path": "russian/mvd/mvd_domen.txt",
+          "sha256": "30dc44423fd6906a64db34fec2b4092d4c35af08a09927f3541be0d69afba9a9"
+        },
+        "ip": {
+          "bytes": 30,
+          "label": "IP-сети TXT",
+          "path": "russian/mvd/mvd_ip.txt",
+          "sha256": "11617cfd4eae607c32235570dafaaafc5dc7095164dcfdef8e42d0615761c2cf"
+        }
+      },
+      "hosts": [
+        "xn--b1aew.xn--p1ai"
+      ],
+      "id": "service-mvd",
+      "name": "МВД России",
+      "region": "russian",
+      "slug": "mvd",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "e8690e31ffc333eb77e59edc97f2aca6e610c5446fa4a2e40028444d3926639a",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/RU-RU/%D0%BC%D0%B2%D0%B4.%D1%80%D1%84.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "75e1853404f5c50756c432ed28c50244b899b6f8e6242ddc79d65fa3a05845a6",
+          "url": "https://impdomain.com/services/%D0%BC%D0%B2%D0%B4.%D1%80%D1%84"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [
+        "мос ру"
+      ],
+      "bat_families": [
+        4
+      ],
+      "category": "Госуслуги",
+      "description": "Городские услуги Москвы",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 55,
+          "label": "BAT",
+          "path": "russian/mos/mos.bat",
+          "sha256": "94e0dcbf750286599b1fd4282a6dbfb00a40633f2da34abd1d472ef087561573"
+        },
+        "domains": {
+          "bytes": 7,
+          "label": "Домены TXT",
+          "path": "russian/mos/mos_domen.txt",
+          "sha256": "d9471d338947129a2ae34e5542c418ca10a3e25c2c42e7e58b89933177af2661"
+        },
+        "ip": {
+          "bytes": 18,
+          "label": "IP-сети TXT",
+          "path": "russian/mos/mos_ip.txt",
+          "sha256": "6faa5d5ebe055b0f4ace281e1b7d740d70fd9b8029a5b981aed6610d615c6fc3"
+        }
+      },
+      "hosts": [
+        "mos.ru"
+      ],
+      "id": "service-mos",
+      "name": "Мос.ру",
+      "region": "russian",
+      "slug": "mos",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "5957b72cb4df61eb942744fd9372664e5539f38509c9c1d2219bf03006eda321",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/RU-RU/mos.ru.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "81c7de02d16e726e19f1c128c548d47d8ce634c5a60c64c4d5e51c7a15556549",
+          "url": "https://impdomain.com/services/mos.ru"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [
+        "ок"
+      ],
+      "bat_families": [
+        4
+      ],
+      "category": "Общение",
+      "description": "Знакомые, группы и сообщения",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 270,
+          "label": "BAT",
+          "path": "russian/ok/ok.bat",
+          "sha256": "c18d6fe70edfcfd4eda9aaffd7a7d7765c7e5a06fa5be8b4a5b4f556e894427f"
+        },
+        "domains": {
+          "bytes": 6,
+          "label": "Домены TXT",
+          "path": "russian/ok/ok_domen.txt",
+          "sha256": "fffec445105855726a4eb2fb1ab38404d36248ab375b39606d9a47c28698572e"
+        },
+        "ip": {
+          "bytes": 85,
+          "label": "IP-сети TXT",
+          "path": "russian/ok/ok_ip.txt",
+          "sha256": "98536cd0bb365909882515a7d2793c125bce9e4a9b18f6d9f446df121d720847"
+        }
+      },
+      "hosts": [
+        "ok.ru"
+      ],
+      "id": "service-ok",
+      "name": "Одноклассники",
+      "region": "russian",
+      "slug": "ok",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "151345d7730e0aa35232b42acc7871f04fcbc187dd1048088332173bf60fa0a9",
+          "url": "https://rockbl.info/resolve/?format=bat&data=ip4&domains=ok.ru"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "60db9283c31382a67584f3efa0f3fd2861491806c6cb53254e4f97f98caf43b6",
+          "url": "https://impdomain.com/services/ok.ru"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [
+        "мейл"
+      ],
+      "bat_families": [
+        4
+      ],
+      "category": "Общение",
+      "description": "Электронная почта Mail",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 160,
+          "label": "BAT",
+          "path": "russian/mail/mail.bat",
+          "sha256": "1a0c11bc106717196f298f961038ccd09c023337f8b042bcfa2ba2956dc1969e"
+        },
+        "domains": {
+          "bytes": 8,
+          "label": "Домены TXT",
+          "path": "russian/mail/mail_domen.txt",
+          "sha256": "400acaef9f47268aa483289d631ce15ecc88bf95c1c522b21715c93af44aef39"
+        },
+        "ip": {
+          "bytes": 49,
+          "label": "IP-сети TXT",
+          "path": "russian/mail/mail_ip.txt",
+          "sha256": "f32a87dae982262fd96380e44c3446583650633dcc6d585eaffc0c014fe99c5b"
+        }
+      },
+      "hosts": [
+        "mail.ru"
+      ],
+      "id": "service-mail",
+      "name": "Почта Mail",
+      "region": "russian",
+      "slug": "mail",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "93d901ec33041691e24a2b44ff4785ce425bfa443c925dfff4da182a6053d11b",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/RU-RU/mail.ru.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "b87b61ed1743cbe082f991cef589aae6ea074be793f8ec43a6e0ef2da4e6ecb5",
+          "url": "https://impdomain.com/services/mail.ru"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [
+        "ржд"
+      ],
+      "bat_families": [
+        4
+      ],
+      "category": "Транспорт",
+      "description": "Железнодорожные билеты и расписание",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 784,
+          "label": "BAT",
+          "path": "russian/rzd/rzd.bat",
+          "sha256": "70075da4d3449e042e34fee8d3b4d8c9bc5ffa41f8493a301fea783092cd4bb5"
+        },
+        "domains": {
+          "bytes": 7,
+          "label": "Домены TXT",
+          "path": "russian/rzd/rzd_domen.txt",
+          "sha256": "50facb0955f4b4b9e5c00170433ed5c9fabee6b7bf2f6c96a2ef5a9af5466f16"
+        },
+        "ip": {
+          "bytes": 266,
+          "label": "IP-сети TXT",
+          "path": "russian/rzd/rzd_ip.txt",
+          "sha256": "7c1965ca19c8ed23b22c3080f99b11c3b4430dce1fe2d91fd219ebcd8a4a8607"
+        }
+      },
+      "hosts": [
+        "rzd.ru"
+      ],
+      "id": "service-rzd",
+      "name": "РЖД",
+      "region": "russian",
+      "slug": "rzd",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "64a0a5a43b22190c30b69965af379653a297a4a5ba23ea67693c385228670f85",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/RU-RU/rzd.ru.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "ab256403e9916b0c4c2f423343138fddb0e63543fd495efcbeb9af58bde7e21d",
+          "url": "https://impdomain.com/services/rzd.ru"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Госуслуги",
+      "description": "Сведения о недвижимости",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 55,
+          "label": "BAT",
+          "path": "russian/rosreestr/rosreestr.bat",
+          "sha256": "b3ea26697250fa1582935e265a5f03fbaf621d3fdbbbe988103d7393f88390a4"
+        },
+        "domains": {
+          "bytes": 17,
+          "label": "Домены TXT",
+          "path": "russian/rosreestr/rosreestr_domen.txt",
+          "sha256": "9a086c8f5a4a235c8e41d8e2fd90cfb63ad934ca8b56febadeba53db9c8750b8"
+        },
+        "ip": {
+          "bytes": 18,
+          "label": "IP-сети TXT",
+          "path": "russian/rosreestr/rosreestr_ip.txt",
+          "sha256": "174d1e9a0b53cbd6c1fe38b621ff142d114aa79816c42ee1d133b440d0396017"
+        }
+      },
+      "hosts": [
+        "rosreestr.gov.ru"
+      ],
+      "id": "service-rosreestr",
+      "name": "Росреестр",
+      "region": "russian",
+      "slug": "rosreestr",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "ca794064db254b8472187d129b5f894f66653e91c8324ec50d4a78fa79d0ee1e",
+          "url": "https://rockbl.info/resolve/?format=bat&data=ip4&domains=rosreestr.gov.ru"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "789993ce183edc63513dc11106c67743850a072f40a07f5e41d6e823b76c5c61",
+          "url": "https://impdomain.com/services/rosreestr.gov.ru"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Видео",
+      "description": "Эфиры и передачи ВГТРК",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 56,
+          "label": "BAT",
+          "path": "russian/smotrim/smotrim.bat",
+          "sha256": "018cfec7f7031f206de076bc9e7282983c50ad4c7071832c3d9df8ffce6e44cf"
+        },
+        "domains": {
+          "bytes": 11,
+          "label": "Домены TXT",
+          "path": "russian/smotrim/smotrim_domen.txt",
+          "sha256": "fdbbad4eb92de1286e263bfaedaa13b9b4a80d2205c4cf323540aaa141e4c33f"
+        },
+        "ip": {
+          "bytes": 19,
+          "label": "IP-сети TXT",
+          "path": "russian/smotrim/smotrim_ip.txt",
+          "sha256": "0bcb8c584947de33d019a5b240c43b5f9a2b5e250bc2eaa7808cbcfc77b542ae"
+        }
+      },
+      "hosts": [
+        "smotrim.ru"
+      ],
+      "id": "service-smotrim",
+      "name": "Смотрим",
+      "region": "russian",
+      "slug": "smotrim",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "d52880a9cec7621c91ed800a8f5962efd47b624df08da0cefbeaf226c8d68ddb",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/RU-RU/smotrim.ru.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "0a17cf52852e7324d9b7da7f2681871a7fa820e02de6661835e365a6c5b0a717",
+          "url": "https://impdomain.com/services/smotrim.ru"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Госуслуги",
+      "description": "Пенсии, пособия и сервисы СФР",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 54,
+          "label": "BAT",
+          "path": "russian/sfr/sfr.bat",
+          "sha256": "82eb9a4d2fd677489bd346c17e667e6896063fbd539e5bce79fc9f542a82e190"
+        },
+        "domains": {
+          "bytes": 11,
+          "label": "Домены TXT",
+          "path": "russian/sfr/sfr_domen.txt",
+          "sha256": "8c006d566570f22388e8e054553fc94a941c8ccf6801e8c291bdb901b60259c7"
+        },
+        "ip": {
+          "bytes": 17,
+          "label": "IP-сети TXT",
+          "path": "russian/sfr/sfr_ip.txt",
+          "sha256": "264e4fe7576c2e0c2b58f50616a4c31976fc7c042bd20bd79ce5ba683210427c"
+        }
+      },
+      "hosts": [
+        "sfr.gov.ru"
+      ],
+      "id": "service-sfr",
+      "name": "Социальный фонд России (СФР)",
+      "region": "russian",
+      "slug": "sfr",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "69b5b60d7546fd61c07987b44611e4710a1f2d4af03a04ce297c66923b7494ed",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/RU-RU/sfr.gov.ru.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "9049c3e7699acb07cc1775277a081898ed00c10c401285a2a6426dccd22a37da",
+          "url": "https://impdomain.com/services/sfr.gov.ru"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [
+        "фнс"
+      ],
+      "bat_families": [
+        4
+      ],
+      "category": "Госуслуги",
+      "description": "Налоги и личный кабинет ФНС",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 55,
+          "label": "BAT",
+          "path": "russian/nalog/nalog.bat",
+          "sha256": "845ff3fba1e7c33937cbbf3a84d231ec1f58fe2e27ef5be34d640835d05772ad"
+        },
+        "domains": {
+          "bytes": 9,
+          "label": "Домены TXT",
+          "path": "russian/nalog/nalog_domen.txt",
+          "sha256": "635fd59a962533a9f88e5d6b457db71550ca5b8d2fabae044fff9d3e0b3e6e7f"
+        },
+        "ip": {
+          "bytes": 18,
+          "label": "IP-сети TXT",
+          "path": "russian/nalog/nalog_ip.txt",
+          "sha256": "a45a28429dea300c23b46981d9f8d5c52775b89a1475793da6480ce1768a9896"
+        }
+      },
+      "hosts": [
+        "nalog.ru"
+      ],
+      "id": "service-nalog",
+      "name": "ФНС России",
+      "region": "russian",
+      "slug": "nalog",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "e19d8555727d63e0d93a5073d002f4f418809540e7340cd08e04446e81193b53",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/RU-RU/nalog.ru.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "d367d2f73ec12ff17c90e8d2bae03cb8c55b27181f2bf43157addd148259a3ec",
+          "url": "https://impdomain.com/services/nalog.ru"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [
+        "yandex"
+      ],
+      "bat_families": [
+        4
+      ],
+      "category": "Работа",
+      "description": "Поиск и веб-сервисы Яндекса",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 157,
+          "label": "BAT",
+          "path": "russian/yandex/yandex.bat",
+          "sha256": "982bd5d800e1e578db763c087fa4c81a9f407ff2d03183fbb718bf846b6a45fd"
+        },
+        "domains": {
+          "bytes": 10,
+          "label": "Домены TXT",
+          "path": "russian/yandex/yandex_domen.txt",
+          "sha256": "5385cc8e10097fa30757e6c9ca5e3e394b2c5f7e103d586f6a251c5a56e5fc85"
+        },
+        "ip": {
+          "bytes": 46,
+          "label": "IP-сети TXT",
+          "path": "russian/yandex/yandex_ip.txt",
+          "sha256": "97e2c7eed080f8989acf85f36b45d1e0b684bda8440444ffa1fbfd0a04f32dc3"
+        }
+      },
+      "hosts": [
+        "yandex.ru"
+      ],
+      "id": "service-yandex",
+      "name": "Яндекс",
+      "region": "russian",
+      "slug": "yandex",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "c69b00b3575dd325816116670826f06c906b7e9c7a004cdaeee2dc449c4d7aef",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/RU-RU/yandex.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "8b2330678a63406f65324ef7fc237acd4c66ed07eec4b9309703eb0f835a8542",
+          "url": "https://impdomain.com/services/yandex.ru"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Сети",
+      "description": "Сайт и поддержка Keenetic",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 158,
+          "label": "BAT",
+          "path": "russian/keenetic/keenetic.bat",
+          "sha256": "a4333776925848d74525f4dc5e02e55918c5ed070d85019254fde0a4bcfc2935"
+        },
+        "domains": {
+          "bytes": 12,
+          "label": "Домены TXT",
+          "path": "russian/keenetic/keenetic_domen.txt",
+          "sha256": "d813db216e6001cf9bf086e8aa192bfc2f4620c16d1eabf733b2002af7e872b9"
+        },
+        "ip": {
+          "bytes": 47,
+          "label": "IP-сети TXT",
+          "path": "russian/keenetic/keenetic_ip.txt",
+          "sha256": "634fb5c6ace14157404b379ac2b59c3b5a68d05061d081afee1420632ab62c86"
+        }
+      },
+      "hosts": [
+        "keenetic.ru"
+      ],
+      "id": "service-keenetic",
+      "name": "Keenetic",
+      "region": "russian",
+      "slug": "keenetic",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "6285834971589489702c3368e74da357e52aaf78407931fdf99e518ca332fe3a",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/RU-RU/keenetic.ru.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "57278a04b37e6fb7a2af9813f65f3f001c6771f6372576a6fffa8f88a80e6524",
+          "url": "https://impdomain.com/services/keenetic.ru"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Видео",
+      "description": "Фильмы, сериалы и телеканалы",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 55,
+          "label": "BAT",
+          "path": "russian/kion/kion.bat",
+          "sha256": "291a8c2d3a20165572dac2afa1b361e23c6beee05e1010dce9302b8e3bef9de4"
+        },
+        "domains": {
+          "bytes": 8,
+          "label": "Домены TXT",
+          "path": "russian/kion/kion_domen.txt",
+          "sha256": "c3522441df766853254586a192dfadfad15fd7faeebb5a1cee7b73891a3078ca"
+        },
+        "ip": {
+          "bytes": 18,
+          "label": "IP-сети TXT",
+          "path": "russian/kion/kion_ip.txt",
+          "sha256": "dffe7bd96298ce5922dd9f7398f367baa62de8fd54ec4ace74079d0c93d35fcb"
+        }
+      },
+      "hosts": [
+        "kion.ru"
+      ],
+      "id": "service-kion",
+      "name": "KION",
+      "region": "russian",
+      "slug": "kion",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "e588c661155a1030f4afb16ad652ff1ee1d76cba36008068e2afbb1653e559d1",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/RU-RU/kion.ru.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "e00a636f5cc6abf2448bc1593c1eb90116ea4fd79c5ee251454a47035c4138ad",
+          "url": "https://impdomain.com/services/kion.ru"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Видео",
+      "description": "Онлайн-кинотеатр и трансляции",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 56,
+          "label": "BAT",
+          "path": "russian/okko/okko.bat",
+          "sha256": "150f2e0b81d09feff8d9772855249fc52714cfbec06caf7967b2ea5358886983"
+        },
+        "domains": {
+          "bytes": 8,
+          "label": "Домены TXT",
+          "path": "russian/okko/okko_domen.txt",
+          "sha256": "7e4efeb161da15f443aee0b360f4a714bc0eef7a05834c32b10774e463f9dec0"
+        },
+        "ip": {
+          "bytes": 19,
+          "label": "IP-сети TXT",
+          "path": "russian/okko/okko_ip.txt",
+          "sha256": "7daf4895639e131ca26e1c2df9bffd96b6841001c59218eb83c1b8778d216dbc"
+        }
+      },
+      "hosts": [
+        "okko.ru"
+      ],
+      "id": "service-okko",
+      "name": "Okko",
+      "region": "russian",
+      "slug": "okko",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "5783df515a1050753ca387f3399f2fce188c5726f38d51d3f347d8af4cb53f9d",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/RU-RU/okko.ru.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "16c7efa75f378e3bde6acdf3da73792677711a88017a7609d7c2d70d240435fd",
+          "url": "https://impdomain.com/services/okko.ru"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Видео",
+      "description": "Сериалы, фильмы и передачи",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 110,
+          "label": "BAT",
+          "path": "russian/premier/premier.bat",
+          "sha256": "a0455b8b7202eb0c422531b1aae2cd2d1e4d69dc3cc82b7559d5bc3e0080f1e0"
+        },
+        "domains": {
+          "bytes": 12,
+          "label": "Домены TXT",
+          "path": "russian/premier/premier_domen.txt",
+          "sha256": "cb2b27862f2b506d54cebe03ca976789f09b4a751016c5d8e7f58b7f32ddbc1b"
+        },
+        "ip": {
+          "bytes": 36,
+          "label": "IP-сети TXT",
+          "path": "russian/premier/premier_ip.txt",
+          "sha256": "bdb21e217d11575c6e3ec9cd9ee2f5647be5d2fc36165a31d05e0e9d4c0f335a"
+        }
+      },
+      "hosts": [
+        "premier.one"
+      ],
+      "id": "service-premier",
+      "name": "PREMIER",
+      "region": "russian",
+      "slug": "premier",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "b9e0ac999f5ff6fa84c82a20767c8ce8e813453dafabb1af5319603a506f21fc",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/RU-RU/premiere.one.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "cb792ff515b424a071fd0681955e1dfa7ddc550b2f27b4b242f1ca97712c4bb7",
+          "url": "https://impdomain.com/services/premiere.one"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Сети",
+      "description": "Сайт и сервисы RockBlack",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 51,
+          "label": "BAT",
+          "path": "russian/rockblack/rockblack.bat",
+          "sha256": "c7392fe596d2d7e243291fa7430de6c0d6433da1ddf23d3f984e07d03f849ee0"
+        },
+        "domains": {
+          "bytes": 13,
+          "label": "Домены TXT",
+          "path": "russian/rockblack/rockblack_domen.txt",
+          "sha256": "56270316650a2ed18214bac85064cc6ded7c05837a341ff822d1ebb365f87680"
+        },
+        "ip": {
+          "bytes": 14,
+          "label": "IP-сети TXT",
+          "path": "russian/rockblack/rockblack_ip.txt",
+          "sha256": "93bf6633c0b447641cd639b2f2661e63518755921b27401f8df850425b3ac585"
+        }
+      },
+      "hosts": [
+        "rockblack.su"
+      ],
+      "id": "service-rockblack",
+      "name": "RockBlack",
+      "region": "russian",
+      "slug": "rockblack",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "718cc1c115a925f19ab42f49864aea34924c818e6d16b4d1bc8966f5aa6e0c9e",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/RU-RU/rockblack.su.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "c7392fe596d2d7e243291fa7430de6c0d6433da1ddf23d3f984e07d03f849ee0",
+          "url": "https://impdomain.com/services/rockblack.su"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [
+        "рутуб"
+      ],
+      "bat_families": [
+        4
+      ],
+      "category": "Видео",
+      "description": "Видео, эфиры и каналы",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 111,
+          "label": "BAT",
+          "path": "russian/rutube/RUTUBE.bat",
+          "sha256": "f8c653d6cdd0304996e30b72983feb59b5da5a89a163c633a79ad1320fbe2478"
+        },
+        "domains": {
+          "bytes": 10,
+          "label": "Домены TXT",
+          "path": "russian/rutube/RUTUBE_domen.txt",
+          "sha256": "8c9884c57fa4cebd2c498bc9e137b4604eec808d8b71d6783eb90b126d4b25bf"
+        },
+        "ip": {
+          "bytes": 37,
+          "label": "IP-сети TXT",
+          "path": "russian/rutube/RUTUBE_ip.txt",
+          "sha256": "428486c52a7fc4b9bb8a40e2322e030d6a255423f19944fc5b14a7aeb1183a5d"
+        }
+      },
+      "hosts": [
+        "rutube.ru"
+      ],
+      "id": "service-rutube",
+      "name": "RUTUBE",
+      "region": "russian",
+      "slug": "rutube",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "e91ce4d8fcd258c2130577140831483b3f639078e1cec6654562861730f2f212",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/RU-RU/rutube/rutube.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "e43aedb0e9471864986d8a3eea0d075489e0b9e9804225b8d4ac3bdcaf7b45f1",
+          "url": "https://impdomain.com/services/rutube.ru"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Видео",
+      "description": "Фильмы, сериалы и телеканалы",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 56,
+          "label": "BAT",
+          "path": "russian/viju/viju.bat",
+          "sha256": "bf2038d3bfa3624c947c6f8eb64ae21334c2abd821d4bfbc07b4500543072eb7"
+        },
+        "domains": {
+          "bytes": 8,
+          "label": "Домены TXT",
+          "path": "russian/viju/viju_domen.txt",
+          "sha256": "2b08d47da1f689fd9825e1c7e48bee828cf00b3b5d17325302e93059283d2142"
+        },
+        "ip": {
+          "bytes": 19,
+          "label": "IP-сети TXT",
+          "path": "russian/viju/viju_ip.txt",
+          "sha256": "f94d65022d84d3af2bc2b9e9a83014148d2cc8d0e8415ff35e2ac2fa1e85cc92"
+        }
+      },
+      "hosts": [
+        "viju.ru"
+      ],
+      "id": "service-viju",
+      "name": "viju",
+      "region": "russian",
+      "slug": "viju",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "8ab566cc5ca0311593acc8416db632b7d58a6c139ee7ce162f78ae9602689ab5",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/RU-RU/viju.ru.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "05be6112489d1664350c792c3b49b2659e1f599d64c9d6585fc318087ffc24ac",
+          "url": "https://impdomain.com/services/viju.ru"
+        }
+      ],
+      "updated": "2026-12-07"
+    },
+    {
+      "aliases": [],
+      "bat_families": [
+        4
+      ],
+      "category": "Видео",
+      "description": "Онлайн-кинотеатр и телевидение",
+      "families": [
+        4
+      ],
+      "files": {
+        "bat": {
+          "bytes": 446,
+          "label": "BAT",
+          "path": "russian/wink/wink.bat",
+          "sha256": "d1516eb8d364354c9a54f9be01aaaf1ec90f4c44b93d733f912cab4ab4b63704"
+        },
+        "domains": {
+          "bytes": 19,
+          "label": "Домены TXT",
+          "path": "russian/wink/wink_domen.txt",
+          "sha256": "6e5b7b9890825a7eb8b0fd4ae708cae0f09095e02731da13a02195a018e0f7fd"
+        },
+        "ip": {
+          "bytes": 150,
+          "label": "IP-сети TXT",
+          "path": "russian/wink/wink_ip.txt",
+          "sha256": "79c8ca0af9e239ba1230a5bf0c5b69d49795a755e7b374a605f98ee3cff2ab5c"
+        }
+      },
+      "hosts": [
+        "wink.rt.ru",
+        "wink.ru"
+      ],
+      "id": "service-wink",
+      "name": "Wink",
+      "region": "russian",
+      "slug": "wink",
+      "sources": [
+        {
+          "provider": "rockblack",
+          "sha256": "05d8e102851940983a3fb0ef0335bad3d9c18431e35b9586752f2e542cf4776a",
+          "url": "https://raw.githubusercontent.com/RockBlack-VPN/ip-address/ea48594f9a3a9ab2df62d454f897b5f69c373ba2/RU-RU/wink.ru.bat"
+        },
+        {
+          "provider": "impdomain",
+          "sha256": "eb71efc0cd1b7c8b870182f500b627ac0fdcbcdb4b12ab50eb66f55a43376af4",
+          "url": "https://impdomain.com/services/wink.ru"
+        }
+      ],
+      "updated": "2026-12-07"
+    }
+  ],
+  "version": "8874635b91aea5a7"
+}

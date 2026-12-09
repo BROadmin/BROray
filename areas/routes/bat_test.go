@@ -132,9 +132,13 @@ func TestRunningConfigParser(t *testing.T) {
 func TestPinnedCatalogSourcesParse(t *testing.T) {
 	for _, b := range builtins {
 		for _, f := range b.Files {
-			data, err := readCloneFile(b.Directory, f.Name)
-			if err != nil {
-				t.Skipf("clone unavailable: %v", err)
+			data := []byte(b.EmbeddedBAT)
+			if b.EmbeddedBAT == "" {
+				var err error
+				data, err = readCloneFile(b.Directory, f.Name)
+				if err != nil {
+					t.Skipf("clone unavailable: %v", err)
+				}
 			}
 			if sha256Hex(data) != f.SHA256 || len(data) != f.Size {
 				t.Fatalf("%s/%s does not match the pinned digest", b.Directory, f.Name)
@@ -153,8 +157,8 @@ func TestPinnedCatalogSourcesParse(t *testing.T) {
 			}
 		}
 	}
-	if len(builtins) != 12 {
-		t.Fatalf("%d built-in bundles", len(builtins))
+	if len(builtins) != approvedBATCount {
+		t.Fatalf("%d built-in bundles, want %d", len(builtins), approvedBATCount)
 	}
 	// one alphabetical list
 	for i := 1; i < len(builtins); i++ {

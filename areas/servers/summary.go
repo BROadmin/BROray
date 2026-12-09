@@ -142,6 +142,9 @@ func (s *svc) summary(ctx context.Context) (map[string]any, error) {
 			"active":        rec["id"] == active, "quality": q, "connectionSupport": support,
 			"importWarnings": presentedImportWarnings(rec["importWarnings"]),
 		}
+		if description := asString(rec["serverDescription"]); description != "" {
+			row["serverDescription"] = description
+		}
 		rows = append(rows, row)
 		if k, err := CanonicalKey(rec); err == nil {
 			keys[k] = append(keys[k], row)

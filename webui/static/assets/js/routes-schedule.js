@@ -6,12 +6,14 @@
     var CHECK_URL = "/api/routes/catalog-check.cgi";
     var IDLE_REFRESH_MS = 60000;
     var RUNNING_REFRESH_MS = 2000;
+    var STATUS_TIMEOUT_MS = 8000;
     var DUE_REFRESH_MS = 5000;
     var view = null;
     var saving = false;
     var timer = null;
     var wasRunning = false;
     var unconfirmed = false;
+    var statusUnavailable = false;
     var generation = 0;
     var readSerial = 0;
     var uncertainField = null;
@@ -29,6 +31,8 @@
     var RESULT_TEXT = {
         no_changes: "Новых версий нет",
         updates_found: "Найдены обновления",
+        deferred: "Проверка отложена",
+        interrupted: "Проверка прервана",
         failed: "Ошибка проверки"
     };
 
@@ -46,6 +50,13 @@
 
     function request(url, options) {
         return window.BROrayUI.apiRequest(url, options || {}).then(unwrap);
+    }
+
+    function readSchedule() {
+        var controller = new AbortController();
+        var deadline = window.setTimeout(function () { controller.abort(); }, STATUS_TIMEOUT_MS);
+        return request(SCHEDULE_URL, {method: "GET", credentials: "same-origin", signal: controller.signal})
+            .finally(function () { window.clearTimeout(deadline); });
     }
 
     function post(url, body) {
@@ -82,7 +93,7 @@
         var enabled;
         var result;
         var resultNode = byId("routes-schedule-result");
-        var blocked = saving || unconfirmed || !validSettings(view);
+        var blocked = saving || unconfirmed || statusUnavailable || !validSettings(view);
         var busy = blocked || !view || view.running === true;
         if (!view) return;
         enabled = Number(view.intervalHours || 0) > 0;
@@ -108,12 +119,14 @@
 
         result = view.lastMessage || "Результатов проверки пока нет.";
         if (view.running) result = "Проверка обновлений выполняется. Карточки наборов обновятся после её завершения.";
+        if (statusUnavailable) result = "Состояние проверки временно недоступно. Запрос состояния повторится автоматически.";
         if (saving) result = "Сохранение настройки…";
         else if (unconfirmed || !validSettings(view)) result = "Настройки не подтверждены. Ожидается обновление состояния; повторное сохранение заблокировано.";
         resultNode.textContent = result;
         resultNode.classList.toggle("is-error", !view.running && view.lastResult === "failed");
 
-        if (view.running) setBadge("Проверка…", "status-loading");
+        if (statusUnavailable) setBadge("Уточняем состояние", "status-badge-neutral");
+        else if (view.running) setBadge("Проверка…", "status-loading");
         else if (!enabled) setBadge("Выключена", "status-badge-neutral");
         else if (view.automationPaused) setBadge("Приостановлена", "status-badge-warning");
         else setBadge(view.autoApply ? "Автоустановка " + intervalText(view.intervalHours) : "Проверка " + intervalText(view.intervalHours), "status-badge-success");
@@ -145,7 +158,7 @@
 
     function schedule() {
         if (timer) window.clearTimeout(timer);
-        timer = window.setTimeout(load, view && view.running ? RUNNING_REFRESH_MS
+        timer = window.setTimeout(load, statusUnavailable || (view && view.running) ? RUNNING_REFRESH_MS
             : checkImminent() ? DUE_REFRESH_MS : IDLE_REFRESH_MS);
     }
 
@@ -153,6 +166,7 @@
         var finished = data && data.running !== true &&
             (wasRunning || Boolean(view && view.lastCheckAt !== data.lastCheckAt && view.lastCheckAt !== undefined));
         view = data;
+        statusUnavailable = false;
         unconfirmed = !validSettings(data);
         if (!unconfirmed && uncertainField) { delete dirty[uncertainField]; uncertainField = null; }
         wasRunning = Boolean(data && data.running);
@@ -164,18 +178,21 @@
         if (document.hidden) { schedule(); return Promise.resolve(); }
         var serial = ++readSerial;
         var startedGeneration = generation;
-        return request(SCHEDULE_URL, {method: "GET", credentials: "same-origin"})
+        return readSchedule()
             .then(function (data) { if (serial === readSerial && startedGeneration === generation && !saving) apply(data); })
             .catch(function (error) {
-                if (!view) setBadge("Недоступна", "status-badge-danger");
                 if (error && (error.status === 401 || error.code === "AUTH_REQUIRED")) handleError(error);
+                if (serial !== readSerial || startedGeneration !== generation || saving) return;
+                statusUnavailable = true;
+                if (view) render();
+                else setBadge("Уточняем состояние", "status-badge-neutral");
             })
             .then(schedule);
     }
 
     function save(field) {
         var body;
-        if (saving || unconfirmed || !validSettings(view)) { render(); return; }
+        if (saving || unconfirmed || statusUnavailable || !validSettings(view)) { render(); return; }
         if (dirty[field] && dirty[field].base !== view[field]) {
             dirty[field].conflict = true;
             handleError(new Error("Это поле изменилось в другом окне. Черновик сохранён на экране; введите значение заново перед сохранением."));
@@ -194,7 +211,7 @@
         }).catch(function (error) {
             handleError(error);
             uncertainField = field;
-            return request(SCHEDULE_URL, {method:"GET", credentials:"same-origin"}).then(function (data) {
+            return readSchedule().then(function (data) {
                 if (!validSettings(data)) throw new Error("Настройки не подтверждены.");
                 apply(data);
             }).catch(function () { unconfirmed = true; });
@@ -207,7 +224,7 @@
     }
 
     function checkNow() {
-        if (!view || view.running || saving || unconfirmed || !validSettings(view)) return;
+        if (!view || view.running || saving || unconfirmed || statusUnavailable || !validSettings(view)) return;
         var startedGeneration = generation;
         view.running = true;
         render();

@@ -12,6 +12,7 @@ import (
 	"github.com/BROadmin/broray/internal/cgi"
 	"github.com/BROadmin/broray/internal/compat"
 	"github.com/BROadmin/broray/internal/platform"
+	mxray "github.com/BROadmin/broray/modules/xray"
 )
 
 // Waits of xray-control.sh (start/restart: verified PID within 180 s;
@@ -106,6 +107,12 @@ var lifecycleTexts = map[string][2]string{
 	"restart": {"XRAY_RESTART_FAILED", "Xray не был перезапущен."},
 }
 
+var (
+	errMaintenanceRequired = errors.New("XRAY_MAINTENANCE_REQUIRED")
+	errConfigValidation    = errors.New("validate failed")
+	errProcessNotRunning   = errors.New("not running")
+)
+
 // handleLifecycle implements X2–X4: global lock xray:<action>, then the
 // `broray xray <action>` semantics on the supervised process.
 func (s *service) handleLifecycle(c *cgi.Req, action string) (any, error) {
@@ -134,12 +141,13 @@ func (s *service) lifecycle(ctx context.Context, action string) (string, error) 
 	switch action {
 	case "start", "restart", "boot-start":
 		if s.maintenanceBlocksAuto() {
-			return "Xray удалён или требует восстановления. Установите выбранную версию на странице Xray.", errors.New("XRAY_MAINTENANCE_REQUIRED")
+			return "Xray удалён или требует восстановления. Установите выбранную версию на странице Xray.", errMaintenanceRequired
 		}
 		v := s.validate(ctx)
 		if !v.Success {
+			s.d.App.Xray.RecordValidationFailure(action == "boot-start")
 			out, _ := v.Output.(string)
-			return tailLines(out, 30), errors.New("validate failed")
+			return tailLines(out, 30), errConfigValidation
 		}
 		var err error
 		if action == "boot-start" {
@@ -153,7 +161,7 @@ func (s *service) lifecycle(ctx context.Context, action string) (string, error) 
 			return err.Error(), err
 		}
 		if !s.waitRunning(ctx) {
-			return "Процесс Xray не подтверждён после запуска.", errors.New("not running")
+			return "Процесс Xray не подтверждён после запуска.", errProcessNotRunning
 		}
 		return "", nil
 	case "stop":
@@ -236,7 +244,7 @@ func (s *service) ApplyConfig(ctx context.Context, config []byte) error {
 		return &compat.XrayConfigRollback{Restored: restored,
 			Err: fmt.Errorf("XRAY_APPLY_FAILED: Новая конфигурация Xray не запустилась; восстановление не подтверждено. %v", err)}
 	}
-	_ = s.d.App.Xray.Stop(ctx)
+	_ = s.d.App.Xray.StopFor(ctx, mxray.StopConfig)
 	_ = os.Remove(path)
 	return fmt.Errorf("XRAY_APPLY_FAILED: Конфигурация Xray не запустилась. %v", err)
 }

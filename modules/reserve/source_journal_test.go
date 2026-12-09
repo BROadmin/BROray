@@ -218,7 +218,7 @@ func TestSourceJournalForeignFileAfterWithdrawalRetainsRecovery(t *testing.T) {
 	}
 }
 func TestSourceJournalRejectsIncoherentTransition(t *testing.T) {
-	for _, kind := range []string{"enabled-before", "enabled-after", "unknown-enabled", "mix-before", "mix-after", "description-change", "partial-config", "partial-active", "empty-config", "empty-active", "missing-previous-config", "missing-previous-active"} {
+	for _, kind := range []string{"enabled-before", "enabled-after", "unknown-enabled", "description-change", "partial-config", "partial-active", "empty-config", "empty-active", "missing-previous-config", "missing-previous-active"} {
 		t.Run(kind, func(t *testing.T) {
 			f := sourceTransactionFixture(t, "source-withdraw", false)
 			switch kind {
@@ -229,11 +229,6 @@ func TestSourceJournalRejectsIncoherentTransition(t *testing.T) {
 				f.next.Preferences = []byte(`{"enabled":true}`)
 			case "unknown-enabled":
 				f.next.Preferences = []byte(`{"enabled":"false"}`)
-			case "mix-before":
-				f.intent.PreviousDescription = "BROray - mix-auto"
-				f.intent.NextDescription = f.intent.PreviousDescription
-			case "mix-after":
-				f.intent.NextDescription = "BROray - mix-auto"
 			case "description-change":
 				f.intent.NextDescription = "Different description"
 			case "partial-config":
@@ -280,6 +275,22 @@ func TestSourceJournalRejectsIncoherentTransition(t *testing.T) {
 			}
 			f.assertPending(t, false)
 			assertSourceFiles(t, f, f.before)
+		})
+	}
+}
+
+func TestSourceWithdrawalUsesPreferencesWhenServerNameMatchesReserveLabel(t *testing.T) {
+	for _, label := range []string{"BROray - mix", "BROray - mix-auto"} {
+		t.Run(label, func(t *testing.T) {
+			f := sourceTransactionFixture(t, "source-withdraw", false)
+			f.intent.PreviousDescription = label
+			f.intent.PreviousDescriptionLine = `    description "` + label + `"`
+			f.intent.NextDescription = label
+			f.begin(t)
+			got, err := f.j.Read(context.Background())
+			if err != nil || got.Intent != f.intent {
+				t.Fatal("ordinary source transaction did not retain the exact label", err)
+			}
 		})
 	}
 }

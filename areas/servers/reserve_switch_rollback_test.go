@@ -81,7 +81,7 @@ func TestReserveSwitchLiveRollbackRestoresVerifiedPrevious(t *testing.T) {
 			if len(m.state.Samples) != 0 || m.state.ActiveFailures != 0 || m.lastFailure != nil || m.binding == nil || m.binding.snapshot != after {
 				t.Fatal("stale evidence survived rollback")
 			}
-			if _, err := f.e.s.verifyReserveCommit(f.ctx, *m.binding, "BROray - mix-auto"); err != nil {
+			if _, err := f.e.s.verifyReserveCommit(f.ctx, *m.binding, "BROray - mix"); err != nil {
 				t.Fatal("restored composite runtime proof failed", err)
 			}
 		})

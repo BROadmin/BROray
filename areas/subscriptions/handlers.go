@@ -189,7 +189,8 @@ func (s *svc) create(op *compat.Operation, release compat.Release, b map[string]
 	if url == "" || runeLen(url) > 4096 {
 		return nil, false, fail("INVALID_URL", "URL подписки не указан или слишком длинный.")
 	}
-	if _, e := parseURL(url); e != nil {
+	url, e := s.parseSubscriptionInput(url)
+	if e != nil {
 		return nil, false, e
 	}
 	if !ok1 || !ok2 || !ok3 {
@@ -260,8 +261,13 @@ func (s *svc) updateSettings(id string, b map[string]any) (any, error) {
 	if name == "" || runeLen(name) > 128 {
 		return nil, errName
 	}
-	if _, e := parseURL(url); e != nil {
-		return nil, e
+	// Local key revocation must still leave the existing record manageable.
+	if url != old["url"] || happEncryptedVersion(url) == "" {
+		var e *subErr
+		url, e = s.parseSubscriptionInput(url)
+		if e != nil {
+			return nil, e
+		}
 	}
 	enabled, ok1 := boolText(pick("enabled"))
 	auto, ok2 := boolText(pick("autoUpdateEnabled"))

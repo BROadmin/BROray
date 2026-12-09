@@ -1,7 +1,10 @@
 package web
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
+	"io"
 	"io/fs"
 	"mime"
 	"net"
@@ -10,6 +13,8 @@ import (
 	"path"
 	"regexp"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/BROadmin/broray/internal/app"
 	"github.com/BROadmin/broray/internal/cgi"
@@ -41,8 +46,9 @@ type Server struct {
 	NoAuth bool // control socket
 	// Recovery receives authenticated APIs when ordinary areas could not
 	// safely start. It must not expose the normal CGI mutation registry.
-	Recovery http.Handler
-	assets   fs.FS
+	Recovery   http.Handler
+	assets     fs.FS
+	assetETags sync.Map // string asset path -> *assetValidator for immutable embedded bytes
 }
 
 func NewServer(a *app.App, verifier keenetic.CredentialVerifier) *Server {
@@ -134,11 +140,6 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) static(w http.ResponseWriter, r *http.Request, p string) {
 	name := strings.TrimPrefix(p, "/")
-	b, err := fs.ReadFile(s.assets, name)
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
 	ct := mime.TypeByExtension(path.Ext(name))
 	if ct == "" {
 		ct = "application/octet-stream"
@@ -147,6 +148,14 @@ func (s *Server) static(w http.ResponseWriter, r *http.Request, p string) {
 		if !strings.Contains(ct, "charset") {
 			ct += "; charset=utf-8"
 		}
+	}
+	if strings.HasPrefix(name, "assets/") && s.staticAsset(w, r, name, ct) {
+		return
+	}
+	b, err := fs.ReadFile(s.assets, name)
+	if err != nil {
+		http.NotFound(w, r)
+		return
 	}
 	w.Header().Set("Content-Type", ct)
 	if strings.HasPrefix(name, "assets/") {
@@ -157,6 +166,55 @@ func (s *Server) static(w http.ResponseWriter, r *http.Request, p string) {
 		return
 	}
 	_, _ = w.Write(b)
+}
+
+type assetValidator struct {
+	once sync.Once
+	tag  string
+	err  error
+}
+
+func (s *Server) staticAsset(w http.ResponseWriter, r *http.Request, name, contentType string) bool {
+	file, err := s.assets.Open(name)
+	if err != nil {
+		http.NotFound(w, r)
+		return true
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || info.IsDir() {
+		http.NotFound(w, r)
+		return true
+	}
+	reader, ok := file.(io.ReadSeeker)
+	if !ok {
+		return false
+	}
+	value, found := s.assetETags.Load(name)
+	if !found {
+		value, _ = s.assetETags.LoadOrStore(name, &assetValidator{})
+	}
+	validator := value.(*assetValidator)
+	validator.once.Do(func() {
+		hash := sha256.New()
+		if _, validator.err = io.Copy(hash, reader); validator.err != nil {
+			return
+		}
+		if _, validator.err = reader.Seek(0, io.SeekStart); validator.err != nil {
+			return
+		}
+		validator.tag = fmt.Sprintf("\"%x\"", hash.Sum(nil))
+	})
+	if validator.err != nil {
+		s.assetETags.CompareAndDelete(name, validator)
+		http.Error(w, "Asset unavailable", http.StatusInternalServerError)
+		return true
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	w.Header().Set("ETag", validator.tag)
+	http.ServeContent(w, r, name, time.Time{}, reader)
+	return true
 }
 
 // sameOrigin accepts a mutating request only when its Origin (or Referer)

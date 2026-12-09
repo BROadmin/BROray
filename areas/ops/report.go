@@ -188,8 +188,10 @@ func (a *area) reportXray() map[string]any {
 		return out
 	}
 	// The daemon supervises Xray as its own child: the handle is the identity.
-	if a.d.App.Xray.Running() {
-		st := a.d.App.Xray.Status(a.d.Ctx)
+	st, lifecycle := a.d.App.Xray.DiagnosticState()
+	out["lifecycle"] = lifecycle
+	out["wanted"] = st.Wanted
+	if st.Running {
 		out["state"] = "running"
 		out["identity"] = map[string]any{"verified": true, "pid": st.PID, "sameBoot": true, "role": "persistent-xray"}
 		out["complete"], out["errorCode"] = true, nil
@@ -220,6 +222,9 @@ func (a *area) report(ctx context.Context) map[string]any {
 	automation := a.reportAutomation()
 	services := a.reportServices()
 	xr := a.reportXray()
+	if a.d.Svc != nil && a.d.Svc.ServersEffectiveProfile != nil {
+		xr["effectiveProfile"] = a.d.Svc.ServersEffectiveProfile(ctx)
+	}
 	upd := a.reportUpdater()
 	machine, kernel := uname()
 	switch machine {
@@ -333,7 +338,7 @@ func (a *area) report(ctx context.Context) map[string]any {
 		"platform":          platform,
 		"services":          map[string]any{"xray": xr["state"], "scheduler": scheduler, "updater": "unknown"},
 		"serviceDetails":    services,
-		"runtimeDetails":    map[string]any{"xray": xr, "updater": upd, "proxyInterface": a.reportProxyInterface()},
+		"runtimeDetails":    map[string]any{"xray": xr, "updater": upd, "proxyInterface": a.reportProxyInterface(ctx)},
 		"automation":        map[string]any{"paused": snap["automationPaused"], "subscriptionUpdate": automation["subscriptionUpdate"], "serverCheck": automation["serverCheck"], "autoSwitch": automation["autoSwitch"]},
 		"automationDetails": automationDetails,
 		"operations":        append(active, terminal...),
@@ -357,21 +362,13 @@ func (a *area) reportHandler(c *cgi.Req) {
 	cgi.WriteJSON(c.W, 200, rep)
 }
 
-// reportProxyInterface: the managed ProxyN facts from the last keenetic
-// snapshot (3.5.0), incl. whether SOCKS5 UDP is enabled.
-func (a *area) reportProxyInterface() map[string]any {
+func (a *area) reportProxyInterface(ctx context.Context) map[string]any {
+	if a.d.Svc != nil && a.d.Svc.KeeneticDiagnostics != nil {
+		ctx, cancel := context.WithTimeout(ctx, snapshotTimeout)
+		defer cancel()
+		return a.d.Svc.KeeneticDiagnostics(ctx)
+	}
 	out := map[string]any{"interfaceName": nil, "exists": nil, "ownershipConfirmed": nil, "socks5UdpEnabled": nil,
-		"matchesExpected": nil, "capturedAt": nil, "complete": false}
-	snap, ok := a.readSnapshot("keenetic")
-	if !ok {
-		return out
-	}
-	for _, k := range []string{"interfaceName", "exists", "ownershipConfirmed", "socks5UdpEnabled", "matchesExpected"} {
-		out[k] = snap[k]
-	}
-	if s, ok := snap["_snapshot"].(map[string]any); ok {
-		out["capturedAt"] = s["capturedAt"]
-	}
-	out["complete"] = true
+		"matchesExpected": nil, "capturedAt": nil, "complete": false, "errorCode": "proxy_diagnostics_unavailable"}
 	return out
 }

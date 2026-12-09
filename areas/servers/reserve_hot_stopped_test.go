@@ -68,7 +68,7 @@ func TestHotReserveStoppedExit(t *testing.T) {
 				}
 			}
 			before := p.RuntimeSnapshot()
-			description := "BROray - mix-auto"
+			description := "BROray - mix"
 			target := commitFixtureTarget(t, f)
 			fail := tc.rollback
 			d.Svc.KeeneticVerifyInterfaceConfiguration = func(ctx context.Context, want string) (compat.OwnedInterfaceTarget, error) {
@@ -88,7 +88,7 @@ func TestHotReserveStoppedExit(t *testing.T) {
 				if err == nil {
 					description = "BROray - A"
 					if prefs.Enabled {
-						description = "BROray - mix-auto"
+						description = "BROray - mix"
 					}
 				}
 				return err

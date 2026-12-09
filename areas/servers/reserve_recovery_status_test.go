@@ -86,7 +86,7 @@ func TestReserveOnlineRecoveryPreservesTCPAndResumesQueue(t *testing.T) {
 			}
 			defer release()
 			target := commitFixtureTarget(t, f)
-			target.DescriptionLine = `    description "BROray - mix-auto"`
+			target.DescriptionLine = `    description "BROray - mix"`
 			f.e.d.Svc.KeeneticVerifyInterfaceTarget = func(context.Context, string) (compat.OwnedInterfaceTarget, error) { return target, nil }
 			receiptPath := f.e.d.Path("config", "interface.json")
 			receipt := []byte(`{"fixture":"owned-router-receipt"}`)
@@ -107,7 +107,7 @@ func TestReserveOnlineRecoveryPreservesTCPAndResumesQueue(t *testing.T) {
 			}
 			id, err := j.Begin(f.ctx, reserve.TransactionFiles{Config: next.config, Preferences: prefs, Active: []byte(f.backup + "\n")}, reserve.TransactionIntent{
 				Action: "switch", Authority: strings.Repeat("a", 64), InterfaceName: target.Name, Upstream: target.Upstream.String(),
-				PreviousDescription: "BROray - mix-auto", NextDescription: "BROray - mix-auto", PreviousDescriptionLine: target.DescriptionLine,
+				PreviousDescription: "BROray - mix", NextDescription: "BROray - mix", PreviousDescriptionLine: target.DescriptionLine,
 				ReceiptSHA256: compat.SHA256Hex(receipt),
 			})
 			if err != nil {

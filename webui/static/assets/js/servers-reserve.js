@@ -4,7 +4,7 @@
     var dirty = false, draftRevision = null, busy = false, pending = false;
     var unknown = false, receiptError = false, repairBusy = false, sequence = 0, desired = null;
     var offerOperatorRecovery = false;
-    var readinessBusy = false, readinessMessage = "", readinessRequestId = "";
+    var readinessBusy = false, readinessMessage = "", readinessRequestId = "", readinessCompletion = "";
     var readinessURL = "/api/servers/reserve-readiness.cgi";
     var selectionOpen = false, selectionBusy = false;
     var selects = ["reserve-primary", "reserve-backup-1", "reserve-backup-2"];
@@ -147,13 +147,30 @@
         if (!button) return;
         var output = element("reserve-readiness-status");
         var results = element("reserve-readiness-results");
-        button.disabled = readinessBusy || blocked() || !latest.settings.configured;
-        button.setAttribute("aria-busy", String(readinessBusy));
-        output.hidden = !readinessMessage;
-        output.textContent = readinessMessage;
         var report = latest && latest.readiness;
-        var nodes = !unknown && !receiptError && !readinessBusy && report && report.revision === latest.settings.revision &&
-            (!readinessRequestId || readinessRequestId === report.requestId) && Array.isArray(report.nodes) ? report.nodes.slice(0, 3) : [];
+        if (unknown || receiptError || readinessBusy || !report || report.revision !== latest.settings.revision ||
+            readinessRequestId && readinessRequestId !== report.requestId) report = null;
+        var waiting = !!(report && report.retryPending);
+        button.disabled = readinessBusy || waiting || blocked() || !latest.settings.configured;
+        button.setAttribute("aria-busy", String(readinessBusy || waiting));
+        var message = readinessMessage;
+        if (readinessCompletion && !report) {
+            if (readinessCompletion === "reading") message = "Загружаем результат проверки…";
+            else if (unknown) message = "Не удалось прочитать результат проверки.";
+            else message = "Результат проверки недоступен. Запустите проверку снова.";
+        }
+        if (!message && report && report.status === "deferred") {
+            message = waiting ? "Проверка отложена. Выполняется другая операция." :
+                "Серверы не проверены. Запустите проверку снова.";
+        }
+        if (!message && report && report.status === "partial") {
+            message = waiting ? "Часть проверок отложена. Выполняется другая операция." :
+                "Не все серверы удалось проверить. Запустите проверку снова.";
+        }
+        if (waiting) message += " Повторим пропущенные проверки после освобождения очереди.";
+        output.hidden = !message;
+        output.textContent = message;
+        var nodes = report && Array.isArray(report.nodes) ? report.nodes.slice(0, 3) : [];
         results.hidden = nodes.length === 0;
         results.replaceChildren(...nodes.map(function (node) {
             var row = document.createElement("li");
@@ -172,23 +189,20 @@
     function checkReadiness(resume) {
         if (readinessBusy || !latest || !resume && (blocked() || !latest.settings.configured)) return;
         readinessBusy = true;
+        readinessCompletion = "";
         readinessMessage = "Запрашиваем проверку…";
         renderReadiness();
         return ui.followQueued(readinessURL, "reserve", function (result) {
             if (result.requestId) readinessRequestId = result.requestId;
             readinessBusy = ["queued", "running"].includes(result.state);
+            readinessCompletion = result.state === "completed" ? "reading" : "";
             readinessMessage = readinessBusy ? ui.queueLabel(result) :
-                result.state === "completed" ? "Загружаем результат проверки…" : result.message || ui.queueLabel(result);
+                readinessCompletion ? "" : result.message || ui.queueLabel(result);
             renderReadiness();
-            if (!readinessBusy) readStatus(false).then(function (ok) {
-                if (readinessBusy || result.state !== "completed" || readinessRequestId !== result.requestId) return;
-                readinessMessage = !ok ? "Не удалось прочитать результат проверки." :
-                    latest.readiness && latest.readiness.requestId === result.requestId ? "" :
-                        "Результат проверки недоступен. Запустите проверку снова.";
-                renderReadiness();
-            });
+            if (!readinessBusy) readStatus(false);
         }, {expectedRevision: latest.settings.revision}).catch(function (error) {
             readinessBusy = false;
+            readinessCompletion = "";
             readinessMessage = message(error);
             renderReadiness();
         });
@@ -263,6 +277,7 @@
             var data = await request("/api/servers/reserve-status.cgi");
             if (current !== sequence) return false;
             if (!validStatus(data)) throw new Error("Ответ о резервировании неполон. Повторите проверку состояния.");
+            if (readinessCompletion === "reading") readinessCompletion = "read";
             if (!data.recoveryRequired || !latest || latest.recoveryAction !== data.recoveryAction) offerOperatorRecovery = false;
             latest = data;
             if (!dirty || resetDraft) applyRoster();
@@ -271,6 +286,7 @@
             render(); return true;
         } catch (error) {
             if (current !== sequence) return false;
+            if (readinessCompletion === "reading") readinessCompletion = "read";
             unknown = true; reserveStatus(message(error)); render(); return false;
         }
     }

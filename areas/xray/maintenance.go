@@ -10,6 +10,7 @@ import (
 
 	"github.com/BROadmin/broray/internal/compat"
 	"github.com/BROadmin/broray/internal/platform"
+	mxray "github.com/BROadmin/broray/modules/xray"
 )
 
 type maintenanceState struct {
@@ -104,7 +105,7 @@ func (s *service) removeCore(ctx context.Context, op *compat.Operation, log *job
 	op.SetCancelability("protected")
 	ctx = context.WithoutCancel(ctx)
 	wasRunning := s.d.App.Xray.Running()
-	if err := s.d.App.Xray.Stop(ctx); err != nil || !s.waitStopped(ctx) {
+	if err := s.d.App.Xray.StopFor(ctx, mxray.StopCoreChange); err != nil || !s.waitStopped(ctx) {
 		return nil, jerr("Не удалось остановить Xray перед удалением.")
 	}
 	m := maintenanceState{Status: "removing", PreviousVersion: version, WasRunning: wasRunning, BackupSHA256: coreSHA256(bin)}
@@ -142,7 +143,7 @@ func (s *service) recoverRemoval() bool {
 	if m.Status != "removing" {
 		return false
 	}
-	if s.d.App.Xray.Stop(context.Background()) != nil {
+	if s.d.App.Xray.StopFor(context.Background(), mxray.StopCoreChange) != nil {
 		return true
 	}
 	bin := s.d.Root.XrayBinary()

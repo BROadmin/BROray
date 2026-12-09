@@ -123,6 +123,9 @@ func (j *Journal) append(o *Operation, event, result, message string, reserve *R
 		ev["operationAction"] = diagnosticAction(o.ActionName)
 		ev["failureCode"] = o.failureCode
 		ev["failedPhase"] = enumOr(o.failedPhase, "unknown", publicPhases...)
+		if o.nativeDomainMismatch != nil {
+			ev["nativeDomainMismatch"] = o.nativeDomainMismatch
+		}
 		if o.rollback != "" {
 			ev["configurationRollback"], ev["vpnRecovery"] = o.rollback, o.vpnRecovery
 		}
@@ -193,9 +196,39 @@ func (j *Journal) events(diagnostics bool) map[string]any {
 		"firstSequence": first, "lastSequence": last, "errors": errs, "events": evs}
 	if diagnostics {
 		failures := make([]map[string]any, 0, 24)
-		for i := len(j.tail) - 1; i >= 0 && len(failures) < 24; i-- {
-			if report := failureReport(j.tail[i]); report != nil {
+		reserveChecks := make(map[string]map[string]any)
+		for i := len(j.tail) - 1; i >= 0; i-- {
+			ev := j.tail[i]
+			if ev["event"] != "failed" {
+				continue
+			}
+			code, _ := ev["failureCode"].(string)
+			monitorCheck := ev["operationAction"] == ReserveSwitchAction && ev["failedPhase"] == "checking" &&
+				strings.HasPrefix(code, "RESERVE_MONITOR_") && diagnosticErrorText[code] != ""
+			if monitorCheck {
+				if report := reserveChecks[code]; report != nil {
+					n, _ := report["repeatCount"].(int)
+					if n == 0 {
+						n = 1 // The newest occurrence already has its own report row.
+					}
+					report["repeatCount"] = n + 1
+					id, _ := ev["operationId"].(string)
+					report["firstOperationId"] = PublicOperationID(id)
+					report["firstFailedAt"] = PublicTimestamp(ev["timestamp"])
+					continue
+				}
+			}
+			if len(failures) == cap(failures) {
+				if len(reserveChecks) == 0 {
+					break
+				}
+				continue
+			}
+			if report := failureReport(ev); report != nil {
 				failures = append(failures, report)
+				if monitorCheck {
+					reserveChecks[code] = report
+				}
 			}
 		}
 		out["failures"] = failures

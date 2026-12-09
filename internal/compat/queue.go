@@ -318,23 +318,37 @@ func (c *Coordinator) CancelRequest(id string) (*Request, error) {
 		}
 		r.State, r.FinishedAt, r.Stage = "cancelled", time.Now(), "finished"
 		c.live = append(c.live[:i], c.live[i+1:]...)
-		c.addReceiptLocked(r)
+		if err := c.addReceiptLocked(r); err != nil {
+			return nil, &QueueError{reserveOutcomeUnknown}
+		}
 		cp := *r
 		return &cp, nil
 	}
 	for _, r := range c.receipts {
-		if r.RequestID == id && r.State == "cancelled" {
-			cp := *r
-			return &cp, nil
+		if r.RequestID == id {
+			if r.ErrorCode == reserveOutcomeUnknown {
+				return nil, &QueueError{reserveOutcomeUnknown}
+			}
+			if r.State == "cancelled" {
+				cp := *r
+				return &cp, nil
+			}
 		}
 	}
 	return nil, &QueueError{"REQUEST_UNCONFIRMED"}
 }
 
-func (c *Coordinator) addReceiptLocked(r *Request) {
+func (c *Coordinator) addReceiptLocked(r *Request) error {
+	var persistErr error
 	if durableReserveRequest(r) {
 		c.resolveReceiptRetentionLocked()
-		_ = c.reserveReceipts.remember(r, r.Nonce)
+		if err := c.reserveReceipts.remember(r, r.Nonce); err != nil {
+			persistErr = fmt.Errorf("%s: %w", reserveOutcomeUnknown, err)
+			if r.ErrorCode != "RESERVE_TRANSACTION_RECOVERY_REQUIRED" && r.ErrorCode != "RESERVE_RECEIPTS_UNCONFIRMED" {
+				r.State, r.ErrorCode, r.WaitReason = "failed", reserveOutcomeUnknown, "request_outcome_unconfirmed"
+				r.Message = "Результат не удалось записать на диск. Проверьте текущее состояние резервирования и сохраните диагностику."
+			}
+		}
 	}
 	c.receipts = append(c.receipts, r)
 	if len(c.receipts) > receiptLimit {
@@ -346,6 +360,7 @@ func (c *Coordinator) addReceiptLocked(r *Request) {
 			}
 		}
 	}
+	return persistErr
 }
 
 // Paused reports the automation pause flag.
@@ -537,10 +552,34 @@ const ReserveReadinessAction = "servers:reserve-readiness"
 // RunPendingReserveMonitor gives a due monitor one turn at a safe boundary
 // between independent probes on this worker.
 func (t *Task) RunPendingReserveMonitor() (bool, error) {
+	readiness := t.Action == ReserveReadinessAction && (t.Source == "USER" || t.Source == "SCHEDULER")
+	if !t.isQualityBatch() && !readiness {
+		return false, nil
+	}
+	return t.runPendingServerRequest(ReserveSwitchAction, "RESERVE_MONITOR", "protected")
+}
+
+// RunPendingOrdinarySwitch checks the active connection and admits any
+// switch it requests before the batch starts its next independent probe.
+func (t *Task) RunPendingOrdinarySwitch() (bool, error) {
+	if !t.isQualityBatch() {
+		return false, nil
+	}
+	checked, err := t.runPendingServerRequest("servers:active-health", "AUTO_SWITCH", "cooperative")
+	if err != nil {
+		return checked, err
+	}
+	switched, err := t.runPendingServerRequest("servers:failover", "AUTO_SWITCH", "cooperative")
+	return checked || switched, err
+}
+
+func (t *Task) isQualityBatch() bool {
+	return t.Action == "servers:quality" && t.Target == "all" && (t.Source == "SERVER_CHECK_AUTO" || t.Source == "USER")
+}
+
+func (t *Task) runPendingServerRequest(action, source, cancelability string) (bool, error) {
 	c := t.c
-	quality := t.Action == "servers:quality" && t.Source == "SERVER_CHECK_AUTO"
-	readiness := t.Action == ReserveReadinessAction && t.Source == "USER"
-	if (!quality && !readiness) || c.d.Lock.Busy() {
+	if c.d.Lock.Busy() {
 		return false, nil
 	}
 	c.mu.Lock()
@@ -548,19 +587,19 @@ func (t *Task) RunPendingReserveMonitor() (bool, error) {
 		c.mu.Unlock()
 		return false, nil
 	}
-	var monitor *Request
+	var next *Request
 	for _, r := range c.live {
-		if r.State == "queued" && r.Action == ReserveSwitchAction && r.Source == "RESERVE_MONITOR" && r.Priority < t.req.Priority {
-			monitor = r
+		if r.State == "queued" && r.Action == action && r.Source == source && r.Priority < t.req.Priority {
+			next = r
 			break
 		}
 	}
-	if monitor == nil {
+	if next == nil {
 		c.mu.Unlock()
 		return false, nil
 	}
 	parentCancel := c.cancel
-	spec, op := c.startRequestLocked(monitor, "protected")
+	spec, op := c.startRequestLocked(next, cancelability)
 	c.cancel = nil
 	c.mu.Unlock()
 	defer func() {
@@ -575,9 +614,9 @@ func (t *Task) RunPendingReserveMonitor() (bool, error) {
 	t.Op.Phase("waiting")
 	defer t.Op.Phase("checking")
 	c.journal.Append(op, "started", "pending", "")
-	// An ordinary failed health check does not invalidate quality results.
-	// The monitor owns its separate operation and its protected fence.
-	err := c.execute(t.workerCtx, monitor, spec, op)
+	// The nested request owns its own receipt and any protected fence.
+	// A failed check by itself does not invalidate the batch's results.
+	err := c.execute(t.workerCtx, next, spec, op)
 	if errors.Is(err, ErrReserveTransactionPending) || c.d.Lock.Ambiguous() {
 		return true, errors.Join(ErrReserveTransactionPending, err)
 	}
@@ -729,7 +768,9 @@ func (c *Coordinator) execute(ctx context.Context, r *Request, s ActionSpec, op 
 			break
 		}
 	}
-	c.addReceiptLocked(r)
+	if persistErr := c.addReceiptLocked(r); persistErr != nil {
+		err = errors.Join(err, persistErr)
+	}
 	c.running = nil
 	c.mu.Unlock()
 	op.Finish(err)

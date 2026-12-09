@@ -102,6 +102,19 @@ func sourceSetSHA(files []any) string {
 // (broray_routes_parse_windows_bat per file, union with LC_ALL=C sort -u).
 // Every file must match its listing entry (size + SHA-256 or git blob SHA).
 func (e *engine) fetchSources(ctx context.Context, b builtin, src catalogSource, names []string, verb string) ([]sourceFile, []string, error) {
+	extra := supplementalSource{}
+	if src.PublicPath == "" {
+		extra = verifiedSupplement(b.ID)
+	}
+	if extra.name != "" && verb == "check" {
+		if _, repeated := src.ref(extra.name); repeated {
+			return nil, nil, cliErr("Имя дополнительного файла уже занято в основном источнике.")
+		}
+		names = append(append([]string(nil), names...), extra.name)
+		src.Files = append(append([]sourceRef(nil), src.Files...), sourceRef{
+			Name: extra.name, Size: len(extra.content), SHA256: extra.digest(),
+		})
+	}
 	var files []sourceFile
 	total := 0
 	var union []string
@@ -110,7 +123,23 @@ func (e *engine) fetchSources(ctx context.Context, b builtin, src catalogSource,
 		if !ok || !safeSourceName(name) {
 			return nil, nil, cliErr("Манифест содержит некорректное имя файла источника.")
 		}
-		body, err := e.httpGet(ctx, rawURL(e.rawBase, src.Commit, b.Directory, name), b.MaxSourceBytes)
+		var body []byte
+		var err error
+		fileURL := b.sourceURL()
+		if src.PublicPath != "" {
+			body, err = e.publicBAT(ctx, src, ref)
+			fileURL = publicCatalogSite + "/" + src.publicFilePath(ref)
+		} else if name == extra.name {
+			body, fileURL = []byte(extra.content), extra.url
+		} else if b.EmbeddedBAT != "" {
+			if name != b.Files[0].Name || src.Commit != b.pinnedSource().Commit {
+				return nil, nil, cliErr("Зафиксированный файл источника не совпадает. Повторите проверку набора.")
+			}
+			body = []byte(b.EmbeddedBAT)
+		} else {
+			body, err = e.httpGet(ctx, rawURL(e.rawBase, src.Commit, b.Directory, name), b.MaxSourceBytes)
+			fileURL = htmlURL(src.Commit, b.Directory, name)
+		}
 		if err != nil {
 			if verb == "download" {
 				return nil, nil, netErr("Не удалось скачать файл %s зафиксированной версии.", name)
@@ -133,7 +162,7 @@ func (e *engine) fetchSources(ctx context.Context, b builtin, src catalogSource,
 		}
 		if !match {
 			if src.Pinned {
-				return nil, nil, cliErr("Файл %s не совпал с закреплённой версией источника %s.", name, catalogCommit[:7])
+				return nil, nil, cliErr("Файл %s не совпал с закреплённой версией источника %s.", name, src.Commit[:7])
 			}
 			return nil, nil, cliErr("Файл %s не совпал с версией источника %s.", name, src.Commit[:7])
 		}
@@ -149,18 +178,44 @@ func (e *engine) fetchSources(ctx context.Context, b builtin, src catalogSource,
 		if len(parsed) == 0 {
 			return nil, nil, cliErr("Файл %s не прошёл проверку. В источнике не найдено маршрутов.", name)
 		}
+		if src.MultipartRoutes > 0 && (res.RouteLines != ref.Routes || len(parsed) != ref.Routes) {
+			return nil, nil, cliErr("Состав BAT-части %s не совпал с манифестом.", name)
+		}
 		if len(parsed) > b.MaxRoutes {
 			return nil, nil, cliErr("Файл %s не прошёл проверку. Количество маршрутов превышает лимит: %d > %d", name, len(parsed), b.MaxRoutes)
 		}
+		if name == extra.name {
+			// A second source can corroborate an exact prefix in the current
+			// primary listing, but cannot reintroduce a removed prefix.
+			primary := make(map[string]bool, len(union))
+			for _, prefix := range union {
+				primary[prefix] = true
+			}
+			agreed := parsed[:0]
+			for _, prefix := range parsed {
+				if primary[prefix] {
+					agreed = append(agreed, prefix)
+				}
+			}
+			if len(agreed) == 0 {
+				return nil, nil, cliErr("Второй источник не подтверждает ни одного маршрута из основного файла.")
+			}
+			parsed = agreed
+		}
 		files = append(files, sourceFile{Name: name, SHA256: sum, Size: len(body), Routes: len(parsed),
-			HTMLURL: htmlURL(src.Commit, b.Directory, name), Content: body, Parsed: parsed, Bogons: bogons})
+			HTMLURL: fileURL, Content: body, Parsed: parsed, Bogons: bogons})
 		union = append(union, parsed...)
 	}
 	normalized := sortedUnique(union)
 	if len(normalized) == 0 {
 		return nil, nil, cliErr("В наборе не найдено маршрутов.")
 	}
-	if len(normalized) > b.MaxRoutes {
+	if src.MultipartRoutes > 0 {
+		if len(names) != len(src.Files) || len(normalized) != src.MultipartRoutes ||
+			sha256Hex(listBytes(normalized)) != src.MultipartSHA {
+			return nil, nil, cliErr("Полный список маршрутов не совпал с манифестом BAT-комплекта.")
+		}
+	} else if len(normalized) > b.MaxRoutes {
 		return nil, nil, cliErr("Количество маршрутов превышает лимит: %d > %d", len(normalized), b.MaxRoutes)
 	}
 	return files, normalized, nil
@@ -189,6 +244,10 @@ func safeSourceName(s string) bool {
 }
 
 func (e *engine) httpGet(ctx context.Context, url string, limit int) ([]byte, error) {
+	return httpGet(ctx, e.http, url, limit)
+}
+
+func httpGet(ctx context.Context, client *http.Client, url string, limit int) ([]byte, error) {
 	cctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(cctx, http.MethodGet, url, nil)
@@ -196,7 +255,7 @@ func (e *engine) httpGet(ctx context.Context, url string, limit int) ([]byte, er
 		return nil, err
 	}
 	req.Header.Set("User-Agent", "BROray-routes/1.1")
-	resp, err := e.http.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -338,6 +397,7 @@ type checkEval struct {
 	files                               []sourceFile
 	normalized                          []string
 	contentSHA, setSHA                  string
+	supplementSHA                       string
 	filesJSON                           []any
 	baselineCount                       int
 	baselineContent, baselineSet        string
@@ -361,6 +421,9 @@ func (e *engine) evaluateCheck(ctx context.Context, id string, b builtin, state 
 	ev.contentSHA = sha256Hex(listBytes(normalized))
 	ev.filesJSON = sourceFilesJSON(files)
 	ev.setSHA = sourceSetSHA(ev.filesJSON)
+	if src.PublicPath == "" {
+		ev.supplementSHA = verifiedSupplement(b.ID).digest()
+	}
 
 	var baseline []string
 	baselineFiles := []any{}
@@ -450,7 +513,7 @@ func (e *engine) evaluateCheck(ctx context.Context, id string, b builtin, state 
 		ev.message = "Источник изменился, но итоговый список маршрутов не изменился. Обновление Keenetic не требуется."
 	default:
 		ev.result, ev.status = "changed", "update_available"
-		ev.message = fmt.Sprintf("На GitHub добавлено %d, изменено %d, удалено %d файлов. Маршруты: добавлено %d, удалено %d, без изменений %d.",
+		ev.message = fmt.Sprintf("Файлы источников: добавлено %d, изменено %d, удалено %d. Маршруты: добавлено %d, удалено %d, без изменений %d.",
 			len(ev.added), len(ev.changed), len(ev.removed), ev.routeAdded, ev.routeRemoved, ev.routeSame)
 	}
 	return ev, nil
@@ -467,7 +530,8 @@ func (e *engine) commitCheck(id string, state obj, ev *checkEval) (string, error
 	state["bundleId"] = id
 	state["status"] = ev.status
 	state["availableVersion"] = obj{"sourceCommit": ev.src.Commit, "sourceDate": ev.src.Date, "contentSha256": ev.contentSHA,
-		"sourceSetSha256": ev.setSHA, "sourceFileCount": n, "sourceFiles": ev.filesJSON}
+		"sourceSetSha256": ev.setSHA, "sourceFileCount": n, "sourceFiles": ev.filesJSON,
+		"supplementalSourceSha256": nullStr(ev.supplementSHA)}
 	state["routeCount"] = len(ev.normalized)
 	state["lastCheckedAt"] = now
 	state["lastError"] = nil
@@ -506,6 +570,9 @@ func (e *engine) runCheck(ctx context.Context, id string) (string, error) {
 	if e.rollbackBlocked() {
 		return "", cliErr(msgRollbackBlock)
 	}
+	if e.published != nil {
+		e.refreshPublishedForCard(ctx)
+	}
 	ev, err := e.evaluateCheck(ctx, id, b, state, e.sourceFor(b))
 	if err != nil {
 		var ce *cliError
@@ -543,7 +610,29 @@ func (e *engine) runDownload(ctx context.Context, id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if e.rollbackBlocked() {
+		return "", cliErr(msgRollbackBlock)
+	}
+	fail := func(msg string) (string, error) {
+		e.stateError(id, "download_error", msg, false)
+		return "", cliErr("%s", msg)
+	}
+	current := e.sourceFor(b)
 	av := sub(state, "availableVersion")
+	// The catalog can advance between the check and the download. Validate
+	// the new publication in the same job before saving any downloaded files.
+	if e.published != nil && reGitSHA.MatchString(current.Commit) &&
+		(str(av, "sourceCommit") != current.Commit || len(anyList(av["sourceFiles"])) == 0) {
+		evaluation, err := e.evaluateCheck(ctx, id, b, state, current)
+		if err != nil {
+			return fail(err.Error())
+		}
+		delete(state, "scheduledUpdate")
+		if _, err := e.commitCheck(id, state, evaluation); err != nil {
+			return "", err
+		}
+		av = sub(state, "availableVersion")
+	}
 	commit := str(av, "sourceCommit")
 	if len(commit) != 40 || !isHexN(commit) {
 		return "", cliErr("Сначала выполните проверку новых маршрутов.")
@@ -563,15 +652,8 @@ func (e *engine) runDownload(ctx context.Context, id string) (string, error) {
 	if !ok {
 		return "", cliErr("В локальном состоянии отсутствует количество маршрутов.")
 	}
-	if e.rollbackBlocked() {
-		return "", cliErr(msgRollbackBlock)
-	}
-	fail := func(msg string) (string, error) {
-		e.stateError(id, "download_error", msg, false)
-		return "", cliErr("%s", msg)
-	}
 	// Only the pinned commit or the bundle's current listing are accepted.
-	if commit != catalogCommit && commit != e.sourceFor(b).Commit {
+	if commit != current.Commit && (e.published != nil || commit != catalogCommit) {
 		return fail("Сначала выполните проверку источника, чтобы получить реальный список всех .bat-файлов.")
 	}
 	sf := anyList(av["sourceFiles"])
@@ -579,7 +661,7 @@ func (e *engine) runDownload(ctx context.Context, id string) (string, error) {
 		return fail("Сначала выполните проверку источника, чтобы получить реальный список всех .bat-файлов.")
 	}
 	// The checked version's files (SHA-256 + size recorded by the check).
-	src := catalogSource{Commit: commit, Date: str(av, "sourceDate"), Pinned: commit == catalogCommit}
+	src := catalogSource{Commit: commit, Date: str(av, "sourceDate"), Pinned: commit == catalogCommit, PublicPath: current.PublicPath}
 	var names []string
 	for _, x := range sf {
 		m, _ := x.(obj)
@@ -589,6 +671,12 @@ func (e *engine) runDownload(ctx context.Context, id string) (string, error) {
 		}
 		names = append(names, str(m, "name"))
 		src.Files = append(src.Files, sourceRef{Name: str(m, "name"), Size: size, SHA256: str(m, "sha256")})
+	}
+	if src.PublicPath != "" {
+		if !current.matchesCheckedFiles(src.Files) {
+			return fail("Проверенный состав BAT изменился. Выполните проверку набора повторно.")
+		}
+		src = current
 	}
 	files, normalized, err := e.fetchSources(ctx, b, src, names, "download")
 	if err != nil {
@@ -646,24 +734,31 @@ func (e *engine) runDownload(ctx context.Context, id string) (string, error) {
 		}
 	}
 	target := e.catalogDir(id)
-	backup := e.p("backup", "catalog-"+id+"-"+nowFn().Format("20060102-150405")+"-"+itoa(os.Getpid()))
+	var backup, backupRoot string
 	had := fileExists(target)
 	if had {
+		backupRoot, err = createRouteTransactionDir(e.p("backup"), "catalog-"+id+"-", nil)
+		if err != nil {
+			return "", cliErr("Не удалось зарезервировать копию локального каталога: %v", err)
+		}
+		backup = filepath.Join(backupRoot, "previous")
 		if err := os.Rename(target, backup); err != nil {
+			_ = os.Remove(backupRoot)
 			return "", cliErr("Не удалось сохранить предыдущий локальный каталог.")
 		}
 	}
-	if err := os.Rename(work, target); err != nil {
-		if had {
-			_ = os.Rename(backup, target)
+	restoreBackup := func() {
+		if had && os.Rename(backup, target) == nil {
+			_ = os.Remove(backupRoot)
 		}
+	}
+	if err := os.Rename(work, target); err != nil {
+		restoreBackup()
 		return "", cliErr("Не удалось установить новый локальный каталог.")
 	}
 	restore := func() {
 		_ = os.RemoveAll(target)
-		if had {
-			_ = os.Rename(backup, target)
-		}
+		restoreBackup()
 	}
 	dv := sub(state, "downloadedVersion")
 	installedSHA := str(sub(state, "installedVersion"), "contentSha256")
@@ -686,10 +781,23 @@ func (e *engine) runDownload(ctx context.Context, id string) (string, error) {
 	delete(state, "scheduledUpdate") // a review mark is resolved by downloading
 	state["downloadedVersion"] = obj{"sourceCommit": commit, "sourceDate": str(av, "sourceDate"), "contentSha256": contentSHA,
 		"sourceSetSha256": setSHA, "sourceFileCount": len(files), "sourceFiles": filesJSON}
+	if src.MultipartRoutes > 0 {
+		sub(state, "downloadedVersion")["multipart"] = true
+	}
 	state["routeCount"] = len(normalized)
 	state["lastDownloadedAt"] = now
-	state["lastVerifiedAt"] = nil
-	state["verifyResult"] = nil
+	verification := sub(state, "verifyResult")
+	local := sub(verification, "local")
+	if installedSHA == contentSHA && str(dv, "contentSha256") == contentSHA &&
+		str(verification, "contentSha256") == contentSHA && verification["success"] == true &&
+		local["valid"] == true && str(sub(verification, "keenetic"), "status") == "complete" {
+		// The router check describes the same route list. The new local files
+		// have all been validated above.
+		local["sourceFileCount"] = len(files)
+	} else {
+		state["lastVerifiedAt"] = nil
+		state["verifyResult"] = nil
+	}
 	state["lastError"] = nil
 	state["downloadResult"] = obj{"result": result, "message": message, "catalogPath": target, "managedInterface": iface,
 		"routeCount": len(normalized), "sourceFileCount": len(files), "sourceSetSha256": setSHA, "keeneticUpdateRequired": kur,

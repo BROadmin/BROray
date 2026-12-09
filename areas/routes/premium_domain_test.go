@@ -7,10 +7,13 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/BROadmin/broray/internal/compat"
 	"github.com/BROadmin/broray/internal/keenetic"
 )
 
@@ -58,7 +61,12 @@ func testPremiumListCreateAppendDuplicateAndRollback(t *testing.T, spec premiumL
 	const index = "38dab1834f6f9435395776ea9d6b02a1"
 	lists := make(map[string]json.RawMessage)
 	routes := make(map[string]keenetic.DomainRouteBinding)
+	rejectListRemoval := false
 	router := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && (r.URL.Path == "/rci/show/running-config" || r.URL.Path == "/rci/more/startup-config") {
+			http.NotFound(w, r)
+			return
+		}
 		var batch []map[string]json.RawMessage
 		if err := json.NewDecoder(r.Body).Decode(&batch); err != nil || len(batch) == 0 {
 			http.Error(w, "invalid request", 400)
@@ -75,7 +83,9 @@ func testPremiumListCreateAppendDuplicateAndRollback(t *testing.T, spec premiumL
 			})
 			return
 		}
-		if _, err := os.Stat(env.e.p(spec.pending)); err != nil {
+		record, _ := readNativeDomainRecord(nativeDomainRecordPath(env.e.root, spec.id), spec.id)
+		nativeIntent := record != nil && (record.Phase == "creating" || record.Phase == "removing")
+		if _, err := os.Stat(env.e.p(spec.pending)); err != nil && !nativeIntent {
 			t.Error("router write without durable intent", err)
 			http.Error(w, "no intent", 409)
 			return
@@ -112,6 +122,10 @@ func testPremiumListCreateAppendDuplicateAndRollback(t *testing.T, spec premiumL
 			}
 			if json.Unmarshal(operation.FQDN, &removed) != nil || len(removed) != 1 {
 				http.Error(w, "invalid change", 400)
+				return
+			}
+			if rejectListRemoval {
+				http.Error(w, "temporary native list readback failure", http.StatusServiceUnavailable)
 				return
 			}
 			delete(lists, removed[0].Name)
@@ -152,5 +166,81 @@ func testPremiumListCreateAppendDuplicateAndRollback(t *testing.T, spec premiumL
 	}
 	if _, err := os.Stat(env.e.p(spec.pending)); !os.IsNotExist(err) {
 		t.Fatal("recovered list retained a pending record", err)
+	}
+
+	ndmc := filepath.Join(t.TempDir(), "ndmc")
+	script := "#!/bin/sh\ncase \"$2\" in\n  'show running-config'|'more startup-config') printf 'system\\n';;\n  *) exit 92;;\nesac\n"
+	if err := os.WriteFile(ndmc, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	transport := &keenetic.Auto{Primary: rc, Fallback: &keenetic.NDMC{Binary: ndmc, Timeout: 5 * time.Second}}
+	env.e.T, env.d.App.T = transport, transport
+	env.d.Svc.KeeneticVerifyInterfaceConfiguration = func(context.Context, string) (compat.OwnedInterfaceTarget, error) {
+		return compat.OwnedInterfaceTarget{Name: iface}, nil
+	}
+	const applyAPI = "/api/routes/native-domain-apply.cgi"
+	body := func(action string, extra map[string]string) string {
+		fields := map[string]string{"id": spec.id, "action": action}
+		for key, value := range extra {
+			fields[key] = value
+		}
+		raw, err := json.Marshal(fields)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	rejectListRemoval = true
+	env.wantErr(env.callH("POST", applyAPI, body("disable", nil), policyHeaders), 400, "KEENETIC_TRANSPORT_FAILED")
+	env.e = newEngine(env.d)
+	setCurrent(env.e)
+	pending := env.mustOK(env.get(applyAPI))["states"].(map[string]any)[spec.id].(map[string]any)
+	if pending["phase"] != "removing" || len(lists) != 1 || len(routes) != 0 {
+		t.Fatal("partial disable must retain ownership and its recovery state", pending)
+	}
+	rejectListRemoval = false
+	if status := env.mustOK(env.callH("POST", applyAPI, body("recover", nil), policyHeaders)); status["phase"] != "disabled" ||
+		len(lists) != 0 || len(routes) != 0 {
+		t.Fatal("disable did not remove the native objects", status)
+	}
+	env.e = newEngine(env.d)
+	setCurrent(env.e)
+	getSource := func() nativeDomainPreview {
+		t.Helper()
+		view := env.mustOK(env.get(applyAPI))
+		status, ok := view["states"].(map[string]any)[spec.id].(map[string]any)
+		if !ok || status["phase"] != "disabled" {
+			t.Fatalf("disabled Premium composition disappeared after reopening: %v", view)
+		}
+		raw, err := json.Marshal(status["preview"])
+		var preview nativeDomainPreview
+		if err != nil || json.Unmarshal(raw, &preview) != nil {
+			t.Fatalf("invalid disabled Premium preview: %v", status)
+		}
+		return preview
+	}
+	if preview := getSource(); !slices.Equal(preview.Domains, want) {
+		t.Fatalf("disabled composition changed: %v", preview.Domains)
+	}
+	_, duplicate, err = apply(orphan, valid)
+	if err != nil || duplicate || len(lists) != 0 || len(routes) != 0 {
+		t.Fatal("adding a saved address must keep the list disabled", err)
+	}
+	want = append(want, orphan)
+	slices.Sort(want)
+	preview := getSource()
+	if !slices.Equal(preview.Domains, want) {
+		t.Fatalf("saved append lost list entries: %v", preview.Domains)
+	}
+	env.wantErr(env.callH("POST", applyAPI, body("enable", map[string]string{
+		"sourceRevision": preview.Revision, "sourceSHA256": strings.Repeat("a", 64),
+	}), policyHeaders), 409, "NATIVE_DOMAIN_PREVIEW_CHANGED")
+	enabled := env.mustOK(env.callH("POST", applyAPI, body("enable", map[string]string{
+		"sourceRevision": preview.Revision, "sourceSHA256": preview.Hash,
+	}), policyHeaders))
+	again, err := readNativeDomainRecord(nativeDomainRecordPath(env.e.root, spec.id), spec.id)
+	if enabled["phase"] != "enabled" || err != nil || again == nil || again.Group == second.Group ||
+		len(lists) != 1 || len(routes) != 1 || !slices.Equal(again.Preview.Domains, want) {
+		t.Fatal("reenabling did not create an exact new native list", enabled, err, again)
 	}
 }

@@ -125,6 +125,17 @@ func (e *engine) inspectPremiumRouting(parent context.Context, target string, re
 		}
 		add(id, name, state, router)
 	}
+	for _, list := range premiumLists {
+		if _, tracked := records[list.id]; tracked {
+			continue
+		}
+		saved, err := e.readSavedPremium(list)
+		if err != nil {
+			result.Partial = true
+		} else if saved != nil && premiumTargetsContain(saved.Domains, target) {
+			add(list.id, list.name, "disabled", "not-applicable")
+		}
+	}
 	drafts, err := e.dnsDrafts(ctx)
 	result.Partial = result.Partial || err != nil
 	state, err := routepolicy.ReadState(ctx, e.root)

@@ -118,7 +118,7 @@ func TestR17CanceledSelectRollback(t *testing.T) {
 	ctx, cancel := context.WithCancel(f.ctx)
 	defer cancel()
 	target := commitFixtureTarget(t, f)
-	target.DescriptionLine = `    description "BROray - mix-auto"`
+	target.DescriptionLine = `    description "BROray - mix"`
 	verify := func(context.Context, string) (compat.OwnedInterfaceTarget, error) { return target, nil }
 	f.e.d.Svc.KeeneticVerifyInterfaceConfiguration = verify
 	f.e.d.Svc.KeeneticVerifyInterfaceTarget = func(ctx context.Context, description string) (compat.OwnedInterfaceTarget, error) {
@@ -160,7 +160,7 @@ func TestR17CanceledDisableRollback(t *testing.T) {
 				if ctx.Err() != nil {
 					return ctx.Err()
 				}
-				*desc = "BROray - mix-auto"
+				*desc = "BROray - mix"
 				return nil
 			}
 			var err error

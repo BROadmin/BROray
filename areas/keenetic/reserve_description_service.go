@@ -29,6 +29,9 @@ func registerReserveDescriptionServices(s *service) {
 		defer s.mu.Unlock()
 		// Do not call EnsureInterface: repairing/recreating a connection is
 		// outside the metadata-only mode transition's authority.
+		if description, ok := compat.InterfaceDescriptionFromContext(ctx); ok {
+			return s.syncDescriptionTo(ctx, description)
+		}
 		return s.syncDescription(ctx)
 	}
 }

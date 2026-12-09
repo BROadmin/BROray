@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"sync"
@@ -36,7 +37,8 @@ type engine struct {
 	ctx             context.Context
 	http            *http.Client
 	rawBase         string
-	apiBase         string // GitHub API of the scheduled catalog check
+	apiBase         string // GitHub API of the previous catalog
+	published       *publishedCatalog
 	geoResolve      func(context.Context, geodata.Kind) (string, error)
 	geoFetch        geodata.Fetch
 	geoNow          func() time.Time
@@ -48,9 +50,11 @@ type engine struct {
 	schedMu      sync.Mutex // catalog-schedule-status.json read-modify-write
 	schedRetryAt time.Time  // in-memory backoff when status cannot be persisted
 
-	cacheMu sync.Mutex
-	cache   *rcSnapshot
-	cacheAt time.Time
+	cacheMu       sync.Mutex
+	cache         *rcSnapshot
+	cacheAt       time.Time
+	cacheRevision uint64
+	cacheRead     *rcSnapshotRead
 
 	mu                sync.Mutex
 	active            map[string]bool            // bundles with a running progress owned by this process
@@ -86,7 +90,9 @@ func newEngine(d *compat.Deps) *engine {
 	e := &engine{
 		geoResolve: remote.Resolve, geoFetch: remote.Fetch,
 		d: d, root: d.Path("routes"), data: d.Path(), lock: d.Lock, queue: d.Queue, log: d.Log, ctx: d.Ctx,
-		rawBase: RawBase, apiBase: GitHubAPI, active: map[string]bool{}, stops: map[string]*routeStopState{},
+		rawBase: RawBase, apiBase: GitHubAPI,
+		published: &publishedCatalog{site: publicCatalogSite, mirror: publicCatalogMirror},
+		active:    map[string]bool{}, stops: map[string]*routeStopState{},
 		markerWrite:      writeObj,
 		liveTransactions: map[string]bool{},
 	}
@@ -194,8 +200,21 @@ func (e *engine) prepare() error {
 			_ = writeObj(e.bundlesFile(), b)
 		}
 	}
+	var published publicManifest
+	if e.published != nil {
+		if err := e.loadPublishedListing(); err != nil {
+			return err
+		}
+		published = e.publicListing()
+	}
 	for _, b := range builtins {
 		mf := b.manifestFor(iface)
+		if row := published.service(b.ID); row.ID != "" {
+			src := row.source()
+			mf["source"] = obj{"provider": "brovibe", "repository": publicCatalogRepo, "branch": publicCatalogBranch,
+				"commit": src.Commit, "directory": path.Dir(src.PublicPath),
+				"files": []any{obj{"name": src.Files[0].Name, "type": "windows-route-bat", "required": true, "enabled": true}}}
+		}
 		if cur, ok := readObj(e.manifestFile(b.ID)); !ok || !sameJSON(cur, mf) {
 			if err := writeObj(e.manifestFile(b.ID), mf); err != nil {
 				return err

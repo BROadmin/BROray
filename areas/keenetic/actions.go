@@ -527,6 +527,13 @@ func (s *service) syncDescription(ctx context.Context) error {
 	if !ok {
 		return failLines("ОШИБКА: описание не установлено")
 	}
+	return s.syncDescriptionTo(ctx, expected)
+}
+
+func (s *service) syncDescriptionTo(ctx context.Context, expected string) error {
+	if !validDescription(expected) {
+		return failLines("ОШИБКА: описание не установлено")
+	}
 	sn := s.capture(ctx)
 	if sn.err != nil {
 		return failLines("ОШИБКА: running-config недоступен")

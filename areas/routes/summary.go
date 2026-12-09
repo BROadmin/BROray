@@ -2,13 +2,14 @@ package routes
 
 import (
 	"context"
-
-	"github.com/BROadmin/broray/internal/compat"
 	"os"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/BROadmin/broray/internal/compat"
+	"github.com/BROadmin/broray/modules/routepolicy"
 )
 
 const pageConfigTTL = 30 * time.Second
@@ -96,6 +97,9 @@ func (e *engine) metadata(id string) (obj, bool) {
 		}
 	}
 	name := mf["name"]
+	if bundle, ok := findBuiltin(id); ok {
+		name = bundle.Name
+	}
 	if name == nil {
 		name = mf["id"]
 	}
@@ -107,8 +111,12 @@ func (e *engine) metadata(id string) (obj, bool) {
 	if idv == nil {
 		idv = ""
 	}
-	return obj{"id": idv, "name": name, "description": nil, "sourceProvider": provider,
-		"sourceDirectory": orNull(src, "directory"), "sourceFileCount": files, "targetInterface": mf["targetInterface"]}, true
+	metadata := obj{"id": idv, "name": name, "description": nil, "sourceProvider": provider,
+		"sourceDirectory": orNull(src, "directory"), "sourceFileCount": files, "targetInterface": mf["targetInterface"]}
+	if e.published != nil && isBuiltinID(id) {
+		metadata["sourceProviderCount"] = e.publicListing().service(id).originCount()
+	}
+	return metadata, true
 }
 
 func (e *engine) scopeIDs(scope string) []string {
@@ -187,8 +195,17 @@ func (e *engine) pageSummary(ctx context.Context, scope string) obj {
 	opBundle, _ := opStatus["bundleId"].(string)
 
 	bundles := []any{}
+	retiredBundles := []any{}
 	var bundleObjs []obj
-	for _, id := range e.scopeIDs(scope) {
+	ids := e.scopeIDs(scope)
+	if scope == "catalog" || scope == "all" {
+		for _, id := range retiredBATIDs {
+			if e.bundleListed(id) {
+				ids = append(ids, id)
+			}
+		}
+	}
+	for _, id := range ids {
 		meta, ok := e.metadata(id)
 		if !ok {
 			continue
@@ -247,8 +264,9 @@ func (e *engine) pageSummary(ctx context.Context, scope string) obj {
 		complete := expectedCount > 0 && missing == 0 && dup == 0
 		drift := registered && actualAvailable && !complete
 		verification := currentVerification(state, actualAvailable, registered, complete)
-		attention := state["lastError"] != nil || drift || downloadRequired || keeneticUpdateRequired || (verification == nil && downloaded != nil) ||
-			scheduleReviewRequired(state)
+		attention := state["lastError"] != nil || drift || str(sub(verification, "keenetic"), "status") == "conflict" ||
+			scheduleReviewRequired(state) || (installed != nil &&
+			(downloadRequired || keeneticUpdateRequired || (verification == nil && downloaded != nil)))
 
 		card := cloneObj(state)
 		card["verifyResult"] = nil
@@ -304,6 +322,12 @@ func (e *engine) pageSummary(ctx context.Context, scope string) obj {
 			card["operationProgress"] = idleProgress(mid)
 		}
 		card["globalOperation"] = gop
+		if isRetiredBAT(id) {
+			if bundleReg["installedVersion"] != nil || len(anyList(bundleReg["managedRouteKeys"])) > 0 || opBundle == id {
+				retiredBundles = append(retiredBundles, card)
+			}
+			continue
+		}
 		bundles = append(bundles, card)
 		bundleObjs = append(bundleObjs, card)
 	}
@@ -334,7 +358,21 @@ func (e *engine) pageSummary(ctx context.Context, scope string) obj {
 	verified := count(func(b obj) bool { return b["verifiedInstalled"] == true })
 	recorded := count(func(b obj) bool { return b["recordedInstalled"] == true })
 	attentionCount := count(func(b obj) bool { return b["attention"] == true })
-	errorCount := count(func(b obj) bool { return b["lastError"] != nil })
+	// Optional source operations do not change the router's active routes.
+	sourceError := func(b obj) bool {
+		status := str(b, "status")
+		return b["lastError"] != nil && (status == "check_error" || status == "download_error")
+	}
+	runtimeAttention := func(b obj) bool {
+		if !sourceError(b) {
+			return b["attention"] == true
+		}
+		return sub(b, "routerPresence")["drift"] == true ||
+			str(sub(sub(b, "verifyResult"), "keenetic"), "status") == "conflict" ||
+			(b["recordedInstalled"] == true && b["keeneticUpdateRequired"] == true)
+	}
+	runtimeAttentionCount := count(runtimeAttention)
+	errorCount := count(func(b obj) bool { return b["lastError"] != nil && !sourceError(b) })
 	presentTotal := sumPresence("presentRouteCount")
 
 	// health (routes-page-summary.sh:511-547)
@@ -345,7 +383,7 @@ func (e *engine) pageSummary(ctx context.Context, scope string) obj {
 		severity = "error"
 	case busy:
 		severity = "busy"
-	case !actualAvailable || attentionCount > 0:
+	case !actualAvailable || runtimeAttentionCount > 0:
 		severity = "warning"
 	}
 	consistent := actualAvailable
@@ -366,7 +404,7 @@ func (e *engine) pageSummary(ctx context.Context, scope string) obj {
 			name = n
 		}
 		switch {
-		case b["lastError"] != nil:
+		case b["lastError"] != nil && !sourceError(b):
 			code, msg := "ROUTES_ERROR", "Ошибка набора маршрутов."
 			if le, ok := b["lastError"].(obj); ok {
 				if c, ok := le["code"].(string); ok && c != "" {
@@ -377,11 +415,11 @@ func (e *engine) pageSummary(ctx context.Context, scope string) obj {
 				}
 			}
 			reasons = append(reasons, reason{code, msg, id})
-		case b["keeneticUpdateRequired"] == true:
-			reasons = append(reasons, reason{"KEENETIC_UPDATE_REQUIRED", "Набор «" + name + "» требует установки или обновления в Keenetic.", id})
+		case b["recordedInstalled"] == true && b["keeneticUpdateRequired"] == true:
+			reasons = append(reasons, reason{"KEENETIC_UPDATE_REQUIRED", "Для набора «" + name + "» доступно обновление в Keenetic.", id})
 		case sub(b, "routerPresence")["drift"] == true:
 			reasons = append(reasons, reason{"ROUTES_DRIFT", "Фактические маршруты набора «" + name + "» расходятся с реестром BROray.", id})
-		case b["attention"] == true:
+		case runtimeAttention(b):
 			reasons = append(reasons, reason{"ROUTES_ATTENTION", "Набор «" + name + "» требует проверки.", id})
 		}
 	}
@@ -411,7 +449,7 @@ func (e *engine) pageSummary(ctx context.Context, scope string) obj {
 	}
 	health := obj{"schemaVersion": 1, "module": "routes", "availability": availability, "severity": severity,
 		"operational": actualAvailable && errorCount == 0, "consistent": consistent,
-		"actionRequired": !actualAvailable || attentionCount > 0,
+		"actionRequired": !actualAvailable || runtimeAttentionCount > 0,
 		"freshness":      obj{"state": fresh, "checkedAt": checkedAt}, "reasons": reasonList,
 		"facts": obj{"bundleCount": len(bundleObjs), "verifiedInstalledCount": verified, "recordedInstalledCount": recorded,
 			"attentionCount": attentionCount, "presentRouteCount": presentTotal},
@@ -428,7 +466,7 @@ func (e *engine) pageSummary(ctx context.Context, scope string) obj {
 			"attentionCount": attentionCount, "expectedRouteCount": sumPresence("expectedRouteCount"), "presentRouteCount": presentTotal,
 			"uniqueRouteCount": sumOwn("uniqueRouteCount"), "sharedOwnershipCount": sumOwn("sharedRouteCount")},
 		"health":  health,
-		"bundles": bundles,
+		"bundles": bundles, "retiredBundles": retiredBundles,
 	}
 }
 
@@ -528,10 +566,61 @@ func (e *engine) overview(ctx context.Context) obj {
 	if len(updated) > 0 {
 		last = updated[len(updated)-1]
 	}
+	catalog := totals(false)
+	pending := 0
+	for _, service := range e.additionalStaticServices() {
+		if service["available"] != true {
+			pending++
+		}
+	}
+	catalog["pending"] = pending
+	var selectionConfigured any
+	retiredInstalled := false
+	for _, entry := range anyList(s["retiredBundles"]) {
+		if card, ok := entry.(obj); ok && card["recordedInstalled"] == true {
+			retiredInstalled = true
+			break
+		}
+	}
+	if intOr(sub(s, "totals")["installedCount"], 0) > 0 || retiredInstalled {
+		selectionConfigured = true
+	} else if sub(s, "routerSnapshot")["available"] == true && sub(s, "totals")["recordedInstalledCount"] == 0 {
+		if selected, err := e.hasConfiguredVPNDomain(ctx); err == nil {
+			selectionConfigured = selected
+		}
+	}
 	return obj{"schemaVersion": 1, "generatedAt": s["generatedAt"], "managedInterface": s["managedInterface"],
 		"managedInterfaceDisplay": s["managedInterfaceDisplay"], "globalOperation": s["globalOperation"], "operation": s["operation"],
-		"totalManagedRoutes": len(routes), "sharedRoutes": shared, "custom": totals(true), "catalog": totals(false),
-		"lastUpdatedAt": last, "health": s["health"], "ipv6": e.ipv6(ctx)}
+		"totalManagedRoutes": len(routes), "sharedRoutes": shared, "custom": totals(true), "catalog": catalog,
+		"lastUpdatedAt": last, "health": s["health"], "ipv6": e.ipv6(ctx), "vpnSelectionConfigured": selectionConfigured}
+}
+
+// This only gates the optional empty-state hint. It does not assert that a
+// configured rule is currently routing through Keenetic.
+func (e *engine) hasConfiguredVPNDomain(ctx context.Context) (bool, error) {
+	ids, err := nativeDomainRecordIDs(e.root)
+	if err != nil {
+		return false, err
+	}
+	for _, id := range ids {
+		record, err := readNativeDomainRecord(nativeDomainRecordPath(e.root, id), id)
+		if err != nil {
+			return false, err
+		}
+		if record != nil && record.Phase == "enabled" {
+			return true, nil
+		}
+	}
+	state, err := routepolicy.ReadState(ctx, e.root)
+	if err != nil {
+		return false, err
+	}
+	for _, rule := range state.Rules {
+		if rule.Enabled && rule.Action == routepolicy.VPN {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // ipv6 is the keenetic area's cached IPv6 fact (additive, 3.5.0): route sets
@@ -859,15 +948,14 @@ func (e *engine) bundleSummary(id string) (obj, *summaryError) {
 	case keeneticUpdateRequired:
 		rec = "install"
 	}
+	pendingUpdate := installed && (keeneticUpdateRequired || downloadRequired || verificationRequired || freshness == "expired")
 	health := "ok"
 	switch {
-	case errV != nil:
+	case errV != nil || localInvalid || verificationConflict:
 		health = "error"
 	case operationRunning:
 		health = "busy"
-	case keeneticUpdateRequired || downloadRequired || verificationRequired || verificationRetry:
-		health = "warning"
-	case freshness == "expired":
+	case pendingUpdate || verificationRetry:
 		health = "warning"
 	}
 	var localSetValid any
@@ -896,10 +984,9 @@ func (e *engine) bundleSummary(id string) (obj, *summaryError) {
 		"lastVerifiedAt": s["lastVerifiedAt"], "verificationFreshness": obj{"state": freshness, "ageSeconds": age},
 		"lastDownloadedAt": s["lastDownloadedAt"], "lastExportedAt": s["lastExportedAt"], "lastDeletedAt": s["lastDeletedAt"],
 		"lastOperation": lastOp, "registryConsistent": consistent,
-		"consistent": consistent && !keeneticUpdateRequired && !verificationConflict && !verificationRetry,
-		"actionRequired": downloadRequired || verificationRequired || verificationConflict || verificationRetry ||
-			keeneticUpdateRequired || freshness != "fresh" || errV != nil,
-		"error": errV, "updatedAt": s["updatedAt"]}, nil
+		"consistent":     consistent && (!installed || !keeneticUpdateRequired) && !verificationConflict && !verificationRetry,
+		"actionRequired": health == "error" || health == "warning",
+		"error":          errV, "updatedAt": s["updatedAt"]}, nil
 }
 
 func (e *engine) summaryAll() (obj, *summaryError) {
@@ -961,11 +1048,11 @@ func (e *engine) summaryAll() (obj, *summaryError) {
 				}
 			}
 			reasons = append(reasons, obj{"code": code, "message": msg, "details": id})
-		case x["keeneticUpdateRequired"] == true:
-			reasons = append(reasons, obj{"code": "KEENETIC_UPDATE_REQUIRED", "message": "Набор «" + id + "» подготовлен, но не подтверждён в Keenetic.", "details": id})
-		case x["verificationRequired"] == true:
+		case x["recordedInstalled"] == true && x["keeneticUpdateRequired"] == true:
+			reasons = append(reasons, obj{"code": "KEENETIC_UPDATE_REQUIRED", "message": "Для набора «" + id + "» доступно обновление в Keenetic.", "details": id})
+		case x["recordedInstalled"] == true && x["verificationRequired"] == true:
 			reasons = append(reasons, obj{"code": "ROUTES_VERIFICATION_REQUIRED", "message": "Для набора «" + id + "» требуется проверка.", "details": id})
-		case sub(x, "verificationFreshness")["state"] == "expired":
+		case x["recordedInstalled"] == true && sub(x, "verificationFreshness")["state"] == "expired":
 			reasons = append(reasons, obj{"code": "ROUTES_VERIFICATION_EXPIRED", "message": "Проверка набора «" + id + "» устарела.", "details": id})
 		}
 	}

@@ -29,6 +29,24 @@ func importKeyObject(s Record) map[string]any {
 		}
 	}
 	addClientFieldIdentity(key, s)
+	if mux, ok := key["mux"].(map[string]any); ok && get(s, "source", "type") == "subscription" {
+		if origins, ok := get(s, "source", "muxFields").(map[string]any); ok {
+			// A subscription default can change on refresh. Explicit node
+			// fields still distinguish variants from one another.
+			explicit := make(map[string]any, len(mux))
+			for field, value := range mux {
+				origin, _ := origins[field].(string)
+				if origin != "happ-header" && origin != "happ-body" && origin != "happ-transport-guard" {
+					explicit[field] = value
+				}
+			}
+			if len(explicit) == 0 {
+				delete(key, "mux")
+			} else {
+				key["mux"] = explicit
+			}
+		}
+	}
 	return key
 }
 
@@ -118,6 +136,9 @@ func CanonicalKey(rec Record) (string, error) {
 	if has(s["hysteria"], "udpIdleTimeout") {
 		key["udpIdleTimeout"] = get(s, "hysteria", "udpIdleTimeout")
 	}
+	if interval, ok := freshUnsigned(get(s, "hysteria", "portHopInterval"), 31); ok && interval != defaultHysteriaHopInterval {
+		key["portHopInterval"] = interval
+	}
 	if lenPositive(s["streamOptions"]) {
 		key["streamOptions"] = s["streamOptions"]
 	}
@@ -143,6 +164,9 @@ func RotationKey(rec Record) (string, error) {
 	}
 	if has(s["hysteria"], "udpIdleTimeout") {
 		key["udpIdleTimeout"] = get(s, "hysteria", "udpIdleTimeout")
+	}
+	if interval, ok := freshUnsigned(get(s, "hysteria", "portHopInterval"), 31); ok && interval != defaultHysteriaHopInterval {
+		key["portHopInterval"] = interval
 	}
 	if lenPositive(s["streamOptions"]) {
 		key["streamOptions"] = s["streamOptions"]

@@ -97,7 +97,7 @@ func (s *svc) finishReserveRecovery(ctx context.Context, owner compat.Holder, pr
 	expected := proof.record
 	expected.Phase = r.Phase // the durable confirmation may have outlived cleanup
 	if err != nil || !reflect.DeepEqual(r, expected) || r.Intent.Action != "switch" ||
-		r.Intent.PreviousDescription != "BROray - mix-auto" || r.Intent.NextDescription != r.Intent.PreviousDescription {
+		!reserve.IsInterfaceDescription(r.Intent.PreviousDescription) || r.Intent.NextDescription != r.Intent.PreviousDescription {
 		return errReserveRuntime
 	}
 	active := ActiveID(s.d)

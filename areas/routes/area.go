@@ -70,6 +70,13 @@ func (e *engine) installedBundles() []string {
 // rollback on failure. Nothing installed → nil. A resumable pause or any
 // failure is an error (the uninstall aborts).
 func (e *engine) uninstallRoutes(ctx context.Context) error {
+	if record, err := e.readDefaultAccess(); err != nil {
+		return err
+	} else if record != nil {
+		if err := e.uninstallDefaultAccess(ctx); err != nil {
+			return err
+		}
+	}
 	ids := e.installedBundles()
 	if len(ids) == 0 {
 		return nil

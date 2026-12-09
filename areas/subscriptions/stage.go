@@ -56,6 +56,7 @@ func parseReason(err error) string {
 // progress(processed) is called before each node and at the end.
 func stageNodes(subID string, ex *extracted, enabled bool, progress func(int, int)) (*staged, *subErr) {
 	st := &staged{Received: len(ex.Lines)}
+	st.Warnings = append(st.Warnings, ex.HappMux.warnings...)
 	if ex.Clash {
 		st.Warnings = append(st.Warnings, clashWarning)
 	}
@@ -123,11 +124,22 @@ func stageNodes(subID string, ex *extracted, enabled bool, progress func(int, in
 			reject("Узел %d: %s", i, reason)
 			continue
 		}
+		if description := ex.ServerDescriptions[i0]; description != "" {
+			rec["serverDescription"] = description
+		}
 		st.Parsed++
 		if denialMarker(rec) {
 			denials++
 			reject("Узел %d: провайдер вернул служебный отказ вместо сервера.", i)
 			continue
+		}
+		rec, muxOrigins, muxWarnings := applyHappMux(rec, ex.HappMux)
+		for _, warning := range muxWarnings {
+			st.Warnings = append(st.Warnings, fmt.Sprintf("Узел %d: %s", i, warning))
+		}
+		if len(muxOrigins) > 0 {
+			source["muxFields"] = muxOrigins
+			rec["source"] = source
 		}
 		key, err := servers.CanonicalKey(rec)
 		if err != nil || key == "" {
@@ -143,8 +155,12 @@ func stageNodes(subID string, ex *extracted, enabled bool, progress func(int, in
 		if ex.Clash {
 			rec["sourceFormat"] = "clash-yaml"
 		}
-		rec["source"] = map[string]any{"type": "subscription", "subscriptionId": subID, "importKey": key,
+		source = map[string]any{"type": "subscription", "subscriptionId": subID, "importKey": key,
 			"nodeIndex": i, "enabled": enabled, "updatedAt": compat.Stamp(now())}
+		if len(muxOrigins) > 0 {
+			source["muxFields"] = muxOrigins
+		}
+		rec["source"] = source
 		if err := servers.Validate(rec, stableID+".json"); err != nil {
 			reject("Узел %d: нормализованный сервер не прошёл проверку.", i)
 			continue

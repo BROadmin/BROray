@@ -331,7 +331,7 @@
             Number.isFinite(available) &&
             verified >= 0 &&
             recorded >= 0 &&
-            available > 0;
+            available >= 0;
 
         if (!Number.isFinite(updates) || updates < 0) {
             updates = 0;
@@ -353,18 +353,15 @@
         } else if (countsInconsistent) {
             statusText = "Требуется исправление";
             statusTone = "error";
-        } else if (verified === 0) {
-            statusText = "Не установлено";
-            statusTone = "neutral";
-        } else if (verified < available) {
-            statusText = "Установлено частично";
-            statusTone = "warning";
-        } else if (updates > 0) {
-            statusText = "Доступно обновление";
-            statusTone = "warning";
         } else if (severity === "warning" && data.actionRequired === true) {
             statusText = "Требуется внимание";
             statusTone = "warning";
+        } else if (verified === 0) {
+            statusText = "Нет установленных IP-наборов";
+            statusTone = "neutral";
+        } else if (updates > 0) {
+            statusText = "Доступно обновление";
+            statusTone = "neutral";
         } else {
             statusText = "Установлено";
             statusTone = "success";
@@ -374,11 +371,7 @@
             mainText = firstReason(data, "Маршруты требуют исправления.");
         } else if (countsKnown) {
             mainText =
-                "Установлено наборов: " +
-                verified +
-                " из " +
-                available +
-                ".";
+                "Установлено готовых и собственных IP-наборов: " + verified + ".";
         } else {
             mainText = "Количество установленных наборов не подтверждено.";
         }

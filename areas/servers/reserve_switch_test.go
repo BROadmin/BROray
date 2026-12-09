@@ -42,9 +42,9 @@ func reserveSwitchFixtureFromRuntime(t *testing.T, f reserveRuntimeFixture) (res
 		t.Fatal("fixture intent", err)
 	}
 	target := commitFixtureTarget(t, f)
-	target.DescriptionLine = `    description "BROray - mix-auto"`
+	target.DescriptionLine = `    description "BROray - mix"`
 	verify := func(ctx context.Context, desc string) (compat.OwnedInterfaceTarget, error) {
-		if !compat.FenceHeld(ctx) || desc != "BROray - mix-auto" {
+		if !compat.FenceHeld(ctx) || desc != "BROray - mix" {
 			return compat.OwnedInterfaceTarget{}, errors.New("invalid fixture request")
 		}
 		return target, nil
@@ -81,7 +81,7 @@ func TestReserveSwitchTransactionCommitsOwnedReplacement(t *testing.T) {
 		if ActiveID(f.e.d) != f.backup || m.state.Pending != nil || m.state.ActiveID != f.backup || m.state.Reason != "switched" || m.binding == nil || m.binding.snapshot.Generation <= result.Guard.snapshot.Generation {
 			t.Fatal("switch not acknowledged", m.state)
 		}
-		if _, err := f.e.s.verifyReserveCommit(f.ctx, *m.binding, "BROray - mix-auto"); err != nil {
+		if _, err := f.e.s.verifyReserveCommit(f.ctx, *m.binding, "BROray - mix"); err != nil {
 			t.Fatal("live proof", err)
 		}
 		if pending, err := reserve.TransactionPending(f.ctx, f.e.d.Root); err != nil || pending {
@@ -315,14 +315,14 @@ func TestReserveSwitchCommitRejectsReplacedCore(t *testing.T) {
 	if err != nil {
 		t.Fatal("replacement core fixture", err)
 	}
-	target, err := f.e.d.Svc.VerifyOwnedInterfaceTarget(f.ctx, "BROray - mix-auto")
+	target, err := f.e.d.Svc.VerifyOwnedInterfaceTarget(f.ctx, "BROray - mix")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.e.s.verifyReserveCommit(f.ctx, next, "BROray - mix-auto"); err != nil {
+	if _, err := f.e.s.verifyReserveCommit(f.ctx, next, "BROray - mix"); err != nil {
 		t.Fatal("new core is independently valid", err)
 	}
-	if err := f.e.s.verifyReserveSwitchCommit(f.ctx, previous, next, target); err == nil {
+	if err := f.e.s.verifyReserveSwitchCommit(f.ctx, previous, next, target, "BROray - mix"); err == nil {
 		t.Fatal("different core accepted under old validation authority")
 	}
 }

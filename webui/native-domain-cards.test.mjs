@@ -64,9 +64,12 @@ async function fixture() {
                 if (path === '/api/session.cgi') return {user: 'admin'};
                 if (path === applyPath && !options) return envelope({states});
                 if (path === applyPath) return envelope({phase: 'enabled'});
-                if (path === previewPath && !options) return envelope({presets: [
-                    {id: 'chatgpt', name: 'ChatGPT'}, {id: 'facebook', name: 'Facebook'}
-                ]});
+                if (path === previewPath && !options) return envelope({
+                    presets: [{id: 'chatgpt', name: 'ChatGPT'}, {id: 'facebook', name: 'Facebook'},
+                        {id: 'service-ozon', name: 'Ozon', russian: true}],
+                    pendingPresets: [{id: 'service-wechat', name: 'WeChat'},
+                        {id: 'service-vtb', name: 'ВТБ Онлайн', russian: true}]
+                });
                 if (path === previewPath) return envelope(makePreview(JSON.parse(options.body).id));
                 throw new Error('Unexpected request ' + path);
             }
@@ -98,6 +101,7 @@ test('ready and own cards keep their main actions visible and open details outsi
 
 test('enabling a disabled domain list requires its preview and explicit confirmation', async () => {
     const h = await fixture();
+    assert.equal(h.dynamic('native-apply-facebook').textContent, 'Включить');
     h.dynamic('native-apply-facebook').click();
     await flush();
     assert.equal(h.fixed('policy-domain-dialog').open, true);
@@ -111,6 +115,21 @@ test('enabling a disabled domain list requires its preview and explicit confirma
     assert.equal(JSON.stringify(applied[0].body), JSON.stringify({
         id: 'facebook', action: 'enable', sourceRevision: 'rev', sourceSHA256: 'a'.repeat(64)
     }));
+});
+
+test('Russian service divider and pending cards preserve ready service actions', async () => {
+    const h = await fixture();
+    const cards = h.fixed('policy-presets').children;
+    assert.deepEqual(cards.map(child => child.attributes['data-domain-preset'] || child.textContent), [
+        'chatgpt', 'facebook', 'service-wechat', 'Российские сервисы через VPN', 'service-vtb', 'service-ozon'
+    ]);
+    assert.equal(h.dynamic('native-apply-service-ozon').textContent, 'Включить');
+    assert.match(cards[2].textContent, /WeChat.*Готовится/);
+    assert.match(cards[4].textContent, /ВТБ Онлайн.*Готовится/);
+    assert.equal(h.dynamic('native-apply-service-wechat'), undefined);
+    assert.equal(h.dynamic('native-apply-service-vtb'), undefined);
+    assert.doesNotMatch(fs.readFileSync(new URL('./static/routes-domains.html', import.meta.url), 'utf8'),
+        /default-access-status|GitHub, сайт BROray и impDomain через VPN/);
 });
 
 test('an operation changing in Keenetic invalidates the open confirmation', async () => {

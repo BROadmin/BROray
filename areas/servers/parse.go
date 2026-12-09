@@ -20,6 +20,8 @@ type parsed struct {
 	password, method, auth                 string
 	hy2Ports, obfs, obfsPassword           string
 	hy2Timeout                             string
+	hy2HopInterval                         uint64
+	hy2HopPortsFromQuery                   bool
 	upMbps, downMbps, pin, finalMask       string
 	// stream extensions (util.sh:167-187, 279-305)
 	rawHeader, ech, pcs, vcn, pqv, streamMask string
@@ -931,6 +933,34 @@ func parseHysteria2(uri string) (*parsed, *ParseError) {
 	p.port = first
 	if strings.ContainsAny(ports, ",-") {
 		p.hy2Ports = ports
+	}
+	if q.has("mport") || q.has("ports") {
+		rawPorts, err := q.value("mport", "ports")
+		if err != nil {
+			return nil, err
+		}
+		hopPorts, ok := hy2Ports(rawPorts)
+		if !ok || strings.Count(rawPorts, ",") != strings.Count(hopPorts, ",") {
+			return nil, die("неправильное поле URI: mport")
+		}
+		if p.hy2Ports != "" && p.hy2Ports != hopPorts {
+			return nil, die("конфликт диапазона портов Hysteria2 и mport")
+		}
+		p.hy2Ports = hopPorts
+		firstHop, _, _ := splitFirst(hopPorts, ',')
+		firstHop, _, _ = splitFirst(firstHop, '-')
+		p.hy2HopPortsFromQuery = p.port != firstHop
+	}
+	if q.has("mportHopInt") {
+		value, err := q.value("mportHopInt")
+		if err != nil {
+			return nil, err
+		}
+		seconds, parseErr := strconv.ParseUint(value, 10, 31)
+		if !allDigits(value) || parseErr != nil || seconds < 5 || p.hy2Ports == "" {
+			return nil, die("поле mportHopInt требует портов переключения и целого интервала от 5 секунд")
+		}
+		p.hy2HopInterval = seconds
 	}
 	if hasName && encodedName != "" {
 		if p.name, err = uriDecode(encodedName); err != nil {

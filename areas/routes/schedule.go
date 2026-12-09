@@ -114,6 +114,12 @@ func (e *engine) saveScheduleSettings(s schedSettings) error {
 // sourceFor returns the bundle's current listing: the one accepted by the
 // last scheduled check (catalog-remote.json) or the pinned one.
 func (e *engine) sourceFor(b builtin) catalogSource {
+	if e.published != nil {
+		return e.publicListing().service(b.ID).source()
+	}
+	if b.EmbeddedBAT != "" {
+		return b.pinnedSource()
+	}
 	rc, ok := readObj(e.remoteCatalogFile())
 	if !ok || intOr(rc["schemaVersion"], 0) != 1 {
 		return b.pinnedSource()
@@ -259,6 +265,11 @@ func (e *engine) fetchListing(ctx context.Context, b builtin, sha, date string) 
 // It returns the head commit and the per-bundle listing errors. An error
 // means the API was not usable: nothing was changed.
 func (e *engine) refreshListings(ctx context.Context) (head, date string, listErr map[string]string, err error) {
+	if e.published != nil {
+		e.published.refreshMu.Lock()
+		defer e.published.refreshMu.Unlock()
+		return e.refreshPublished(ctx)
+	}
 	head, date, err = e.fetchHead(ctx)
 	if err != nil {
 		return "", "", nil, err
@@ -270,6 +281,12 @@ func (e *engine) refreshListings(ctx context.Context) (head, date string, listEr
 	listErr = map[string]string{}
 	if str(rc, "headCommit") == head && rc["complete"] == true {
 		return head, date, listErr, nil
+	}
+	repositoryBundles := make([]builtin, 0, len(builtins))
+	for _, b := range builtins {
+		if b.EmbeddedBAT == "" {
+			repositoryBundles = append(repositoryBundles, b)
+		}
 	}
 	bundles := sub(rc, "bundles")
 	if bundles == nil {
@@ -287,7 +304,7 @@ func (e *engine) refreshListings(ctx context.Context) (head, date string, listEr
 	// The embedded manifest already covers every directory at this commit.
 	if head == catalogCommit {
 		bundles = obj{}
-		for _, b := range builtins {
+		for _, b := range repositoryBundles {
 			listed[b.ID] = true
 		}
 		failed = obj{}
@@ -296,11 +313,11 @@ func (e *engine) refreshListings(ctx context.Context) (head, date string, listEr
 		// for unchecked directories. A persistent failure must not prevent
 		// independent bundles from receiving their own updates.
 		priority := map[string]bool{}
-		for _, b := range builtins {
+		for _, b := range repositoryBundles {
 			st, ok := readObj(e.stateFile(b.ID))
 			priority[b.ID] = ok && (st["installedVersion"] != nil || st["downloadedVersion"] != nil || st["availableVersion"] != nil)
 		}
-		candidates := append([]builtin(nil), builtins...)
+		candidates := append([]builtin(nil), repositoryBundles...)
 		sort.SliceStable(candidates, func(i, j int) bool {
 			return priority[candidates[i].ID] && !priority[candidates[j].ID]
 		})
@@ -362,7 +379,7 @@ func (e *engine) refreshListings(ctx context.Context) (head, date string, listEr
 		}
 	}
 	complete := len(failed) == 0
-	for _, b := range builtins {
+	for _, b := range repositoryBundles {
 		if listed[b.ID] != true {
 			complete = false
 		}
@@ -443,6 +460,14 @@ func (e *engine) scheduleView() obj {
 	if len(sub(rc, "bundles")) > 0 {
 		using = "github"
 	}
+	sourceInfo := obj{"repository": catalogRepository, "branch": catalogBranch, "pinnedCommit": catalogCommit, "pinnedDate": catalogCommitDate, "listing": using}
+	if e.published != nil {
+		sourceInfo = obj{"repository": publicCatalogRepo, "branch": publicCatalogBranch, "pinnedCommit": publicCatalogPinned,
+			"site": publicCatalogSite, "mirror": publicCatalogMirror, "listing": "published"}
+		if origin := e.published.lastOrigin.Load(); origin != nil {
+			sourceInfo["lastOrigin"] = *origin
+		}
+	}
 	history := anyList(st["history"])
 	if history == nil {
 		history = []any{}
@@ -451,7 +476,7 @@ func (e *engine) scheduleView() obj {
 		"maxRemovalPercent": s.MaxRemovalPercent, "automationPaused": paused, "running": queued,
 		"lastCheckAt": orNull(st, "lastCheckAt"), "lastResult": orNull(st, "lastResult"), "lastMessage": orNull(st, "lastMessage"),
 		"headCommit": orNull(st, "headCommit"), "headDate": orNull(st, "headDate"), "nextCheckAt": next,
-		"source":  obj{"repository": catalogRepository, "branch": catalogBranch, "pinnedCommit": catalogCommit, "pinnedDate": catalogCommitDate, "listing": using},
+		"source":  sourceInfo,
 		"bundles": orNull(st, "bundles"), "history": history}
 }
 
@@ -527,7 +552,11 @@ func (e *engine) catalogUpdateTask(t *compat.Task) error {
 	res, err := e.runCatalogUpdate(t.Ctx, t.Source, t.Op)
 	msg := str(res, "message")
 	if err != nil {
-		t.Result(msg, "ROUTES_CATALOG_CHECK_FAILED")
+		code := "ROUTES_CATALOG_CHECK_FAILED"
+		if str(res, "result") == "interrupted" {
+			code = "ROUTES_CATALOG_CHECK_INTERRUPTED"
+		}
+		t.Result(msg, code)
 		return err
 	}
 	t.Result(msg, "")
@@ -555,8 +584,8 @@ func (e *engine) runCatalogUpdate(ctx context.Context, source string, op *compat
 		return obj{"result": "failed", "message": msg}, fmt.Errorf("ROUTES_CATALOG_STATUS_PERSIST_FAILED: %w", err)
 	}
 	head, date, listErr, err := e.refreshListings(ctx)
-	if err != nil {
-		msg := "Не удалось получить сведения о версии с GitHub (" + err.Error() + "). Используется прежняя версия источника."
+	if err != nil && ctx.Err() == nil {
+		msg := "Не удалось получить сведения о версии каталога (" + err.Error() + "). Используется прежняя версия источника."
 		statusErr := e.writeScheduleStatus(func(m obj) {
 			m["lastCheckAt"], m["lastResult"], m["lastMessage"] = stamp(), "failed", msg
 			m["retryEpoch"] = now.Add(catalogRetry).Unix()
@@ -568,7 +597,7 @@ func (e *engine) runCatalogUpdate(ctx context.Context, source string, op *compat
 		}
 		return obj{"result": "failed", "message": msg}, fetchErr
 	}
-	if op != nil {
+	if op != nil && err == nil {
 		op.Phase("committing")
 	}
 	paused := e.queue != nil && e.queue.Paused()
@@ -601,7 +630,8 @@ func (e *engine) runCatalogUpdate(ctx context.Context, source string, op *compat
 	add(counts["ready"], "Готово обновление")
 	add(counts["available"], "Доступна новая версия")
 	add(counts["review_required"], "Требует проверки")
-	add(counts["failed"]+counts["listing_failed"]+counts["apply_failed"], "Ошибка")
+	failures := counts["failed"] + counts["listing_failed"] + counts["apply_failed"]
+	add(failures, "Ошибка")
 	add(counts["busy"], "Отложено: выполнялась другая операция")
 	result := "no_changes"
 	msg := "Новых версий готовых маршрутов нет."
@@ -609,11 +639,15 @@ func (e *engine) runCatalogUpdate(ctx context.Context, source string, op *compat
 		result, msg = "updates_found", strings.Join(parts, ". ")+"."
 		if counts["applied"]+counts["ready"]+counts["available"]+counts["review_required"] == 0 {
 			result = "failed"
+			if busy && failures == 0 {
+				result = "deferred"
+			}
 		}
 	}
+	scanErr := ctx.Err()
 	remote, _ := readObj(e.remoteCatalogFile())
-	incomplete := str(remote, "headCommit") == head && remote["complete"] != true
-	if incomplete {
+	incomplete := scanErr == nil && e.published == nil && str(remote, "headCommit") == head && remote["complete"] != true
+	if incomplete && !busy {
 		if result == "no_changes" {
 			msg = "Проверка разделов каталога продолжается. Следующая попытка запланирована через 30 минут."
 		} else {
@@ -623,20 +657,36 @@ func (e *engine) runCatalogUpdate(ctx context.Context, source string, op *compat
 	if paused && settings.AutoApply && counts["ready"] > 0 {
 		msg += " Автоматическая установка приостановлена: фоновые операции остановлены."
 	}
+	if scanErr != nil {
+		result = "interrupted"
+		msg = fmt.Sprintf("Проверка прервана. Обработано наборов: %d из %d.", len(outcomes), len(builtins))
+		if len(parts) > 0 {
+			msg += " " + strings.Join(parts, ". ") + "."
+		}
+	}
+	retryEnabled := e.scheduleSettings().IntervalHours > 0 && (e.queue == nil || !e.queue.Paused())
 	if err := e.writeScheduleStatus(func(m obj) {
 		m["lastCheckAt"], m["lastResult"], m["lastMessage"] = stamp(), result, msg
-		m["headCommit"], m["headDate"], m["bundles"] = head, date, bundles
+		if head != "" {
+			m["headCommit"], m["headDate"] = head, date
+		}
+		m["bundles"] = bundles
 		m["lastSource"] = source
-		if busy {
+		switch {
+		case errors.Is(scanErr, context.DeadlineExceeded) && retryEnabled:
+			m["retryEpoch"] = nowFn().Add(catalogRetry).Unix()
+		case scanErr != nil:
+			// Cancellation leaves the normal schedule in place.
+		case busy:
 			m["retryEpoch"] = nowFn().Add(busyRetry).Unix()
-		} else if incomplete {
+		case incomplete:
 			m["retryEpoch"] = nowFn().Add(catalogRetry).Unix()
 		}
 	}); err != nil {
 		msg := "Проверка каталога выполнена, но результат не удалось сохранить. Проверьте состояние маршрутов перед повтором."
-		return obj{"result": "failed", "message": msg, "headCommit": head}, fmt.Errorf("ROUTES_CATALOG_STATUS_PERSIST_FAILED: %w", err)
+		return obj{"result": "failed", "message": msg, "headCommit": head}, errors.Join(fmt.Errorf("ROUTES_CATALOG_STATUS_PERSIST_FAILED: %w", err), scanErr)
 	}
-	return obj{"result": result, "message": msg, "headCommit": head}, nil
+	return obj{"result": result, "message": msg, "headCommit": head}, scanErr
 }
 
 // updateBundle brings one built-in bundle up to its current listing.
@@ -664,8 +714,10 @@ func (e *engine) updateBundle(ctx context.Context, b builtin, settings schedSett
 		out.Result, out.Busy, out.Message = "busy", true, msgBusy
 		return out
 	}
-	// 1. check: the listing is newer than the available version
-	if str(sub(state, "availableVersion"), "sourceCommit") != src.Commit {
+	// 1. Check when the primary listing or the embedded snapshot changed.
+	available := sub(state, "availableVersion")
+	if str(available, "sourceCommit") != src.Commit ||
+		(e.published == nil && str(available, "supplementalSourceSha256") != verifiedSupplement(b.ID).digest()) {
 		var ev *checkEval
 		var evErr error
 		guard, rejected := "", ""
@@ -801,11 +853,23 @@ func (e *engine) updateBundle(ctx context.Context, b builtin, settings schedSett
 		return out // conflicts or Keenetic unavailable: left to the owner
 	}
 	var exErr error
-	pausedBeforeExport := false
+	deferExport := false
 	msg := "Обновление установлено в Keenetic автоматически (версия " + shortCommit(str(dv, "sourceCommit")) + "). " + routeChangeLine(state)
 	err := e.withFence("export", b.ID, func() error {
-		if e.queue != nil && e.queue.Paused() {
-			pausedBeforeExport = true
+		// The owner can change settings or a bundle between scheduler stages.
+		// Confirm the checked identities and settings under the export lease.
+		current, valid := e.scheduleSettingsSnapshot()
+		latest, ok := readObj(e.stateFile(b.ID))
+		next := sub(latest, "downloadedVersion")
+		if !valid || current != settings || (e.queue != nil && e.queue.Paused()) ||
+			!ok || !versionEqual(dv, next) || str(dv, "sourceCommit") != str(next, "sourceCommit") ||
+			str(dv, "sourceSetSha256") != str(next, "sourceSetSha256") ||
+			!versionEqual(iv, sub(latest, "installedVersion")) || !e.verifiedFor(b.ID) {
+			deferExport = true
+			return nil
+		}
+		if removed, before := e.installedRemoval(b.ID, nil); before == 0 || removalTooLarge(before, removed, current.MaxRemovalPercent) {
+			deferExport = true
 			return nil
 		}
 		exErr = e.autoExport(b.ID)
@@ -821,7 +885,7 @@ func (e *engine) updateBundle(ctx context.Context, b builtin, settings schedSett
 	if errors.Is(err, errSchedBusy) {
 		return busy()
 	}
-	if pausedBeforeExport {
+	if deferExport {
 		return out
 	}
 	if exErr != nil {

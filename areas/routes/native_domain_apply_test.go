@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -67,17 +68,50 @@ func TestNativeDomainApplyJournalAndRollback(t *testing.T) {
 	env.e.geoFetch = func(_ context.Context, _ geodata.Source) ([]byte, error) { return data, nil }
 	path := nativeDomainRecordPath(env.e.root, id)
 	lists := map[string]any{}
-	var routes []keenetic.DomainRouteBinding
-	var reject bool
+	routes := []keenetic.DomainRouteBinding{}
+	var reject, incompleteAfterRemoval bool
+	const runningConfig = "/rci/show/running-config"
+	const startupConfig = "/rci/more/startup-config"
+	currentLines := []string{"! running metadata", "system"}
+	startupLines := []string{"! saved metadata", "system"}
+	var savedReadUnavailable, simulateSaveDelay bool
+	var pendingGroup string
+	var startupReads int
 	rci := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && (r.URL.Path == runningConfig || r.URL.Path == startupConfig) {
+			lines := currentLines
+			attempt := startupReads + 1
+			if r.URL.Path == startupConfig {
+				if savedReadUnavailable {
+					http.Error(w, "startup unavailable", http.StatusServiceUnavailable)
+					return
+				}
+				startupReads++
+				lines = startupLines
+			}
+			if simulateSaveDelay {
+				switch {
+				case attempt <= 2:
+					lines = nil
+				case attempt <= 4 || attempt == 5 && r.URL.Path == startupConfig:
+					lines = append(slices.Clone(lines), "object-group fqdn "+pendingGroup)
+				}
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"message": lines})
+			return
+		}
 		var requests []map[string]json.RawMessage
 		if err := json.NewDecoder(r.Body).Decode(&requests); err != nil || len(requests) == 0 {
 			http.Error(w, "invalid fixture request", http.StatusBadRequest)
 			return
 		}
 		if requests[0]["show"] != nil {
+			groupProjection := map[string]any{"object-group": map[string]any{"fqdn": lists}}
+			if incompleteAfterRemoval && len(lists) == 0 {
+				delete(groupProjection, "object-group")
+			}
 			_ = json.NewEncoder(w).Encode([]any{
-				map[string]any{"show": map[string]any{"sc": map[string]any{"object-group": map[string]any{"fqdn": lists}}}},
+				map[string]any{"show": map[string]any{"sc": groupProjection}},
 				map[string]any{"show": map[string]any{"sc": map[string]any{"dns-proxy": map[string]any{"route": routes}}}},
 			})
 			return
@@ -99,7 +133,7 @@ func TestNativeDomainApplyJournalAndRollback(t *testing.T) {
 			case "dns-proxy route object-group " + journal.Group + " " + target.Name + " auto reject":
 				routes = []keenetic.DomainRouteBinding{{Group: journal.Group, Interface: target.Name, Index: index, Auto: true, Reject: reject}}
 			case "no dns-proxy route object-group " + journal.Group + " " + target.Name:
-				routes = nil
+				routes = routes[:0]
 			default:
 				http.Error(w, "unknown fixture command", http.StatusBadRequest)
 				return
@@ -152,10 +186,30 @@ func TestNativeDomainApplyJournalAndRollback(t *testing.T) {
 	if status["states"].(map[string]any)[id].(map[string]any)["phase"] != "enabled" {
 		t.Fatal("router readback did not confirm enabled", status)
 	}
-	disabled := env.mustOK(env.callH("POST", endpoint, `{"id":"telegram","action":"disable"}`, policyHeaders))
-	if disabled["phase"] != "disabled" || len(lists) != 0 || len(routes) != 0 {
-		t.Fatal("owned route was not removed", disabled)
+	incompleteAfterRemoval = true
+	env.wantErr(env.callH("POST", endpoint, `{"id":"telegram","action":"disable"}`, policyHeaders), 400, "KEENETIC_TRANSPORT_FAILED")
+	status = env.mustOK(env.callH("GET", endpoint, "", nil))
+	if status["states"].(map[string]any)[id].(map[string]any)["phase"] != "removing" {
+		t.Fatal("incomplete readback did not keep removal pending", status)
 	}
+	incompleteAfterRemoval = false
+	pending, err := readNativeDomainRecord(path, id)
+	if err != nil || pending == nil {
+		t.Fatal("removal journal unavailable", err)
+	}
+	pendingGroup = pending.Group
+	savedReadUnavailable = true
+	env.wantErr(env.callH("POST", endpoint, `{"id":"telegram","action":"recover"}`, policyHeaders), 409, "NATIVE_DOMAIN_SAVE_UNCONFIRMED")
+	status = env.mustOK(env.callH("GET", endpoint, "", nil))
+	if status["states"].(map[string]any)[id].(map[string]any)["phase"] != "removing" || len(lists) != 0 || len(routes) != 0 {
+		t.Fatal("missing startup read must preserve the removal journal after native deletion", status)
+	}
+	savedReadUnavailable, simulateSaveDelay = false, true
+	disabled := env.mustOK(env.callH("POST", endpoint, `{"id":"telegram","action":"recover"}`, policyHeaders))
+	if disabled["phase"] != "disabled" || len(lists) != 0 || len(routes) != 0 || startupReads != 7 {
+		t.Fatal("owned route removal did not await two valid, matching saved reads", disabled, startupReads)
+	}
+	simulateSaveDelay = false
 
 	trackedID = "own"
 	env.d.Svc.ServersPreviewActiveConfig = func(context.Context) ([]byte, error) { return nil, nil }
@@ -183,17 +237,67 @@ func TestNativeDomainApplyJournalAndRollback(t *testing.T) {
 		t.Fatal("own route was not confirmed by readback")
 	}
 	record.Phase, record.Binding = "creating", nil
-	routes = nil
+	routes = routes[:0]
 	if err := saveNativeDomainRecord(nativeDomainRecordPath(env.e.root, trackedID), record); err != nil {
 		t.Fatal(err)
 	}
+	savedList := lists[record.Group]
+	lists[record.Group] = map[string]any{"description": record.Description, "include": []map[string]string{{"address": "private-fixture.example"}}}
+	conflict := env.callH("POST", endpoint, `{"id":"own","action":"recover"}`, policyHeaders)
+	restarted := compat.NewCoordinator(env.d)
+	failures := restarted.Journal().ReportEvents()["failures"].([]map[string]any)
+	report, err := json.Marshal(failures[0])
+	if err != nil || failures[0]["errorCode"] != "NATIVE_DOMAIN_ROUTER_MISMATCH" ||
+		failures[0]["action"] != "routes:native-domain" || failures[0]["phase"] != "recovering" ||
+		!strings.Contains(string(report), `"missingEntries":1`) || !strings.Contains(string(report), `"unexpectedEntries":1`) ||
+		strings.Contains(string(report), "private-fixture.example") || strings.Contains(string(report), record.Description) {
+		t.Fatalf("durable native route conflict evidence missing or unsafe: %s (%v)", report, err)
+	}
+	env.wantErr(conflict, 409, "NATIVE_DOMAIN_ROUTER_MISMATCH")
+	if len(routes) != 0 || len(lists) != 1 {
+		t.Fatal("conflicting recover changed router state")
+	}
+	lists[record.Group] = savedList
 	recovered := env.mustOK(env.callH("POST", endpoint, `{"id":"own","action":"recover"}`, policyHeaders))
 	if recovered["phase"] != "enabled" || len(lists) != 1 || len(routes) != 1 || routes[0].Group != record.Group {
 		t.Fatal("partial apply must complete the original owned list", recovered)
 	}
-	env.mustOK(env.callH("POST", endpoint, `{"id":"own","action":"disable"}`, policyHeaders))
+	savedRoute := routes[0]
+	routes[0].Interface = "Proxy99"
+	env.wantErr(env.callH("POST", endpoint, `{"id":"own","action":"disable"}`, policyHeaders), 409, "NATIVE_DOMAIN_ROUTER_MISMATCH")
+	failures = compat.NewCoordinator(env.d).Journal().ReportEvents()["failures"].([]map[string]any)
+	report, err = json.Marshal(failures[0])
+	if err != nil || !strings.Contains(string(report), `"change":"disable"`) ||
+		!strings.Contains(string(report), `"interfaceMatches":false`) || strings.Contains(string(report), "Proxy99") ||
+		len(routes) != 1 || routes[0].Interface != "Proxy99" {
+		t.Fatalf("binding conflict evidence missing or unsafe: %s (%v)", report, err)
+	}
+	routes[0] = savedRoute
+	env.mustOK(env.callH("POST", endpoint, `{"id":"own","action":"recover"}`, policyHeaders))
 	if len(lists) != 0 || len(routes) != 0 || policyState(t, env).Rules[0].Enabled {
 		t.Fatal("own rollback modified the saved source or retained native state")
 	}
 	env.mustOK(policyPost(env, view["revision"].(string), "delete", ""))
+
+	// Change delivery while the router keeps the same native apply machinery.
+	published, _ := newPublicCatalogFixture(t)
+	env.e.published, env.e.http = published.e.published, published.e.http
+	setCurrent(env.e)
+	trackedID = "youtube"
+	publishedPreview := env.mustOK(env.callH("POST", "/api/routes/native-domain-preview.cgi", `{"id":"youtube"}`, policyHeaders))
+	request, err := json.Marshal(obj{"id": trackedID, "action": "enable",
+		"sourceRevision": publishedPreview["sourceRevision"], "sourceSHA256": publishedPreview["sourceSHA256"]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	env.mustOK(env.callH("POST", endpoint, string(request), policyHeaders))
+	active, err := readNativeDomainRecord(nativeDomainRecordPath(env.e.root, trackedID), trackedID)
+	if err != nil || active == nil || !slices.Contains(active.Preview.Domains, "googlevideo.com") ||
+		active.Phase != "enabled" || len(lists) != 1 || len(routes) != 1 {
+		t.Fatalf("published native route was not saved and confirmed: %v", err)
+	}
+	env.mustOK(env.callH("POST", endpoint, `{"id":"youtube","action":"disable"}`, policyHeaders))
+	if len(lists) != 0 || len(routes) != 0 || fileExists(nativeDomainRecordPath(env.e.root, trackedID)) {
+		t.Fatal("published native route did not fully disappear on disable")
+	}
 }

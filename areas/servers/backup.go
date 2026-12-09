@@ -345,11 +345,14 @@ type backupLive struct {
 	active, recHash string
 	pointer         []byte
 	hadPointer      bool
+	autoSelection   bool
 }
 
 func (s *svc) backupBefore() any {
 	var b backupLive
 	b.active = ActiveID(s.d)
+	auto, _ := readObjectFile(autoSwitchFile(s.d))
+	b.autoSelection = automaticSelectionEnabled(auto)
 	if p, err := os.ReadFile(ActiveFile(s.d)); err == nil {
 		b.pointer, b.hadPointer = p, true
 	}
@@ -375,6 +378,10 @@ func (s *svc) backupAfter(ctx context.Context, before any) compat.BackupPlan {
 	}
 	h, _ := fileSHA256(RecordPath(s.d, id))
 	if id == b.active && h == b.recHash {
+		auto, _ := readObjectFile(autoSwitchFile(s.d))
+		if automaticSelectionEnabled(auto) != b.autoSelection {
+			s.syncAutoSelectionDescription(ctx)
+		}
 		return out
 	}
 	rec, _ := ReadRecord(s.d, id)

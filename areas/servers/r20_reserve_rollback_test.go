@@ -35,7 +35,7 @@ func TestR20CancelAfterRenameUsesIndependentMetadataRollback(t *testing.T) {
 	cancelledInConfirmation, checkedRollback := false, false
 	d.Svc.KeeneticVerifyInterfaceBracketed = func(c context.Context, want string, live bool, witness func(compat.OwnedInterfaceTarget) error) (compat.OwnedInterfaceTarget, error) {
 		if live {
-			if *description != "BROray - mix-auto" {
+			if *description != "BROray - mix" {
 				t.Fatal("lost caller was simulated before the successful rename")
 			}
 			cancelledInConfirmation = true

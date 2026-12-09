@@ -21,7 +21,7 @@ func (s *svc) rollbackReserveSwitch(ctx context.Context, j *reserve.TransactionJ
 		return inputs != nil && inputs(ctx) && previous.process != nil && s.d.App != nil && s.d.App.Xray == previous.process &&
 			s.reserveCoreMatches(previous.target.Process) && record.ID != "" && record.Phase == "prepared" && record.Intent.Action == "switch" &&
 			record.Previous.Config.SHA256 == previous.plan.configSHA && record.Intent.InterfaceName == target.Name && record.Intent.Upstream == target.Upstream.String() &&
-			record.Intent.PreviousDescription == "BROray - mix-auto" && record.Intent.NextDescription == "BROray - mix-auto"
+			reserve.IsInterfaceDescription(record.Intent.PreviousDescription) && record.Intent.NextDescription == record.Intent.PreviousDescription
 	}
 	currentRecord := func() bool { got, err := j.Read(ctx); return err == nil && reflect.DeepEqual(got, record) }
 	currentChild := func() bool {
@@ -34,7 +34,7 @@ func (s *svc) rollbackReserveSwitch(ctx context.Context, j *reserve.TransactionJ
 	if !currentChild() || !currentRecord() {
 		return restored, errReserveRuntime
 	}
-	owned, err := s.d.Svc.VerifyOwnedInterfaceConfiguration(ctx, "BROray - mix-auto")
+	owned, err := s.d.Svc.VerifyOwnedInterfaceConfiguration(ctx, record.Intent.PreviousDescription)
 	if err != nil || owned != target || !currentChild() || !currentRecord() {
 		return restored, errReserveRuntime
 	}
@@ -83,7 +83,7 @@ func (s *svc) rollbackReserveSwitch(ctx context.Context, j *reserve.TransactionJ
 			case <-time.After(20 * time.Millisecond):
 			}
 		}
-		if err := s.verifyReserveSwitchCommit(ctx, previous, restored, target); err != nil {
+		if err := s.verifyReserveSwitchCommit(ctx, previous, restored, target, record.Intent.PreviousDescription); err != nil {
 			return err
 		}
 		if !s.confirmReserveHotTraffic(ctx, restored) || !validInputs() || previous.process.RuntimeSnapshot() != snapshot {

@@ -105,11 +105,11 @@ func TestReserveModeDisableStoppedCore(t *testing.T) {
 			}
 			if kind == "rename-failure" {
 				result, _ := f.e.d.Queue.Request("q-" + nonce)
-				if !after.Enabled || after.Revision != prefs.Revision || *desc != "BROray - mix-auto" || result.ErrorCode != "RESERVE_TRANSACTION_RECOVERY_REQUIRED" {
+				if !after.Enabled || after.Revision != prefs.Revision || *desc != "BROray - mix" || result.ErrorCode != "RESERVE_TRANSACTION_RECOVERY_REQUIRED" {
 					t.Fatal("partial restoration must retain old mode and recovery failure", after, result.ErrorCode)
 				}
 			} else if kind == "foreign-interface" || kind == "unconfirmed-exit" {
-				if !after.Enabled || *desc != "BROray - mix-auto" {
+				if !after.Enabled || *desc != "BROray - mix" {
 					t.Fatal("foreign refusal mutated mode")
 				}
 			} else if after.Enabled {

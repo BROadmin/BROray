@@ -331,6 +331,95 @@ func TestLegacyRefreshAndCancel(t *testing.T) {
 
 func numIs(v any, want float64) bool { f, ok := num(v); return ok && f == want }
 
+func TestHappPlainSubscriptionURL(t *testing.T) {
+	e := newEnv(t)
+	p := newProvider(t, "#profile-title: Fixture\n"+linkA+"\n")
+	url := p.URL + "/sub/synthetic?key=%2F%2B&client=test"
+	wrapped := "happ://add/" + url
+	r := call(t, "POST", "/api/subscriptions/create.cgi", fmt.Sprintf(`{"name":"Fixture","url":%q,"updateImmediately":true}`, wrapped), nil)
+	if r.Status != 202 || r.data()["accepted"] != true {
+		t.Fatalf("plain Happ link rejected: status=%d code=%s", r.Status, r.errCode())
+	}
+	id := r.data()["id"].(string)
+	waitFor(t, "plain Happ update", func() bool { return e.record(t, id)["lastUpdateStatus"] == "success" })
+	waitFor(t, "plain Happ update fence", func() bool { return !e.d.Lock.Busy() })
+	assertSource := func(want string) {
+		t.Helper()
+		rec := e.record(t, id)
+		if rec["url"] != want || !numIs(rec["serversReceived"], 1) {
+			t.Fatal("stored URL bytes or catalog differ from the expected HTTP subscription")
+		}
+	}
+	assertSource(url)
+	update := func(next string) resp {
+		return call(t, "POST", "/api/subscriptions/update.cgi?id="+id, fmt.Sprintf(`{"url":%q}`, next), nil)
+	}
+	for _, same := range []string{url, wrapped} {
+		if r := update(same); r.Status != 200 {
+			t.Fatalf("equivalent subscription edit failed: status=%d code=%s", r.Status, r.errCode())
+		}
+		assertSource(url)
+		if provider, _ := e.record(t, id)["providerMetadata"].(map[string]any); provider["title"] != "Fixture" {
+			t.Fatal("equivalent URL edit cleared existing provider metadata")
+		}
+	}
+	for _, invalid := range []string{"happ://add/", "happ://add/" + wrapped, "happ://add/file:///tmp/fixture", "happ://add/https://user@example.test/", "happ://add/happ://crypt5/synthetic"} {
+		if r := update(invalid); r.Status != 400 || r.errCode() != "INVALID_URL" {
+			t.Fatalf("invalid Happ link not rejected: status=%d code=%s", r.Status, r.errCode())
+		}
+		assertSource(url)
+	}
+}
+
+func TestHappEncryptedSubscriptionURL(t *testing.T) {
+	e := newEnv(t)
+	p := newProvider(t, linkA+"\n")
+	id := e.create(t, p.URL+"/subscription", "")
+	if err := e.refreshSync(t, id); err != nil {
+		t.Fatal(err)
+	}
+	snapshot := func() string {
+		t.Helper()
+		raw, err := os.ReadFile(e.s.recPath(id))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	before := snapshot()
+	for _, version := range []string{"crypt4", "crypt5"} {
+		t.Run(version, func(t *testing.T) {
+			const payload = "OpaqueSyntheticSubscriptionSecret"
+			link := "happ://" + version + "/" + payload
+			for _, req := range []struct{ endpoint, body string }{
+				{"/api/subscriptions/create.cgi", fmt.Sprintf(`{"name":"Fixture","url":%q,"updateImmediately":true}`, link)},
+				{"/api/subscriptions/update.cgi?id=" + id, fmt.Sprintf(`{"url":%q,"enabled":false}`, link)},
+			} {
+				r := call(t, "POST", req.endpoint, req.body, nil)
+				if r.Status != 400 || r.errCode() != "HAPP_ENCRYPTED_UNSUPPORTED" ||
+					!strings.Contains(r.errMsg(), version) || !strings.Contains(r.errMsg(), "HTTP(S)") {
+					t.Errorf("encrypted Happ link: status=%d code=%s", r.Status, r.errCode())
+				}
+				if strings.Contains(r.Raw, payload) {
+					t.Error("API response exposes the encrypted subscription")
+				}
+				if snapshot() != before {
+					t.Error("failed import changed the saved subscription")
+				}
+			}
+		})
+	}
+	list := call(t, "GET", "/api/subscriptions/list.cgi", "", nil).Body["data"].([]any)
+	if len(list) != 1 || !numIs(list[0].(map[string]any)["serversCount"], 1) {
+		t.Fatal("failed imports changed the subscription list or server catalog")
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(p.seen) != 1 {
+		t.Fatalf("expected only the original provider request, got %d", len(p.seen))
+	}
+}
+
 func TestCreateImmediate(t *testing.T) {
 	e := newEnv(t)
 	p := newProvider(t, "#profile-title: base64:0J/RgNC+0LLQsNC50LTQtdGA\n"+linkA+"\njunk\n")

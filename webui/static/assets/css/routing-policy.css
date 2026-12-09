@@ -11,11 +11,16 @@
 .policy-card-grid{gap:24px}
 .policy-rule{padding:22px 0;border-top:1px solid var(--ui-border);min-width:0}
 .page-routes-domains .policy-two-columns{gap:16px}
+.page-routes-domains .route-catalog-divider{grid-column:1/-1;border-top:1px solid var(--ui-border);padding-top:12px}
 .policy-domain-card{display:flex;flex-direction:column;gap:12px;padding:18px;border:1px solid var(--ui-border);border-radius:var(--ui-radius-lg);background:var(--ui-surface-raised)}
 .policy-domain-card .status-badge{max-width:58%;flex-shrink:0;text-align:center;white-space:normal}
+.policy-domain-name{display:flex;align-items:center;gap:8px;min-width:0;overflow-wrap:anywhere}
+.policy-domain-icon{width:26px;height:26px;padding:3px;object-fit:contain;flex:none;border-radius:6px;background:#fff}
+.policy-domain-icon-dark{background:#243a6f}
 .policy-domain-actions,.policy-domain-secondary{display:flex;flex-wrap:wrap;gap:8px}
 .policy-domain-actions{margin-top:auto}
 .policy-domain-actions .button,.policy-domain-secondary .button{max-width:100%;white-space:normal}
+@media(max-width:400px){.policy-domain-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.policy-domain-actions .button{min-width:0;padding-inline:6px}}
 .policy-domain-secondary{border-top:1px solid var(--ui-divider);padding-top:10px}
 .policy-domain-dialog{width:min(740px,calc(100% - 32px));max-height:calc(100% - 32px);padding:22px;border:1px solid var(--ui-border-strong);border-radius:var(--ui-radius-lg);background:var(--ui-surface-raised);color:var(--ui-text);overflow:auto}
 .policy-domain-dialog::backdrop{background:var(--ui-surface-overlay)}

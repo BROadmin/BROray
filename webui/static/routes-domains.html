@@ -12,10 +12,10 @@
     <link rel="icon" type="image/png" sizes="16x16" href="/assets/images/branding/favicon-16.png?v=WebUI-3.5.9-c5">
     <link rel="apple-touch-icon" sizes="180x180" href="/assets/images/branding/apple-touch-icon.png?v=WebUI-3.5.9-c5">
     <link rel="manifest" href="/manifest.json?v=WebUI-3.5.9-c5">
-    <link rel="stylesheet" href="/assets/css/allpage.css?v=c0da3a94c200120a">
+    <link rel="stylesheet" href="/assets/css/allpage.css?v=fab0922f3964d0ac">
     <script src="/assets/js/theme-init.js?v=WebUI-3.5.9-c5"></script>
     <link rel="stylesheet" href="/assets/css/action-feedback.css?v=WebUI-3.5.9-c5">
-<link rel="stylesheet" href="/assets/css/routing-policy.css?v=97c5319ebe6d5a0b">
+<link rel="stylesheet" href="/assets/css/routing-policy.css?v=0ceffc2a7a254c37">
 </head>
 <body class="app-body page-routes page-routes-domains" data-page="routes-domains" data-webui-build="WebUI-3.5.9-c5">
     <div id="app" class="app-layout" hidden>
@@ -102,7 +102,7 @@
                 </div>
             </header>
 <main class="workspace-content policy-page"><section class="page-heading" aria-labelledby="policy-title"><div><span class="eyebrow">Маршрутизация</span><h1 id="policy-title">По доменам и IP</h1><p>Выбранные сайты и IP-адреса — через VPN BROray.</p></div><span id="policy-status" class="status-badge status-loading" role="status">Загрузка…</span></section>
-<div class="policy-feedback" role="status"><p id="policy-message">Получение сохранённых правил…</p><button id="policy-refresh" class="button button-secondary" type="button">Обновить данные</button></div><section class="ui-card policy-card" aria-labelledby="presets-title"><h2 id="presets-title">Готовые домены</h2><p id="native-domain-hint" class="policy-hint">Получение доменных наборов…</p><div id="policy-presets" class="policy-two-columns"></div></section>
+<div class="policy-feedback" role="status"><p id="policy-message">Получение сохранённых правил…</p><button id="policy-refresh" class="button button-secondary" type="button">Обновить данные</button></div><section class="ui-card policy-card" aria-labelledby="presets-title"><h2 id="presets-title">Готовые домены и IP</h2><p id="native-domain-hint" class="policy-hint">Получение доменных наборов…</p><div id="policy-presets" class="policy-two-columns"></div></section>
 <section class="ui-card policy-card" aria-labelledby="own-title"><div class="policy-card-heading"><h2 id="own-title">Свои списки</h2><div class="policy-buttons"><button id="policy-add" class="button button-primary" type="button">Добавить список</button><button id="policy-import" class="button button-secondary" type="button">Импорт</button><input id="policy-file" type="file" accept=".txt,.list,.conf,text/plain" hidden></div></div>
 <form id="policy-editor" class="policy-editor" hidden><h3 id="policy-editor-title">Новый список</h3><label for="policy-name">Название</label><input id="policy-name" maxlength="128" required autocomplete="off"><label for="policy-domains">Домены, IPv4 и IPv6</label><textarea id="policy-domains" rows="8" spellcheck="false" required placeholder="example.com&#10;1.1.1.1&#10;2606:4700:4700::1111"></textarea><p class="policy-hint">Одна запись на строку. Обычный домен включает поддомены. В смешанном списке допускается до 4096 записей.</p><p id="policy-editor-error" class="policy-error" role="alert"></p><div class="policy-buttons"><button id="policy-save" class="button button-primary" type="submit">Сохранить список</button><button id="policy-cancel" class="button button-secondary" type="button">Отмена</button></div></form>
 <div id="policy-own" class="policy-two-columns"></div></section>
@@ -165,13 +165,14 @@
         </section>
     </div>
 
-    <script src="/assets/js/common.js?v=8d8420686f516601"></script>
+    <script src="/assets/js/common.js?v=69def534b9e7b996"></script>
     <script src="/assets/js/action-feedback.js?v=WebUI-3.5.9-c5"></script>
     <script src="/assets/js/icons.js?v=WebUI-3.5.9-c5"></script>
-    <script src="/assets/js/app-shell.js?v=WebUI-3.5.9-c8-premium-ip"></script>
+    <script src="/assets/js/app-shell.js?v=e4d7f761b4ceb5f0"></script>
     <script src="/assets/js/theme.js?v=WebUI-3.5.9-c5"></script>
     <script src="/assets/js/dialogs.js?v=WebUI-3.5.9-c5"></script>
-    <script src="/assets/js/routing-policy-client.js?v=WebUI-3.5.9-c5"></script>
-    <script src="/assets/js/routing-policy-page.js?v=WebUI-3.5.9-c8-dns"></script>
+    <script src="/assets/js/routing-policy-client.js?v=c9f6ba43b65d6591"></script>
+    <script src="/assets/js/route-card.js?v=92df7ca6f443d778"></script>
+    <script src="/assets/js/routing-policy-page.js?v=3e6d7112bd00479b"></script>
 </body>
 </html>

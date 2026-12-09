@@ -148,7 +148,7 @@ func (s *svc) rollbackReserveEnable(ctx context.Context, j *reserve.TransactionJ
 		// An already proven original description needs no metadata write.
 		// The live target and its receipt are still checked below.
 		if !descriptionUnchanged {
-			if err := s.d.Svc.SyncOwnedInterfaceDescription(ctx); err != nil {
+			if err := s.d.Svc.SyncOwnedInterfaceDescription(compat.WithInterfaceDescription(ctx, r.Intent.PreviousDescription)); err != nil {
 				return err
 			}
 		}

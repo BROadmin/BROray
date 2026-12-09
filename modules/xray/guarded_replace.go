@@ -52,8 +52,12 @@ func (p *Process) changeIfCurrent(ctx context.Context, expected RuntimeSnapshot,
 	claim := p.lifecycleIntent
 	p.wanted = false
 	c := p.cur
+	source := "guarded_stop"
+	if restart {
+		source = "guarded_change"
+	}
 	if c != nil {
-		p.signalLocked(c, syscall.SIGTERM)
+		p.signalStopLocked(c, syscall.SIGTERM, source)
 	}
 	p.mu.Unlock()
 	if c != nil {
@@ -63,11 +67,12 @@ func (p *Process) changeIfCurrent(ctx context.Context, expected RuntimeSnapshot,
 		case <-c.done:
 		case <-time.After(StopTimeouts[0]):
 			p.mu.Lock()
-			p.signalLocked(c, syscall.SIGKILL)
+			p.signalStopLocked(c, syscall.SIGKILL, source)
 			p.mu.Unlock()
 			select {
 			case <-c.done:
 			case <-time.After(StopTimeouts[1]):
+				p.recordStopTimeout(c, source)
 				return RuntimeSnapshot{}, errors.New("XRAY_STOP_UNCONFIRMED: guarded change child not reaped")
 			}
 		}
@@ -114,7 +119,7 @@ func (p *Process) changeIfCurrent(ctx context.Context, expected RuntimeSnapshot,
 		return p.runtimeSnapshotLocked(), nil
 	}
 	p.wanted = true
-	if err := p.launchLocked(); err != nil {
+	if err := p.launchWithSourceLocked(source); err != nil {
 		p.wanted = false
 		return RuntimeSnapshot{}, err
 	}

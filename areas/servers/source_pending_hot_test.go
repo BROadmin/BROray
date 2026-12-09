@@ -29,7 +29,7 @@ func TestPendingHotSourceNativeApply(t *testing.T) {
 				}
 			}
 			must(compat.WriteJSON(reservePreferencesFile(d), prefs))
-			*description = "BROray - mix-auto"
+			*description = "BROray - mix"
 			old, err := ReadRecord(d, id)
 			must(err)
 			old["source"] = map[string]any{"type": "subscription", "subscriptionId": "hot-test-source"}

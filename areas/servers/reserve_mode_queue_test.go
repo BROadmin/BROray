@@ -70,7 +70,7 @@ func reserveModeQueueFromRuntime(t *testing.T, f reserveRuntimeFixture) (reserve
 		}
 		description = "BROray - A"
 		if p.Enabled {
-			description = "BROray - mix-auto"
+			description = "BROray - mix"
 		}
 		return nil
 	}
@@ -108,53 +108,79 @@ func reserveModeRequest(t *testing.T, enabled bool, revision, nonce string) resp
 }
 
 func TestReserveModeQueueEnablesOrdinaryThenDisablesWithoutRestart(t *testing.T) {
-	f, desc := reserveModeQueueFixture(t)
-	prefs, err := readReservePreferences(f.e.d)
-	if err != nil {
-		t.Fatal(err)
-	}
-	before := f.process.RuntimeSnapshot()
-	r := reserveModeRequest(t, true, prefs.Revision, strings.Repeat("ab", 16))
-	if r.Code != 202 {
-		t.Fatalf("enable not queued: %d %s", r.Code, r.Raw)
-	}
-	if f.process.RuntimeSnapshot() != before || *desc != "BROray - A" {
-		t.Fatal("HTTP handler mutated runtime")
-	}
-	go f.e.d.Queue.Run(f.e.d.Ctx)
-	waitReq(t, f.e, "q-"+strings.Repeat("ab", 16), "completed")
-	prefs, err = readReservePreferences(f.e.d)
-	if err != nil || !prefs.Enabled || *desc != "BROray - mix-auto" || ActiveID(f.e.d) != f.plan.node.ID {
-		t.Fatal("enable result", prefs, err, *desc)
-	}
-	config, err := os.ReadFile(f.e.d.Root.XrayConfig())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := reserve.DiagnosticEndpoint(config); !ok {
-		t.Fatal("missing monitor inbound")
-	}
-	after := f.process.RuntimeSnapshot()
-	if !after.Running || after == before {
-		t.Fatal("new owned generation not installed")
-	}
-	if err := f.e.d.Queue.SetPaused(true); err != nil {
-		t.Fatal(err)
-	}
-	r = reserveModeRequest(t, false, prefs.Revision, strings.Repeat("cd", 16))
-	if r.Code != 202 {
-		t.Fatal(r.Raw)
-	}
-	waitReq(t, f.e, "q-"+strings.Repeat("cd", 16), "completed")
-	if f.process.RuntimeSnapshot() != after || *desc != "BROray - A" {
-		t.Fatal("disable restarted core or kept reserve description")
-	}
-	current, _ := os.ReadFile(f.e.d.Root.XrayConfig())
-	if !bytes.Equal(current, config) {
-		t.Fatal("disable changed active config")
-	}
-	if f.e.d.Lock.Busy() {
-		t.Fatal("confirmed transaction retained fence")
+	for _, automatic := range []bool{false, true} {
+		name := "manual"
+		if automatic {
+			name = "automatic"
+		}
+		t.Run(name, func(t *testing.T) {
+			f, desc := reserveModeQueueFixture(t)
+			ordinary, reserveLabel := "BROray - A", "BROray - mix"
+			if automatic {
+				if err := compat.WriteJSON(autoSwitchFile(f.e.d), map[string]any{"enabled": true}); err != nil {
+					t.Fatal(err)
+				}
+				ordinary, reserveLabel = "BROray - auto", "BROray - mix-auto"
+				*desc = ordinary
+				f.e.d.Svc.KeeneticSyncOwnedDescription = func(ctx context.Context) error {
+					if !compat.FenceHeld(ctx) {
+						t.Fatal("interface change escaped the reserve fence")
+					}
+					label, err := f.e.d.Svc.InterfaceDescription()
+					if err == nil {
+						*desc = label
+					}
+					return err
+				}
+			}
+			prefs, err := readReservePreferences(f.e.d)
+			if err != nil {
+				t.Fatal(err)
+			}
+			before := f.process.RuntimeSnapshot()
+			r := reserveModeRequest(t, true, prefs.Revision, strings.Repeat("ab", 16))
+			if r.Code != 202 {
+				t.Fatalf("enable not queued: %d %s", r.Code, r.Raw)
+			}
+			if f.process.RuntimeSnapshot() != before || *desc != ordinary {
+				t.Fatal("HTTP handler mutated runtime")
+			}
+			go f.e.d.Queue.Run(f.e.d.Ctx)
+			waitReq(t, f.e, "q-"+strings.Repeat("ab", 16), "completed")
+			prefs, err = readReservePreferences(f.e.d)
+			if err != nil || !prefs.Enabled || *desc != reserveLabel || ActiveID(f.e.d) != f.plan.node.ID {
+				t.Fatal("enable result", prefs, err, *desc)
+			}
+			config, err := os.ReadFile(f.e.d.Root.XrayConfig())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := reserve.DiagnosticEndpoint(config); !ok {
+				t.Fatal("missing monitor inbound")
+			}
+			after := f.process.RuntimeSnapshot()
+			if !after.Running || after == before {
+				t.Fatal("new owned generation not installed")
+			}
+			if err := f.e.d.Queue.SetPaused(true); err != nil {
+				t.Fatal(err)
+			}
+			r = reserveModeRequest(t, false, prefs.Revision, strings.Repeat("cd", 16))
+			if r.Code != 202 {
+				t.Fatal(r.Raw)
+			}
+			waitReq(t, f.e, "q-"+strings.Repeat("cd", 16), "completed")
+			if f.process.RuntimeSnapshot() != after || *desc != ordinary {
+				t.Fatal("disable restarted core or kept reserve description")
+			}
+			current, _ := os.ReadFile(f.e.d.Root.XrayConfig())
+			if !bytes.Equal(current, config) {
+				t.Fatal("disable changed active config")
+			}
+			if f.e.d.Lock.Busy() {
+				t.Fatal("confirmed transaction retained fence")
+			}
+		})
 	}
 }
 
@@ -198,7 +224,7 @@ func TestReserveModeQueueRejectsStaleRevisionAndRetainsRenameFailure(t *testing.
 func TestReserveModeQueueRepairsMissingOwnedDiagnostic(t *testing.T) {
 	f, description := reserveModeQueueFixture(t)
 	writeReserveAutomatic(t, f.e, f.plan.node.ID, f.backup, true)
-	*description = "BROray - mix-auto"
+	*description = "BROray - mix"
 	prefs, err := readReservePreferences(f.e.d)
 	if err != nil {
 		t.Fatal(err)
@@ -229,7 +255,7 @@ func TestReserveModeQueueRepairsMissingOwnedDiagnostic(t *testing.T) {
 	if current := f.process.RuntimeSnapshot(); !current.Running || current == before {
 		t.Fatal("repair did not replace the original owned Xray generation")
 	}
-	if f.e.d.Lock.Busy() || *description != "BROray - mix-auto" {
+	if f.e.d.Lock.Busy() || *description != "BROray - mix" {
 		t.Fatal("repair retained its fence or changed the managed interface")
 	}
 	status, err = f.e.s.reserveStatus()
@@ -256,7 +282,7 @@ func TestReserveModeQueueRejectsUnsafeRequest(t *testing.T) {
 func TestReserveRepairRollbackPreservesUnchangedOwnedDescription(t *testing.T) {
 	f, description := reserveModeQueueFixture(t)
 	writeReserveAutomatic(t, f.e, f.plan.node.ID, f.backup, true)
-	*description = "BROray - mix-auto"
+	*description = "BROray - mix"
 	prefs, err := readReservePreferences(f.e.d)
 	if err != nil {
 		t.Fatal(err)
@@ -318,7 +344,7 @@ func TestReserveRepairRollbackPreservesUnchangedOwnedDescription(t *testing.T) {
 		!current.Running || current.Generation <= before.Generation ||
 		!bytes.Equal(config, originalConfig) || !bytes.Equal(receipt, originalReceipt) ||
 		after.Revision != prefs.Revision || ActiveID(f.e.d) != f.plan.node.ID ||
-		*description != "BROray - mix-auto" || syncCalls.Load() != 0 || pending || f.e.d.Lock.Busy() {
+		*description != "BROray - mix" || syncCalls.Load() != 0 || pending || f.e.d.Lock.Busy() {
 		t.Fatal("rollback did not preserve the working connection, its identity and a clear queue")
 	}
 	rejectReplacement.Store(false)
@@ -353,7 +379,7 @@ func TestReserveModeMonitorEnqueuesWithoutOrdinaryAutoConfig(t *testing.T) {
 func TestReserveRepairAllowsMeasuredReadbackAfterTransientNotReady(t *testing.T) {
 	f, description := reserveModeQueueFixture(t)
 	writeReserveAutomatic(t, f.e, f.plan.node.ID, f.backup, true)
-	*description = "BROray - mix-auto"
+	*description = "BROray - mix"
 	prefs, err := readReservePreferences(f.e.d)
 	if err != nil {
 		t.Fatal(err)
@@ -405,7 +431,7 @@ func TestReserveRepairAllowsMeasuredReadbackAfterTransientNotReady(t *testing.T)
 	pending, journalErr := reserve.TransactionPending(context.Background(), f.e.d.Root)
 	if _, diagnostic := reserve.DiagnosticEndpoint(config); err != nil || !diagnostic || prefsErr != nil ||
 		journalErr != nil || pending || f.e.d.Lock.Busy() || observations.Load() != 3 ||
-		after.Revision != prefs.Revision || ActiveID(f.e.d) != f.plan.node.ID || *description != "BROray - mix-auto" {
+		after.Revision != prefs.Revision || ActiveID(f.e.d) != f.plan.node.ID || *description != "BROray - mix" {
 		t.Fatal("successful repair did not preserve the active primary, roster, interface and clear journal")
 	}
 }

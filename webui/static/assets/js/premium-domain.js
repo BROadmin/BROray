@@ -126,9 +126,13 @@
         message.textContent = "Применяем маршрут…";
         try {
             var value = await request({action: "add", token: token});
-            message.textContent = value.alreadyAdded
-                ? value.domain + " уже есть в списке «" + value.list + "»."
-                : value.domain + " добавлен в список «" + value.list + "». Маршрут через VPN подтверждён.";
+            if (value.alreadyAdded) {
+                message.textContent = value.domain + " уже есть в списке «" + value.list + "».";
+            } else if (value.enabled === false) {
+                message.textContent = value.domain + " сохранён в списке «" + value.list + "». Включите список, чтобы применить маршрут.";
+            } else {
+                message.textContent = value.domain + " добавлен в список «" + value.list + "». Маршрут через VPN подтверждён.";
+            }
         } catch (error) {
             message.textContent = error.message || "Не удалось добавить запись.";
             if (error.code === "PREMIUM_RECOVERY_REQUIRED") recover.hidden = false;

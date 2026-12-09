@@ -42,11 +42,13 @@ func appendLog(path string, now time.Time, line string) {
 
 // ---------- auto-switch daemon (bin/broray-server-auto-switch, 15 s) ----------
 
+const activeHealthInterval = 15 * time.Second
+
 func (s *svc) autoSwitchLoop(ctx context.Context) {
 	s.loopRunning.Store(true)
 	defer s.loopRunning.Store(false)
 	s.logf("SERVER_AUTO_SWITCH_PROCESS=START PID=%d", os.Getpid())
-	t := time.NewTicker(15 * time.Second)
+	t := time.NewTicker(activeHealthInterval)
 	defer t.Stop()
 	for {
 		if err := s.enqueueDue(); err != nil {
@@ -94,10 +96,13 @@ func (s *svc) enqueueDue() error {
 	}
 	if !reserve.Enabled && active != "" {
 		if context := s.runtimeContext(active); context != "" {
-			ep, okE := num(get(state, "activeHealth", "checkedEpoch"))
+			ep, okE := num(get(state, "activeHealth", "probeStartedEpoch"))
+			if !okE { // Reports already on disk only have the completion time.
+				ep, okE = num(get(state, "activeHealth", "checkedEpoch"))
+			}
 			recent := state["autoConfigSha256"] == ac.hash && get(state, "activeHealth", "serverId") == active &&
 				get(state, "activeHealth", "context") == context && get(state, "activeHealth", "method") == "current-socks-https" &&
-				okE && ep <= float64(now) && float64(now)-ep < 15
+				okE && ep <= float64(now) && float64(now)-ep < activeHealthInterval.Seconds()
 			if !recent && !s.failoverPending(state, active, context, ac.hash) {
 				if _, err := s.d.Queue.Enqueue(actionHealth, active, "AUTO_SWITCH", context); err != nil {
 					return fmt.Errorf("active-health: %v", err)

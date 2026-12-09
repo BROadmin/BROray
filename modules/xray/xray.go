@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -327,23 +328,29 @@ func RemoveServerRoute(ctx context.Context, root platform.Root) {
 // same mutex, and only then reaps. No signal can therefore reach a reused PID
 // (DEV1_XRAY_STOP_PID_ONLY_GROUP_SIGNAL).
 type child struct {
-	cmd    *exec.Cmd
-	exited bool
-	done   chan struct{}
+	cmd             *exec.Cmd
+	exited          bool
+	done            chan struct{}
+	stopSource      string
+	reported        bool
+	profileDigest   [32]byte
+	profileSelector string
 }
 
 // Process supervises one Xray child. The child is restarted after a crash
 // while it is wanted.
 type Process struct {
-	mu             sync.Mutex
-	root           platform.Root
-	cur            *child
-	wanted         bool
-	startedAt      time.Time
-	restarts       int
-	lastErr        string
-	onExit         func()
-	assetDirectory string
+	mu              sync.Mutex
+	root            platform.Root
+	cur             *child
+	wanted          bool
+	startedAt       time.Time
+	restarts        int
+	lastErr         string
+	onExit          func()
+	assetDirectory  string
+	daemonStartedAt time.Time
+	diagnostics     *LifecycleReport
 	// Observation metadata is process-local and protected by mu. It never
 	// changes signal ownership or authorizes killing an observed PID.
 	generation, lifecycleIntent uint64
@@ -355,7 +362,9 @@ type Process struct {
 	Args []string
 }
 
-func NewProcess(root platform.Root) *Process { return &Process{root: root} }
+func NewProcess(root platform.Root) *Process {
+	return &Process{root: root, daemonStartedAt: time.Now().UTC()}
+}
 
 // NewProbeProcess uses the same owned child lifecycle in a private root, while
 // reading the installed core and its assets without copying them into RAM.
@@ -406,7 +415,11 @@ func (p *Process) StartAtBoot(ctx context.Context) error {
 func (p *Process) start(ctx context.Context, automatic bool) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return reserve.WithProfileStart(ctx, p.root, automatic, func() error {
+	source := "explicit_start"
+	if automatic {
+		source = "boot"
+	}
+	return p.withLaunchGuard(ctx, automatic, source, func() error {
 		if !p.wanted || p.cur == nil {
 			advanceObservation(&p.lifecycleIntent)
 		}
@@ -414,15 +427,41 @@ func (p *Process) start(ctx context.Context, automatic bool) error {
 		if p.cur != nil {
 			return nil
 		}
-		return p.launchRawLocked()
+		return p.launchRawLocked(source)
 	})
 }
 
 func (p *Process) launchLocked() error {
-	return reserve.WithProfileStart(context.Background(), p.root, false, p.launchRawLocked)
+	return p.launchWithSourceLocked("supervisor_retry")
 }
 
-func (p *Process) launchRawLocked() error {
+func (p *Process) launchWithSourceLocked(source string) error {
+	return p.withLaunchGuard(context.Background(), false, source, func() error {
+		return p.launchRawLocked(source)
+	})
+}
+
+func (p *Process) withLaunchGuard(ctx context.Context, automatic bool, source string, start func() error) error {
+	entered := false
+	err := reserve.WithProfileStart(ctx, p.root, automatic, func() error {
+		entered = true
+		return start()
+	})
+	if err != nil && !entered && !errors.Is(err, reserve.ErrProfileBootHeld) {
+		p.recordLifecycleLocked("launch", lifecycleEvent{Source: source, Phase: "profile_guard", Result: "failed"})
+	}
+	return err
+}
+
+func (p *Process) launchRawLocked(source string) (result error) {
+	phase := "config_file"
+	defer func() {
+		outcome := "spawned"
+		if result != nil {
+			outcome = "failed"
+		}
+		p.recordLifecycleLocked("launch", lifecycleEvent{Source: source, Phase: phase, Result: outcome})
+	}()
 	bin, cfg := p.root.XrayBinary(), p.root.XrayConfig()
 	args := []string{"run", "-c", cfg}
 	if p.Binary != "" {
@@ -433,6 +472,7 @@ func (p *Process) launchRawLocked() error {
 	} else if _, err := os.Stat(cfg); err != nil {
 		return errors.New("XRAY_CONFIG_MISSING")
 	}
+	phase = "binary"
 	if _, err := os.Stat(bin); err != nil {
 		return errors.New("XRAY_NOT_INSTALLED")
 	}
@@ -443,11 +483,13 @@ func (p *Process) launchRawLocked() error {
 	}
 	cmd.Env = append(childEnv(), "XRAY_LOCATION_ASSET="+assets)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGKILL}
+	phase = "child_guard"
 	guard, err := p.acquireChildGuard()
 	if err != nil {
 		return fmt.Errorf("XRAY_CHILD_OWNER_UNCONFIRMED: %w", err)
 	}
 	if p.Args == nil {
+		phase = "reserve_control"
 		if err := prepareReserveControlLaunch(p.root, cfg); err != nil {
 			_ = guard.Close()
 			return err
@@ -460,6 +502,12 @@ func (p *Process) launchRawLocked() error {
 		cmd.Stdout, cmd.Stderr = logf, logf
 	}
 	c := &child{cmd: cmd, done: make(chan struct{})}
+	if p.Args == nil {
+		if raw, err := readProfileConfig(cfg); err == nil {
+			c.profileDigest = sha256.Sum256(raw)
+		}
+	}
+	phase = "spawn"
 	started := make(chan error, 1)
 	go func() {
 		// Linux PDEATHSIG is tied to the creating thread. Retain that thread
@@ -513,6 +561,7 @@ func (p *Process) wait(c *child, logf *os.File) {
 		return
 	}
 	p.exitConfirmed = c.cmd.ProcessState != nil && c.cmd.ProcessState.Pid() == c.cmd.Process.Pid
+	p.recordReapLocked(c)
 	p.cur = nil
 	if err != nil {
 		p.lastErr = "xray exited: " + err.Error()
@@ -540,11 +589,17 @@ func (p *Process) wait(c *child, logf *os.File) {
 
 // signalLocked sends sig to the child's process group only if the child has
 // not been observed as exited (its PID is still owned by us). p.mu held.
-func (p *Process) signalLocked(c *child, sig syscall.Signal) {
+func (p *Process) signalLocked(c *child, sig syscall.Signal) bool {
 	if c.exited {
-		return
+		return false
 	}
-	_ = syscall.Kill(-c.cmd.Process.Pid, sig)
+	return syscall.Kill(-c.cmd.Process.Pid, sig) == nil
+}
+
+func (p *Process) signalStopLocked(c *child, sig syscall.Signal, source string) {
+	if p.signalLocked(c, sig) && c.stopSource == "" {
+		c.stopSource = source
+	}
 }
 
 // StopTimeouts are the TERM grace period and the post-KILL confirmation wait.
@@ -554,6 +609,13 @@ var StopTimeouts = [2]time.Duration{10 * time.Second, 5 * time.Second}
 // to SIGKILL after the grace period and returns XRAY_STOP_UNCONFIRMED if the
 // child was not reaped after that.
 func (p *Process) Stop(ctx context.Context) error {
+	return p.StopFor(ctx, StopRequested)
+}
+
+func (p *Process) StopFor(ctx context.Context, source string) error {
+	if !validStopSource(source) {
+		source = StopRequested
+	}
 	p.mu.Lock()
 	advanceObservation(&p.lifecycleIntent)
 	p.wanted = false
@@ -562,26 +624,29 @@ func (p *Process) Stop(ctx context.Context) error {
 		p.mu.Unlock()
 		return p.waitPreviousChild(ctx)
 	}
-	p.signalLocked(c, syscall.SIGTERM)
+	p.signalStopLocked(c, syscall.SIGTERM, source)
 	p.mu.Unlock()
 	select {
 	case <-c.done:
+		p.completeStopReport(c)
 		return nil
 	case <-time.After(StopTimeouts[0]):
 	}
 	p.mu.Lock()
-	p.signalLocked(c, syscall.SIGKILL)
+	p.signalStopLocked(c, syscall.SIGKILL, source)
 	p.mu.Unlock()
 	select {
 	case <-c.done:
+		p.completeStopReport(c)
 		return nil
 	case <-time.After(StopTimeouts[1]):
+		p.recordStopTimeout(c, source)
 		return errors.New("XRAY_STOP_UNCONFIRMED: process not reaped after SIGKILL")
 	}
 }
 
 func (p *Process) Restart(ctx context.Context) error {
-	if err := p.Stop(ctx); err != nil {
+	if err := p.StopFor(ctx, StopRestart); err != nil {
 		return err
 	}
 	return p.Start(ctx)

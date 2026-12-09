@@ -2,6 +2,8 @@ package servers
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -20,6 +22,17 @@ func TestReserveMonitorUnconfirmedRetryBackoff(t *testing.T) {
 			a := e.addServer(t, "trojan://pw@a.example:443#A")
 			b := e.addServer(t, "trojan://pw@b.example:443#B")
 			writeReserveAutomatic(t, e, a, b, true)
+			wantCode := "RESERVE_MONITOR_CONFIG_UNREADABLE"
+			if changeRevision {
+				path := e.d.Root.XrayConfig()
+				if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte(`{}`), 0600); err != nil {
+					t.Fatal(err)
+				}
+				wantCode = "RESERVE_MONITOR_ENDPOINT_MISSING"
+			}
 			now := time.Now()
 			e.s.now = func() time.Time { return now }
 			guard, err := platform.TryLock(e.d.Root.DaemonLock())
@@ -44,6 +57,12 @@ func TestReserveMonitorUnconfirmedRetryBackoff(t *testing.T) {
 			waitReq(t, e, first.RequestID, "failed")
 			cancel()
 			<-done
+			row, ok := e.d.Queue.Request(first.RequestID)
+			failures, _ := compat.NewCoordinator(e.d).Journal().ReportEvents()["failures"].([]map[string]any)
+			if !ok || row.ErrorCode != wantCode || len(failures) != 1 ||
+				failures[0]["errorCode"] != wantCode || failures[0]["phase"] != "checking" {
+				t.Fatalf("reserve preflight cause not recorded: request code=%q failures=%v", row.ErrorCode, failures)
+			}
 			if e.d.Lock.Busy() {
 				t.Fatal("clean unconfirmed check retained fence")
 			}

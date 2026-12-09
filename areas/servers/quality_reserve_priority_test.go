@@ -10,6 +10,15 @@ import (
 )
 
 func TestScheduledQualityYieldsToReserveBetweenServers(t *testing.T) {
+	testQualityYieldsToReserveBetweenServers(t, "SERVER_CHECK_AUTO")
+}
+
+func TestManualQualityYieldsToReserveBetweenServers(t *testing.T) {
+	testQualityYieldsToReserveBetweenServers(t, "USER")
+}
+
+func testQualityYieldsToReserveBetweenServers(t *testing.T, origin string) {
+	t.Helper()
 	for _, tc := range []struct {
 		name, state string
 		checked     int
@@ -38,11 +47,11 @@ func TestScheduledQualityYieldsToReserveBetweenServers(t *testing.T) {
 			if err := e.d.Lock.ReconcileDaemonReserve(e.d.Root, guard, false, nil); err != nil {
 				t.Fatal(err)
 			}
-			contextHash, err := e.s.qualityContext("all", "SERVER_CHECK_AUTO")
+			contextHash, err := e.s.qualityContext("all", origin)
 			if err != nil {
 				t.Fatal(err)
 			}
-			rq, err := e.d.Queue.Enqueue(actionQuality, "all", "SERVER_CHECK_AUTO", contextHash)
+			rq, err := e.d.Queue.Enqueue(actionQuality, "all", origin, contextHash)
 			if err != nil {
 				t.Fatal(err)
 			}

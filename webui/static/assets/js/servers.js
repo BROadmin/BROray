@@ -498,6 +498,7 @@
             var server = group.server;
             var key = JSON.stringify([
                 server.id, server.name, server.address, server.port, server.protocol, server.transport, server.security,
+                server.serverDescription,
                 server.active, server.connectionSupport && [server.connectionSupport.supported, server.connectionSupport.message, server.connectionSupport.notice],
                 group.active && [group.active.id, sourceLabel(group.active)],
                 group.members.map(function (member) { return [member.id, sourceLabel(member), member.active]; })
@@ -649,7 +650,7 @@
         );
 
         tags.append(
-            create("span", "server-tag", text(server.protocol)),
+            create("span", "server-tag", text(server.serverDescription, server.protocol)),
             create("span", "server-tag", text(server.transport)),
             create("span", "server-tag", text(server.security))
         );

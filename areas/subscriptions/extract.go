@@ -54,19 +54,25 @@ func decodeBase64Body(lines []string) ([]byte, bool) {
 }
 
 type extracted struct {
-	Clash            bool
-	NodeWarnings     map[int][]string
-	Lines            []string
-	JSONImport       bool
-	Native           map[int]nativeJSONInput
-	ClientFields     map[int]map[string]any
-	UnavailableClash map[int]map[string]any
-	UnavailableXray  map[int]map[string]any
-	Amnezia          map[int]amnezia.Imported
+	Clash              bool
+	NodeWarnings       map[int][]string
+	Lines              []string
+	JSONImport         bool
+	Native             map[int]nativeJSONInput
+	ClientFields       map[int]map[string]any
+	ServerDescriptions map[int]string
+	UnavailableClash   map[int]map[string]any
+	UnavailableXray    map[int]map[string]any
+	Amnezia            map[int]amnezia.Imported
+	HappMux            happMuxSettings
 }
 
 func extractNodes(body []byte, md *metadata) (*extracted, *subErr) {
-	return extractPayload(body, md, true)
+	ex, err := extractPayload(body, md, true)
+	if ex != nil {
+		ex.HappMux = md.happMuxSettings()
+	}
+	return ex, err
 }
 
 func extractPayload(body []byte, md *metadata, allowBase64 bool) (*extracted, *subErr) {
@@ -92,7 +98,7 @@ func extractPayload(body []byte, md *metadata, allowBase64 bool) (*extracted, *s
 		return ex, err
 	}
 	lines := normalizeText(body)
-	md.apply(metaRecordsFromLines(lines))
+	md.applyBody(metaRecordsFromLines(lines))
 	lines = stripMetadata(lines)
 	if anyMatch(reHTML, lines) {
 		return nil, fail("UNSUPPORTED_CONTENT", "Сервер вернул HTML вместо подписки.")

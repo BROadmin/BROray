@@ -2,6 +2,7 @@ package servers
 
 import (
 	"bytes"
+	"encoding/base64"
 	"strings"
 	"testing"
 )
@@ -120,6 +121,52 @@ func TestProxyImportAndGenerate(t *testing.T) {
 				t.Fatal("password leaked")
 			}
 		})
+	}
+}
+
+func TestHappSOCKSBase64Import(t *testing.T) {
+	const endpoint = "[2001:db8::1]:1081?type=ws&path=%2Fsocket"
+	const authority = "alice:p%40ss%3Aword@" + endpoint
+	const label = "#Fixture"
+	plain, err := ParseLink("socks://"+authority+label, "proxy-test", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := Outbound(plain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ name, link string }{
+		{"partial", "socks://" + base64.StdEncoding.EncodeToString([]byte("alice:p@ss:word")) + "@" + endpoint + label},
+		{"full-authority", "socks://" + base64.RawURLEncoding.EncodeToString([]byte(authority+label))},
+		{"full-uri", "socks://" + base64.StdEncoding.EncodeToString([]byte("socks5://"+authority)) + label},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			parsed, err := ParseLink(tc.link, "proxy-test", nil)
+			if err != nil {
+				t.Fatal("encoded SOCKS record rejected:", err)
+			}
+			got, err := Outbound(parsed)
+			if err != nil || !jsonValueEqual(got, want) || parsed["name"] != plain["name"] {
+				t.Fatal("encoded SOCKS connection differs from plain reference")
+			}
+		})
+	}
+	bare := base64.StdEncoding.EncodeToString([]byte("alice:pass"))
+	for _, direct := range []string{"socks5://" + bare + "@proxy.example", "socks://" + bare + ":@proxy.example", "socks://ordinary@proxy.example"} {
+		rec, err := ParseLink(direct, "proxy-test", nil)
+		if err != nil || rec["password"] != "" || rec["username"] != bare && rec["username"] != "ordinary" {
+			t.Fatal("plain SOCKS credentials changed", err)
+		}
+	}
+	for _, invalid := range []string{
+		"socks://" + base64.RawURLEncoding.EncodeToString([]byte("https://user:private-fixture@proxy.example:443")),
+		"socks://" + base64.RawURLEncoding.EncodeToString([]byte("alice:private-fixture\nnext")) + "@proxy.example:1080",
+		"socks://" + base64.RawURLEncoding.EncodeToString([]byte(authority+label)) + "#Other",
+	} {
+		if _, err := ParseLink(invalid, "proxy-test", nil); err == nil || strings.Contains(err.Error(), "private-fixture") {
+			t.Fatal("invalid SOCKS wrapper accepted or diagnostic exposed the payload")
+		}
 	}
 }
 

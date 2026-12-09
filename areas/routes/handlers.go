@@ -134,7 +134,9 @@ func isBusyText(s string) bool { return strings.Contains(s, msgRoutesBusyCLI) }
 // ---------- reads ----------
 
 func hCatalogSummary(e *engine, c *cgi.Req) (any, error) {
-	return e.pageSummary(c.R.Context(), "catalog"), nil
+	result := e.pageSummary(c.R.Context(), "catalog")
+	result["additionalServices"] = e.additionalStaticServices()
+	return result, nil
 }
 
 func hOverview(e *engine, c *cgi.Req) (any, error) {
@@ -266,7 +268,7 @@ func (e *engine) sourceJobPrologue(c *cgi.Req, action string) (string, *job, *cg
 	if aerr != nil {
 		return "", nil, aerr
 	}
-	if !e.bundleInList(id) {
+	if !e.bundleInList(id) || isRetiredBAT(id) {
 		return "", nil, errNotFound
 	}
 	j, aerr := e.admit(action, id, msgBusy)
@@ -364,6 +366,9 @@ func hVerify(e *engine, c *cgi.Req) (any, error) {
 	if aerr != nil {
 		return nil, aerr
 	}
+	if isRetiredBAT(id) {
+		return nil, errNotFound
+	}
 	if b, ok := readObj(e.bundlesFile()); !ok || intOr(b["schemaVersion"], 0) != 1 || !e.bundleInList(id) {
 		return nil, errNotFound
 	}
@@ -447,6 +452,8 @@ func (e *engine) verify(id string) (any, error) {
 		case strings.Contains(details, "ROUTES_CONFIG_NDMC_TIMEOUT") || strings.Contains(details, "ROUTES_CONFIG_RUNNING_CONFIG_READ_FAILED") ||
 			strings.Contains(details, "ROUTES_PLAN_RUNNING_CONFIG_READ_FAILED"):
 			reason, msg = "keenetic_read_failed", "Keenetic не ответил на безопасное чтение конфигурации. Повторите проверку."
+		case strings.Contains(details, "ROUTES_PLAN_STATIC_ROUTE_CAPACITY"):
+			reason, msg = "static_route_capacity", staticRouteCapacityMessage(err)
 		case strings.Contains(details, "ROUTES_PLAN_RUNNING_CONFIG_UNSUPPORTED"):
 			reason, msg = "unsupported_route_format", "В конфигурации Keenetic есть статический маршрут неподдерживаемого формата. BROray не продолжит без безопасного разбора."
 		case strings.Contains(details, "ROUTES_PLAN_REGISTRY_INVALID"):
@@ -537,7 +544,7 @@ func hPlan(e *engine, c *cgi.Req) (any, error) {
 	if aerr != nil {
 		return nil, aerr
 	}
-	if !e.bundleInList(id) {
+	if !e.bundleInList(id) || isRetiredBAT(id) {
 		return nil, errNotFound
 	}
 	j, aerr := e.admit("plan", id, msgBusy)
@@ -564,6 +571,9 @@ func hPreflight(e *engine, c *cgi.Req) (any, error) {
 	}
 	if action != "export" && action != "delete" && action != "resume" {
 		return nil, cgi.E(400, "ROUTES_PREFLIGHT_ACTION_INVALID", "Некорректный тип предварительной проверки.")
+	}
+	if action == "export" && isRetiredBAT(id) {
+		return nil, errNotFound
 	}
 	if b, ok := readObj(e.bundlesFile()); !ok || intOr(b["schemaVersion"], 0) != 1 || !e.bundleInList(id) {
 		return nil, errNotFound
@@ -648,7 +658,7 @@ func hMutation(e *engine, c *cgi.Req, action string) (any, error) {
 	if !validBundleID(id) {
 		return nil, cgi.E(400, "ROUTES_BUNDLE_INVALID", "Некорректный идентификатор набора маршрутов.")
 	}
-	if !e.bundleInList(id) {
+	if !e.bundleInList(id) || (action == "export" && isRetiredBAT(id)) {
 		return nil, errNotFound
 	}
 	j, aerr := e.admit(action, id, msgBusy)

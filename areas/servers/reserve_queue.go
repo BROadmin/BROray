@@ -18,7 +18,7 @@ import (
 type reserveModeContextKey struct{}
 
 func (s *svc) defineReserveActions() {
-	s.d.Queue.Define(compat.ActionSpec{Name: compat.ReserveReadinessAction, Type: "server_operation", Priority: map[string]int{"USER": 2}, Stages: []compat.Stage{{Name: "readiness", Phase: "checking", Run: s.reserveReadinessStep}}})
+	s.d.Queue.Define(compat.ActionSpec{Name: compat.ReserveReadinessAction, Type: "server_operation", Priority: map[string]int{"USER": 2, "SCHEDULER": 3}, Stages: []compat.Stage{{Name: "readiness", Phase: "checking", Run: s.reserveReadinessStep}}})
 	s.d.Queue.Define(compat.ActionSpec{Name: compat.ReserveModeAction, Type: "server_operation", Priority: map[string]int{"*": 1}, Stages: []compat.Stage{{Name: "mode", Phase: "switching", Global: true, Protected: true, Run: s.reserveModeStep}}})
 	s.d.Queue.Define(compat.ActionSpec{Name: compat.ReserveSwitchAction, Type: "server_operation", Priority: map[string]int{"*": 1}, Stages: []compat.Stage{{Name: "monitor", Phase: "checking", Global: true, Protected: true, Run: s.reserveMonitorStep}}})
 	s.d.Queue.Define(compat.ActionSpec{Name: compat.ReserveSelectAction, Type: "server_operation", Priority: map[string]int{"USER": 1}, Stages: []compat.Stage{{Name: "activate", Phase: "switching", Global: true, Protected: true, Run: s.reserveSelectStep}}})
@@ -239,6 +239,11 @@ func (s *svc) reserveQueueError(t *compat.Task, err error) error {
 		t.Result("Переключение не удалось. Восстановлена предыдущая конфигурация подключения.", "RESERVE_SWITCH_ROLLED_BACK")
 		return err
 	}
+	var monitorFailure reserveMonitorFailure
+	if errors.As(err, &monitorFailure) {
+		t.Result("Проверка резервирования остановлена. Причина записана в диагностику.", string(monitorFailure))
+		return err
+	}
 	t.Result("Состояние подключения не подтверждено. Проверьте серверы и повторите действие.", "RESERVE_RUNTIME_UNCONFIRMED")
 	return err
 }
@@ -250,6 +255,9 @@ func (s *svc) reserveMonitorStep(t *compat.Task) error {
 	}
 	result, err := s.monitorReserve(t.Ctx, s.reserveMon)
 	if err == nil && result.Intent != nil {
+		if t.Op != nil {
+			t.Op.Phase("switching")
+		}
 		err = s.switchReserve(t.Ctx, s.reserveMon, result)
 		if t.Op != nil {
 			intent := result.Intent
@@ -333,6 +341,7 @@ func (s *svc) reserveLoop(ctx context.Context) {
 				s.logf("RESERVE_MONITOR_ENQUEUE=UNCONFIRMED")
 			}
 		}
+		s.enqueueReserveReadinessRetry()
 		select {
 		case <-ctx.Done():
 			return

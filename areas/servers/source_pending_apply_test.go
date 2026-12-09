@@ -34,7 +34,7 @@ func TestPendingSourceNativeApplyChecksTrafficAndRollback(t *testing.T) {
 				if err := compat.WriteJSON(reservePreferencesFile(f.e.d), prefs); err != nil {
 					t.Fatal(err)
 				}
-				*description = "BROray - mix-auto"
+				*description = "BROray - mix"
 			}
 			if mode != "legacy emergency" && (emergency || mode == "reserve" || mode == "unhealthy" || mode == "unconfirmed") {
 				if !emergency {
@@ -45,7 +45,7 @@ func TestPendingSourceNativeApplyChecksTrafficAndRollback(t *testing.T) {
 				}); err != nil {
 					t.Fatal(err)
 				}
-				*description = "BROray - mix-auto"
+				*description = "BROray - mix"
 				target := commitFixtureTarget(t, f)
 				deadline := time.Now().Add(5 * time.Second)
 				for {

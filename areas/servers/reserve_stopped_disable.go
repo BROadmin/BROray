@@ -88,11 +88,15 @@ func (s *svc) disableReserveStopped(ctx context.Context, plan reserveRuntimePlan
 	if !unchanged() {
 		return errReserveRuntime
 	}
-	before, err := s.d.Svc.VerifyOwnedInterfaceConfiguration(ctx, "BROray - mix-auto")
+	currentDescription, err := s.recordedReserveInterfaceDescription()
+	if err != nil {
+		return err
+	}
+	before, err := s.d.Svc.VerifyOwnedInterfaceConfiguration(ctx, currentDescription)
 	if err != nil || before.Name == "" || !reservePrimaryMatches(plan.config, before.Upstream) || !unchanged() {
 		return errors.Join(errReserveRuntime, err)
 	}
-	description, err := s.d.Svc.OrdinaryInterfaceDescription()
+	description, err := s.ordinaryInterfaceDescription()
 	if err != nil || description == "" {
 		return errors.Join(errReserveRuntime, err)
 	}
@@ -100,7 +104,7 @@ func (s *svc) disableReserveStopped(ctx context.Context, plan reserveRuntimePlan
 	if hot {
 		action = "exit-switch"
 		record, err := ReadRecord(s.d, plan.node.ID)
-		if err != nil || description == "BROray - mix-auto" {
+		if err != nil {
 			return errors.Join(errReserveRuntime, err)
 		}
 		after, err = s.ordinaryReserveRuntime(ctx, plan, record)
@@ -111,7 +115,7 @@ func (s *svc) disableReserveStopped(ctx context.Context, plan reserveRuntimePlan
 			return err
 		}
 	}
-	target, err := s.d.Svc.VerifyOwnedInterfaceConfiguration(ctx, "BROray - mix-auto")
+	target, err := s.d.Svc.VerifyOwnedInterfaceConfiguration(ctx, currentDescription)
 	if err != nil || target != before || !unchanged() {
 		return errors.Join(errReserveRuntime, err)
 	}
@@ -131,7 +135,7 @@ func (s *svc) disableReserveStopped(ctx context.Context, plan reserveRuntimePlan
 	defer j.Close()
 	id, err := j.Begin(ctx, reserve.TransactionFiles{Config: after.config, Preferences: nextBytes, Active: active}, reserve.TransactionIntent{
 		Action: action, Authority: compat.SHA256Hex([]byte(revision + plan.configSHA + plan.recordSHA)),
-		InterfaceName: before.Name, Upstream: before.Upstream.String(), PreviousDescription: "BROray - mix-auto",
+		InterfaceName: before.Name, Upstream: before.Upstream.String(), PreviousDescription: currentDescription,
 		PreviousDescriptionLine: before.DescriptionLine, NextDescription: description, ReceiptSHA256: compat.SHA256Hex(receipt),
 	})
 	var rollbackRecord reserve.TransactionRecord
@@ -147,7 +151,7 @@ func (s *svc) disableReserveStopped(ctx context.Context, plan reserveRuntimePlan
 						return err
 					}
 					return s.rollbackReserveMetadata(rollbackCtx, j, rollbackRecord, plan, runtimeCurrent, func(ctx context.Context) error {
-						target, err := s.d.Svc.VerifyOwnedInterfaceConfiguration(ctx, "BROray - mix-auto")
+						target, err := s.d.Svc.VerifyOwnedInterfaceConfiguration(ctx, currentDescription)
 						if err != nil || target.Name != before.Name || target.Upstream != before.Upstream {
 							return errReserveRuntime
 						}

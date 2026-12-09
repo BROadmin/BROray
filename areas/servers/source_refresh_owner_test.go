@@ -177,7 +177,7 @@ func TestSourceRefreshOwnerIntegration(t *testing.T) {
 						return err
 					}
 					if prefs.Enabled {
-						*description = "BROray - mix-auto"
+						*description = "BROray - mix"
 					}
 				}
 				return nil

@@ -19,7 +19,7 @@ func TestReserveInterfaceDescriptionProvider(t *testing.T) {
 	a := e.addServer(t, "trojan://pw@a.example:443#A")
 	b := e.addServer(t, "trojan://pw@b.example:443#B")
 	writeReserveAutomatic(t, e, a, b, true)
-	if got, err := e.d.Svc.InterfaceDescription(); err != nil || got != "BROray - mix-auto" {
+	if got, err := e.d.Svc.InterfaceDescription(); err != nil || got != "BROray - mix" {
 		t.Fatalf("mode description: %q %v", got, err)
 	}
 	writeReserveAutomatic(t, e, a, b, false)

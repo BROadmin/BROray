@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -125,26 +126,31 @@ func (r *RCI) ReadDomainRoutes(ctx context.Context) (DomainRouteSnapshot, error)
 			return snap, fmt.Errorf("%w: unconfirmed domain route configuration", ErrTransport)
 		}
 	}
-	if groups := envelopes[0].Show.SC.Groups; groups != nil {
-		snap.listImages = groups.FQDN
-		snap.Lists = make(map[string]DomainRouteList, len(groups.FQDN))
-		for id, raw := range groups.FQDN {
-			var list DomainRouteList
-			if err := json.Unmarshal(raw, &list); err != nil {
-				return DomainRouteSnapshot{}, err
-			}
-			snap.Lists[id] = list
-		}
+	// An omitted collection cannot prove that a managed object is absent.
+	groups := envelopes[0].Show.SC.Groups
+	if groups == nil || groups.FQDN == nil {
+		return snap, fmt.Errorf("%w: domain route readback is missing the FQDN collection", ErrTransport)
 	}
-	if dns := envelopes[1].Show.SC.DNS; dns != nil {
-		snap.routeImages = dns.Routes
-		for _, raw := range dns.Routes {
-			var binding DomainRouteBinding
-			if err := json.Unmarshal(raw, &binding); err != nil {
-				return DomainRouteSnapshot{}, err
-			}
-			snap.Bindings = append(snap.Bindings, binding)
+	dns := envelopes[1].Show.SC.DNS
+	if dns == nil || dns.Routes == nil {
+		return snap, fmt.Errorf("%w: domain route readback is missing the DNS route collection", ErrTransport)
+	}
+	snap.listImages = groups.FQDN
+	snap.Lists = make(map[string]DomainRouteList, len(groups.FQDN))
+	for id, raw := range groups.FQDN {
+		var list DomainRouteList
+		if err := json.Unmarshal(raw, &list); err != nil {
+			return DomainRouteSnapshot{}, err
 		}
+		snap.Lists[id] = list
+	}
+	snap.routeImages = dns.Routes
+	for _, raw := range dns.Routes {
+		var binding DomainRouteBinding
+		if err := json.Unmarshal(raw, &binding); err != nil {
+			return DomainRouteSnapshot{}, err
+		}
+		snap.Bindings = append(snap.Bindings, binding)
 	}
 	return snap, nil
 }
@@ -189,6 +195,76 @@ func nativeListMatches(list DomainRouteList, description string, addresses []str
 
 func nativeManagedBinding(b DomainRouteBinding, group, iface string) bool {
 	return b.Auto && b.Reject && nativeBindingIdentity(b, group, iface)
+}
+
+// DomainRouteMismatch records the failed ownership check without copying router text or addresses.
+type DomainRouteMismatch struct {
+	ListPresent        bool                     `json:"listPresent"`
+	DescriptionMatches bool                     `json:"descriptionMatches"`
+	ExpectedEntries    int                      `json:"expectedEntries"`
+	ObservedEntries    int                      `json:"observedEntries"`
+	MissingEntries     int                      `json:"missingEntries"`
+	UnexpectedEntries  int                      `json:"unexpectedEntries"`
+	InvalidEntries     int                      `json:"invalidEntries"`
+	ExcludedEntries    int                      `json:"excludedEntries"`
+	BindingCount       int                      `json:"bindingCount"`
+	BindingMatches     bool                     `json:"bindingMatches"`
+	Binding            *DomainRouteBindingCheck `json:"binding,omitempty"`
+}
+
+// DomainRouteBindingCheck records individual checks of a single observed route.
+type DomainRouteBindingCheck struct {
+	InterfaceMatches bool  `json:"interfaceMatches"`
+	IndexValid       bool  `json:"indexValid"`
+	Disabled         bool  `json:"disabled"`
+	Auto             bool  `json:"auto"`
+	Reject           bool  `json:"reject"`
+	HasGateway       bool  `json:"hasGateway"`
+	HasPolicy        bool  `json:"hasPolicy"`
+	HasComment       bool  `json:"hasComment"`
+	MatchesJournal   *bool `json:"matchesJournal,omitempty"`
+}
+
+func (*DomainRouteMismatch) Error() string {
+	return "journaled native domain objects differ from the router"
+}
+
+func describeDomainRouteMismatch(list DomainRouteList, exists bool, description string, addresses []string, bindings []DomainRouteBinding, iface string, expected *DomainRouteBinding, bindingMatches bool) *DomainRouteMismatch {
+	result := &DomainRouteMismatch{
+		ListPresent: exists, DescriptionMatches: exists && list.Description == description,
+		ExpectedEntries: len(addresses), ObservedEntries: len(list.Include), ExcludedEntries: len(list.Exclude),
+		BindingCount: len(bindings), BindingMatches: bindingMatches,
+	}
+	if len(bindings) == 1 {
+		b := bindings[0]
+		result.Binding = &DomainRouteBindingCheck{
+			InterfaceMatches: b.Interface == iface, IndexValid: nativeRouteIndex.MatchString(b.Index),
+			Disabled: b.Disabled, Auto: b.Auto, Reject: b.Reject,
+			HasGateway: b.Gateway != "", HasPolicy: b.Policy != "", HasComment: b.Comment != "",
+		}
+		if expected != nil {
+			matches := b == *expected
+			result.Binding.MatchesJournal = &matches
+		}
+	}
+	wanted := make(map[string]int, len(addresses))
+	for _, value := range addresses {
+		wanted[value]++
+	}
+	result.MissingEntries = len(addresses)
+	for _, entry := range list.Include {
+		value, ok := DNSRouteTarget(entry.Address)
+		switch {
+		case !ok:
+			result.InvalidEntries++
+		case wanted[value] == 0:
+			result.UnexpectedEntries++
+		default:
+			wanted[value]--
+			result.MissingEntries--
+		}
+	}
+	return result
 }
 
 func (snap DomainRouteSnapshot) ConfirmsDomainRoute(description string, domains []string, expected DomainRouteBinding) bool {
@@ -253,9 +329,9 @@ func (r *RCI) RemoveJournaledDomainRoute(ctx context.Context, group, description
 	if err != nil {
 		return err
 	}
-	if (exists && !nativeListMatches(list, description, domains)) || len(bindings) > 1 ||
-		(len(bindings) == 1 && (!nativeBindingIdentity(bindings[0], group, iface) || (expected != nil && bindings[0] != *expected))) {
-		return fmt.Errorf("journaled native domain objects differ from the router")
+	bindingMatches := len(bindings) == 1 && nativeBindingIdentity(bindings[0], group, iface) && (expected == nil || bindings[0] == *expected)
+	if (exists && !nativeListMatches(list, description, domains)) || len(bindings) > 1 || (len(bindings) == 1 && !bindingMatches) {
+		return describeDomainRouteMismatch(list, exists, description, domains, bindings, iface, expected, bindingMatches)
 	}
 	if len(bindings) == 1 {
 		if err := r.nativeDomainCommand(ctx, "no dns-proxy route object-group "+group+" "+iface); err != nil {
@@ -285,6 +361,29 @@ func (r *RCI) RemoveJournaledDomainRoute(ctx context.Context, group, description
 		return err
 	}
 	return r.waitDomainRoute(ctx, group, absent)
+}
+
+// ConfirmSavedDomainRemoval checks both configuration views after a saved
+// removal. The CLI views can lag behind the structured running projection.
+func ConfirmSavedDomainRemoval(ctx context.Context, t Transport, group string) error {
+	if !nativeDomainGroup.MatchString(group) {
+		return errors.New("invalid domain group")
+	}
+	_, err := waitSavedConfig(ctx, t, func(lines []string) bool {
+		body := normalize(lines)
+		if len(body) == 0 {
+			return false
+		}
+		for _, line := range body {
+			for _, field := range strings.Fields(line) {
+				if strings.Trim(field, "\"'") == group {
+					return false
+				}
+			}
+		}
+		return true
+	})
+	return err
 }
 
 // ChangeDomainRoute creates a fresh group or removes the exact group and
@@ -341,9 +440,9 @@ func (r *RCI) changeDomainRoute(ctx context.Context, group, description, iface s
 	if !resume && (exists || len(bindings) != 0) {
 		return empty, fmt.Errorf("native domain name is already in use")
 	}
-	if exists && !matchingList(list) || len(bindings) > 1 ||
-		len(bindings) == 1 && (!exists || !managedBinding(bindings[0])) {
-		return empty, fmt.Errorf("journaled native domain objects differ from the router")
+	bindingMatches := len(bindings) == 1 && managedBinding(bindings[0])
+	if exists && !matchingList(list) || len(bindings) > 1 || (len(bindings) == 1 && (!exists || !bindingMatches)) {
+		return empty, describeDomainRouteMismatch(list, exists, description, addresses, bindings, iface, expected, bindingMatches)
 	}
 	if !exists {
 		include := make([]map[string]string, 0, len(addresses))

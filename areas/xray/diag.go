@@ -15,6 +15,9 @@ import (
 
 // handleDiagnostics is X7 (api/xray/diagnostics.cgi).
 func (s *service) handleDiagnostics(c *cgi.Req) (any, error) {
+	if c.R.URL.Query().Has("interruptionAt") {
+		return s.handleInterruption(c)
+	}
 	ctx := c.R.Context()
 	status := s.computeStatus(ctx)
 	v := s.validate(ctx)
@@ -82,8 +85,12 @@ func (s *service) handleDiagnostics(c *cgi.Req) (any, error) {
 	for _, ch := range checks {
 		summary[ch["status"].(string)]++
 	}
-	return map[string]any{"checkedAt": compat.Stamp(time.Now()), "status": status, "validation": v, "binarySha256": nullStr(sum),
-		"checks": checks, "summary": summary}, nil
+	result := map[string]any{"checkedAt": compat.Stamp(time.Now()), "status": status, "validation": v, "binarySha256": nullStr(sum),
+		"checks": checks, "summary": summary}
+	if s.d.Svc != nil && s.d.Svc.ServersEffectiveProfile != nil {
+		result["effectiveProfile"] = s.d.Svc.ServersEffectiveProfile(ctx)
+	}
+	return result, nil
 }
 
 // ---------- log rotation (bin/broray-log-maintenance) ----------

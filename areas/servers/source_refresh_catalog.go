@@ -94,11 +94,11 @@ func (s *svc) applyRetainedSourceRefresh(ctx context.Context, sourceID, id, prev
 		}
 		return id, nil
 	}
-	previousDescription, err := s.d.Svc.PreviewOrdinaryDescription(previousName)
+	previousDescription, err := s.previewOrdinaryInterfaceDescription(previousName)
 	if err != nil {
 		return "", err
 	}
-	if previousDescription == "" || previousDescription == "BROray - mix-auto" {
+	if previousDescription == "" {
 		return "", errReserveRuntime
 	}
 	return s.reconcileSourceOwner(ctx, []string{id}, true, renameOnly, func(ctx context.Context) (string, error) {
@@ -152,12 +152,16 @@ func (s *svc) confirmReserveSourceRename(ctx context.Context, sourceID, id, revi
 	if !current() {
 		return errReserveRuntime
 	}
+	description, err := s.recordedReserveInterfaceDescription()
+	if err != nil {
+		return err
+	}
 	if snapshot.Running {
 		binding, err := s.observeReserveRuntime(ctx, plan, nil)
 		if err != nil || binding.process != process || binding.snapshot != snapshot {
 			return errReserveRuntime
 		}
-		if _, err := s.verifyReserveCommit(ctx, binding, "BROray - mix-auto"); err != nil || !current() {
+		if _, err := s.verifyReserveCommit(ctx, binding, description); err != nil || !current() {
 			return errReserveRuntime
 		}
 		return nil
@@ -175,7 +179,7 @@ func (s *svc) confirmReserveSourceRename(ctx context.Context, sourceID, id, revi
 		snapshot.Generation == 0 || snapshot.Intent == 0 {
 		return errReserveRuntime
 	}
-	target, err := s.d.Svc.VerifyOwnedInterfaceConfiguration(ctx, "BROray - mix-auto")
+	target, err := s.d.Svc.VerifyOwnedInterfaceConfiguration(ctx, description)
 	if err != nil || target.Name == "" || !reservePrimaryMatches(plan.config, target.Upstream) || !current() ||
 		(cold != nil && cold.Check(ctx, s.d.Root) != nil) {
 		return errReserveRuntime

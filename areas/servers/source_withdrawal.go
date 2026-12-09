@@ -111,8 +111,8 @@ func (s *svc) withdrawRemovedSource(ctx context.Context, sourceID, activeID stri
 	if !current() {
 		return errReserveRuntime
 	}
-	description, err := s.d.Svc.OrdinaryInterfaceDescription()
-	if err != nil || description == "" || description == "BROray - mix-auto" {
+	description, err := s.ordinaryInterfaceDescription()
+	if err != nil || description == "" {
 		return errReserveRuntime
 	}
 	target, err := s.d.Svc.VerifyOwnedInterfaceConfiguration(ctx, description)

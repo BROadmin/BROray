@@ -39,6 +39,8 @@ type Operation struct {
 	failedPhase   string
 	rollback      string
 	vpnRecovery   string
+
+	nativeDomainMismatch *NativeDomainDiagnostic
 }
 
 // StartOperation registers a running operation. id "" → a fresh op-… id.
@@ -187,6 +189,7 @@ func (o *Operation) Finish(err error) {
 		}
 		budget := 24
 		o.failureCode = diagnosticCause(err, o.ActionName, &budget)
+		o.nativeDomainMismatch = nativeDomainErrorDetails(err, o.ActionName)
 		o.failedPhase = o.PhaseName
 		var configRollback *XrayConfigRollback
 		if o.rollback == "" && errors.As(err, &configRollback) {
@@ -258,11 +261,11 @@ func (o *Operation) Public() map[string]any {
 
 var (
 	publicPhases     = []string{"starting", "working", "checking", "fetching", "parsing", "committing", "switching", "waiting", "recovering", "finished"}
-	publicErrorCodes = []string{"CANCELLED", "OPERATION_FAILED", "OWNER_DISAPPEARED", "OWNER_CHANGED", "OPERATION_BUSY", "DOMAIN_OPERATION_BUSY",
+	publicErrorCodes = []string{"CANCELLED", "OPERATION_FAILED", "OWNER_DISAPPEARED", "OWNER_CHANGED", "OPERATION_BUSY", "DOMAIN_OPERATION_BUSY", NativeDomainMismatchCode,
 		"REQUEST_OUTCOME_UNCONFIRMED", "RESERVE_RECEIPTS_UNCONFIRMED", "RESERVE_TRANSACTION_RECOVERY_REQUIRED", "OPERATION_TIMEOUT", "QUEUE_WAIT_TIMEOUT",
 		"STATE_UNAVAILABLE", "AUTOMATION_PAUSED", "CHILDREN_UNCONFIRMED", "CANCEL_NOT_SUPPORTED", "OWNER_UNCONFIRMED", "OWNER_PUBLICATION_FAILED"}
 	publicTypes   = []string{"subscription_update", "server_operation", "auto_switch", "xray_maintenance", "dns_operation", "router_operation", "route_operation", "updater_maintenance"}
-	publicSources = []string{"USER", "SCHEDULER", "SUBSCRIPTION_AUTO", "SERVER_CHECK_AUTO", "AUTO_SWITCH", "UPDATER", "SYSTEM_RECOVERY"}
+	publicSources = []string{"USER", "SCHEDULER", "SUBSCRIPTION_AUTO", "SERVER_CHECK_AUTO", "AUTO_SWITCH", "RESERVE_MONITOR", SourceReserveRearmOwner, "UPDATER", "SYSTEM_RECOVERY"}
 	reOpID        = regexp.MustCompile(`^op-[0-9]{14}-([0-9]{1,10})-[0-9a-f]{12}$`)
 	reOpQueueID   = regexp.MustCompile(`^op-q-[0-9a-f]{32}$`)
 	reRequestID   = regexp.MustCompile(`^q-[0-9a-f]{32}$`)

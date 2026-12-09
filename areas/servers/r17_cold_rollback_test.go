@@ -72,7 +72,7 @@ func TestR17ColdRollbackWithProductionExclusions(t *testing.T) {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		*desc = "BROray - mix-auto"
+		*desc = "BROray - mix"
 		return nil
 	}
 	err = f.e.s.disableReserveStopped(ctx, f.plan, f.plan.revision)

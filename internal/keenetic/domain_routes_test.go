@@ -3,12 +3,66 @@ package keenetic
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
+
+func TestRemoveDomainRouteRequiresCompleteReadback(t *testing.T) {
+	const group = "broray-fixture"
+	const name = "BROray Fixture"
+	const groups = `{"object-group":{"fqdn":{}}}`
+	const bindings = `{"dns-proxy":{"route":[]}}`
+	const before = `[{"show":{"sc":{"object-group":{"fqdn":{"broray-fixture":{"description":"BROray Fixture","include":[{"address":"owned.example"}]}}}}}},{"show":{"sc":{"dns-proxy":{"route":[]}}}}]`
+
+	cases := []struct {
+		name, groups, bindings string
+	}{
+		{"missing-object-group", `{}`, bindings},
+		{"missing-fqdn", `{"object-group":{}}`, bindings},
+		{"null-fqdn", `{"object-group":{"fqdn":null}}`, bindings},
+		{"missing-dns-proxy", groups, `{}`},
+		{"missing-route", groups, `{"dns-proxy":{}}`},
+		{"null-route", groups, `{"dns-proxy":{"route":null}}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var saved atomic.Bool
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var req []json.RawMessage
+				if r.Method != http.MethodPost || r.URL.Path != "/rci/" || json.NewDecoder(r.Body).Decode(&req) != nil || len(req) == 0 {
+					http.Error(w, "bad fixture request", http.StatusBadRequest)
+					return
+				}
+				switch first := string(req[0]); {
+				case len(req) == 2 && strings.Contains(first, `"show"`):
+					if saved.Load() {
+						_, _ = w.Write([]byte(`[{"show":{"sc":` + tc.groups + `}},{"show":{"sc":` + tc.bindings + `}}]`))
+					} else {
+						_, _ = w.Write([]byte(before))
+					}
+				case strings.Contains(first, `"parse":"system configuration save"`):
+					saved.Store(true)
+					_, _ = w.Write([]byte(`[{"parse":{"status":[{"status":"message"}]}}]`))
+				case strings.Contains(first, `"name":"`+group+`"`) && strings.Contains(first, `"no":true`):
+					_, _ = w.Write([]byte(`[{}]`))
+				default:
+					http.Error(w, "unknown command", http.StatusBadRequest)
+				}
+			}))
+			defer server.Close()
+			client := NewRCI(server.URL)
+			err := client.RemoveJournaledDomainRoute(t.Context(), group, name, "Proxy1", []string{"owned.example"}, nil)
+			if !saved.Load() || !errors.Is(err, ErrTransport) {
+				t.Fatalf("incomplete post-save projection must not confirm deletion: saved=%t err=%v", saved.Load(), err)
+			}
+		})
+	}
+}
 
 func TestNativeDomainRouteReadbackAndOwnership(t *testing.T) {
 	const group = "broray-fixture"

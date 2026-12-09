@@ -131,7 +131,7 @@ func (s *svc) backupStage(ctx context.Context, raw json.RawMessage, st *compat.B
 		if !validRecord(rec) {
 			return plan, backupInvalid("подписка «%s» не прошла проверку", subName(rec))
 		}
-		if _, err := parseURL(rec["url"].(string)); err != nil {
+		if err := validateStoredSubscriptionURL(rec["url"].(string)); err != nil {
 			return plan, backupInvalid("адрес подписки «%s» некорректен: %s", subName(rec), err.Msg)
 		}
 		it := item{rec: rec}

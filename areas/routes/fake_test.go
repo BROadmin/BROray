@@ -222,6 +222,10 @@ func fastSave(ctx context.Context, t keenetic.Transport) ([]string, error) {
 }
 
 func newEnv(t *testing.T) *testEnv {
+	return newCatalogEnv(t, nil)
+}
+
+func newCatalogEnv(t *testing.T, published *publishedCatalog) *testEnv {
 	t.Helper()
 	sleepFn = func(ctx context.Context, d time.Duration) error { return nil }
 	saveFn = fastSave
@@ -244,6 +248,7 @@ func newEnv(t *testing.T) *testEnv {
 	env.srv = httptest.NewServer(http.HandlerFunc(env.serveRaw))
 	t.Cleanup(env.srv.Close)
 	e := newEngine(d)
+	e.published = published
 	e.directInterface = func() (string, error) { return "lo", nil }
 	e.rawBase = env.srv.URL
 	e.http = env.srv.Client()

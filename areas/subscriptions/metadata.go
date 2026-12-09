@@ -32,7 +32,7 @@ func metaRecordsFromLines(lines []string) []metaRecord {
 			continue
 		}
 		name := strings.ToLower(line[:colon])
-		if !knownMeta[name] {
+		if !knownMeta[name] && !isHappMuxDirective(name) {
 			continue
 		}
 		value := line[colon+1:]
@@ -53,7 +53,8 @@ func stripMetadata(lines []string) []string {
 			continue
 		}
 		name, _, _ := strings.Cut(t, ":")
-		if knownMeta[strings.ToLower(name)] {
+		name = strings.ToLower(name)
+		if knownMeta[name] || isHappMuxDirective(name) {
 			continue
 		}
 		out = append(out, line)
@@ -226,15 +227,32 @@ func metaParse(key, v string) (map[string]any, error) {
 }
 
 // metadata is the provider-metadata.json object being collected during one fetch/parse.
-type metadata struct{ m map[string]any }
+type metadata struct {
+	m                  map[string]any
+	muxHeader, muxBody happMuxLayer
+}
 
-func newMetadata() *metadata { return &metadata{m: map[string]any{"schemaVersion": 1}} }
+func newMetadata() *metadata {
+	return &metadata{m: map[string]any{"schemaVersion": 1}, muxHeader: happMuxLayer{}, muxBody: happMuxLayer{}}
+}
 
 // apply merges one record group set (subscription-metadata.jq).
 func (md *metadata) apply(records []metaRecord) {
+	md.applyLayer(records, md.muxHeader)
+}
+
+func (md *metadata) applyBody(records []metaRecord) {
+	md.applyLayer(records, md.muxBody)
+}
+
+func (md *metadata) applyLayer(records []metaRecord, mux happMuxLayer) {
 	groups := map[string][]string{}
 	var names []string
 	for _, r := range records {
+		if isHappMuxDirective(r.name) {
+			mux.collect(r.name, r.value)
+			continue
+		}
 		if !knownMeta[r.name] {
 			continue
 		}

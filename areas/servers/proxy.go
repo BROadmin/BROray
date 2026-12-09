@@ -4,6 +4,9 @@ import (
 	"net/netip"
 	"net/url"
 	"strings"
+	"unicode/utf8"
+
+	"github.com/BROadmin/broray/internal/xrayimport"
 )
 
 func serverAddressValid(v any) bool {
@@ -52,6 +55,72 @@ func queryKeys(q query, allowed ...string) *ParseError {
 		}
 	}
 	return nil
+}
+
+// expandHappSOCKS handles the two documented Base64 fields on socks://.
+// Explicit user:pass and the socks5:// spelling keep their plain interpretation.
+func expandHappSOCKS(link string) (string, *ParseError) {
+	const scheme = "socks://"
+	rest, ok := strings.CutPrefix(link, scheme)
+	if !ok {
+		return link, nil
+	}
+	decode := func(token string) ([]byte, bool) {
+		if len(token) > 4096 || strings.ContainsAny(token, " \t\r\n") {
+			return nil, false
+		}
+		return xrayimport.DecodeBase64([]byte(token))
+	}
+	body, label, hasLabel := strings.Cut(rest, "#")
+	authority, _, _ := strings.Cut(body, "?")
+	if user, after, at := strings.Cut(authority, "@"); at {
+		if !strings.ContainsRune(user, ':') {
+			if data, valid := decode(user); valid {
+				if name, pass, pair := strings.Cut(string(data), ":"); pair {
+					if name == "" || !utf8.Valid(data) || !isText(name) || !isText(pass) {
+						return "", die("неправильные данные Base64 SOCKS")
+					}
+					suffix := rest[len(authority):]
+					return scheme + url.UserPassword(name, pass).String() + "@" + after + suffix, nil
+				}
+			}
+		}
+		return link, nil
+	}
+	// An outer query belongs to an ordinary URI; a full wrapper carries any
+	// transport parameters inside its Base64 field.
+	if body != authority {
+		return link, nil
+	}
+	data, ok := decode(body)
+	if !ok || !strings.ContainsRune(string(data), ':') {
+		return link, nil
+	}
+	decoded := string(data)
+	if !utf8.Valid(data) || !isText(decoded) {
+		return "", die("неправильная ссылка Base64 SOCKS")
+	}
+	if proto, _, hasScheme := strings.Cut(decoded, "://"); hasScheme {
+		if !in(proto, "socks", "socks5") {
+			return "", die("несовместимая схема Base64 SOCKS")
+		}
+	} else {
+		decoded = scheme + decoded
+		u, err := url.Parse(decoded)
+		if err != nil || u.Host == "" || u.Port() == "" {
+			return link, nil
+		}
+	}
+	if hasLabel {
+		if _, present, innerLabel := strings.Cut(decoded, "#"); innerLabel {
+			if present != label {
+				return "", die("конфликт названий Base64 SOCKS")
+			}
+		} else {
+			decoded += "#" + label
+		}
+	}
+	return decoded, nil
 }
 
 func parseProxy(link, id string, source map[string]any) (Record, *ParseError) {

@@ -70,13 +70,19 @@ func (s *service) receiptPresent(name string) bool {
 type snapshots struct {
 	running, startup []string
 	err              error
+	failedRead       string
 }
 
 func (s *service) capture(ctx context.Context) snapshots {
 	var sn snapshots
 	sn.running, sn.err = s.captureConfig(ctx, "running")
-	if sn.err == nil {
-		sn.startup, sn.err = s.captureConfig(ctx, "startup")
+	if sn.err != nil {
+		sn.failedRead = "running_config_unavailable"
+		return sn
+	}
+	sn.startup, sn.err = s.captureConfig(ctx, "startup")
+	if sn.err != nil {
+		sn.failedRead = "startup_config_unavailable"
 	}
 	return sn
 }

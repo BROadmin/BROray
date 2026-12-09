@@ -64,7 +64,9 @@ func socksGet(ctx context.Context, proxy, target string, connectTimeout, maxTime
 		return 0, err
 	}
 	defer resp.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxBody))
+	if resp.StatusCode >= http.StatusOK && resp.StatusCode < http.StatusBadRequest {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxBody))
+	}
 	return resp.StatusCode, nil
 }
 
@@ -318,7 +320,8 @@ func (s *svc) socksProbe(ctx context.Context, configPath, serverID string) map[s
 			return emit("unknown", "ACTIVE_PROBE_CANCELLED")
 		}
 		attempts++
-		status, err := socksGet(ctx, endpoint, target.URL, 3*time.Second, 6*time.Second, false, 4096)
+		// A control succeeds on 204 alone; a rejected response body must not delay the fallback.
+		status, err := socksGet(ctx, endpoint, target.URL, 3*time.Second, 6*time.Second, false, 0)
 		observation := target.Observe(status, err)
 		controls = append(controls, observation)
 		code = observation.CurlCode

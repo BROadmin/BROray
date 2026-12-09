@@ -262,7 +262,7 @@ func sameIgnoringUpdatedAt(a, b servers.Record) bool {
 // configHash is broray_server_subscription_config_hash.
 func configHash(rec servers.Record) string {
 	c := deepCopy(rec)
-	for _, k := range []string{"id", "name", "uri", "source"} {
+	for _, k := range []string{"id", "name", "uri", "source", "serverDescription"} {
 		delete(c, k)
 	}
 	return canonicalHash(c)

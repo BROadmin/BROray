@@ -81,7 +81,7 @@ func defaultUninstallHooks(a *area) uninstallHooks {
 				return false, nil
 			}
 			was := a.d.App.Xray.Running()
-			return was, a.d.App.Xray.Stop(ctx)
+			return was, a.d.App.Xray.StopFor(ctx, xray.StopUninstall)
 		},
 		startXray: func(ctx context.Context) error {
 			if a.d.App == nil || a.d.App.Xray == nil {

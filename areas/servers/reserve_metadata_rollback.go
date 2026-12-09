@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"time"
 
+	"github.com/BROadmin/broray/internal/compat"
 	"github.com/BROadmin/broray/modules/reserve"
 )
 
@@ -26,7 +27,7 @@ func (s *svc) rollbackReserveMetadata(ctx context.Context, j *reserve.Transactio
 		!record.Previous.Config.Exists || !record.Next.Config.Exists || !record.Previous.Active.Exists || !record.Next.Active.Exists ||
 		!record.Previous.Preferences.Exists || !record.Next.Preferences.Exists || record.Previous.Config.SHA256 != plan.configSHA ||
 		!bytes.Equal(record.Previous.Active.Data, record.Next.Active.Data) ||
-		record.Intent.PreviousDescription != "BROray - mix-auto" {
+		!reserve.IsInterfaceDescription(record.Intent.PreviousDescription) {
 		return errReserveRuntime
 	}
 	if (hot && (record.Intent.Action != "exit-switch" || plan.hotSlot == "" || unchangedConfig)) ||
@@ -106,7 +107,7 @@ func (s *svc) rollbackReserveMetadata(ctx context.Context, j *reserve.Transactio
 		if !reflect.DeepEqual(r, record) || !original() || !same(receiptPath, accepted, 64<<10) {
 			return errReserveRuntime
 		}
-		if err := s.d.Svc.SyncOwnedInterfaceDescription(ctx); err != nil {
+		if err := s.d.Svc.SyncOwnedInterfaceDescription(compat.WithInterfaceDescription(ctx, record.Intent.PreviousDescription)); err != nil {
 			return err
 		}
 		restoredReceipt, err := reserveRuntimeFile(receiptPath, 64<<10)

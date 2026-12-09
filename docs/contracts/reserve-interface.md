@@ -1,16 +1,21 @@
 # Reserve interface integration
 
-The servers area supplies an optional description override through the existing
-Services boundary. Valid enabled reserve preferences select `BROray - mix-auto`;
-missing or disabled preferences keep ordinary active-server naming and its
-`BROray` fallback. Invalid reserve preferences cannot authorize a rename.
-Keenetic expected status and description synchronization use the same provider.
-The active server name remains separate from the interface description.
+The servers area supplies a description override through the existing Services
+boundary. Manual selection uses `BROray - <active server name>`, with `BROray`
+as the fallback. Automatic selection alone uses `BROray - auto`. Reserve alone
+uses `BROray - mix`. When both are enabled, the description is `BROray - mix-auto`
+and reserve governs selection. The WebUI reports the active server separately.
 
-Existing repair and sync code already changes only description/save when the
-owned endpoint and UDP configuration are unchanged. It is preserved byte for
-byte. Tests cover enable, active-server change and disable without changing
-ProxyN, upstream, UDP, foreign interfaces or Xray config, plus the fallback when
+Automatic-selection settings changes use the fenced description-only service.
+Reserve transactions capture the actual owned previous description and the
+intended next description. Recovery restores the recorded description and
+verifies ownership using the existing receipt. Journals written with the
+earlier reserve label remain valid.
+
+Repair and synchronization issue only description/save commands when the
+owned endpoint and UDP configuration match. Tests cover enable, active-server
+change and disable without changing ProxyN, upstream, UDP, foreign interfaces
+or Xray config, plus the fallback when
 the active name is unavailable. The initial claim that this path reconnected
 the interface was disproved by its baseline test and full source trace.
 

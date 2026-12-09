@@ -64,6 +64,10 @@ func Save(ctx context.Context, t Transport) ([]string, error) {
 	if len(res) != 1 || !res[0].OK {
 		return nil, fmt.Errorf("system configuration save: %s", firstError(res))
 	}
+	return waitSavedConfig(ctx, t, nil)
+}
+
+func waitSavedConfig(ctx context.Context, t Transport, confirm func([]string) bool) ([]string, error) {
 	var prevRunning, prevStartup []string
 	for attempt := 0; attempt < 12; attempt++ {
 		if attempt > 0 {
@@ -81,7 +85,8 @@ func Save(ctx context.Context, t Transport) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		if equalConfig(running, startup) && prevRunning != nil && equalConfig(running, prevRunning) && equalConfig(startup, prevStartup) {
+		if equalConfig(running, startup) && prevRunning != nil && equalConfig(running, prevRunning) &&
+			equalConfig(startup, prevStartup) && (confirm == nil || confirm(running)) {
 			return running, nil
 		}
 		prevRunning, prevStartup = running, startup

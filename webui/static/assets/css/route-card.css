@@ -1,0 +1,132 @@
+.page-routes .route-bundle-card.route-card-compact {
+    gap: 13px;
+    padding: 14px;
+}
+
+.page-routes .route-bundle-card.route-card-compact.has-warning:not(.has-error) {
+    border-color: var(--ui-border);
+}
+
+.page-routes .route-card-compact .route-card-summary {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+}
+
+.page-routes .route-card-compact .route-card-service {
+    align-items: center;
+    gap: 9px;
+}
+
+.page-routes .route-card-compact .route-card-logo {
+    width: 40px;
+    height: 40px;
+    flex-basis: 40px;
+    border: 0;
+    border-radius: 50%;
+    overflow: hidden;
+}
+
+.page-routes .route-card-compact .route-card-logo-image {
+    width: 100%;
+    height: 100%;
+}
+
+.page-routes .route-card-compact .route-card-title {
+    font-size: 18px;
+    overflow-wrap: anywhere;
+}
+
+.page-routes .route-card-compact .route-card-summary > .status-badge {
+    align-self: center;
+    flex-shrink: 0;
+    max-width: 49%;
+    white-space: normal;
+    line-height: 1.25;
+    font-family: inherit;
+    cursor: pointer;
+    min-height: 30px;
+}
+
+.page-routes .route-card-compact .status-badge:hover {
+    filter: brightness(1.15);
+}
+
+.page-routes .route-card-compact .status-badge:focus-visible {
+    outline: 2px solid var(--ui-active);
+    outline-offset: 3px;
+}
+
+.page-routes .route-card-compact .status-badge::before,
+.page-routes .route-card-compact .status-badge > .ui-icon,
+.page-routes .route-card-compact > .route-card-actions > .button > .ui-icon {
+    display: none;
+}
+
+.route-card-table {
+    width: 100%;
+    table-layout: fixed;
+    border-spacing: 0;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius-sm);
+    text-align: center;
+}
+
+.route-card-table th,
+.route-card-table td {
+    padding: 6px 3px;
+    overflow-wrap: anywhere;
+}
+
+.route-card-table :is(th, td) + :is(th, td) {
+    border-inline-start: 1px solid var(--ui-divider);
+}
+
+.route-card-table th {
+    color: var(--ui-text-muted);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.route-card-table td {
+    border-block-start: 1px solid var(--ui-divider);
+    color: var(--ui-text);
+    font-size: 17px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.page-routes .route-card-compact .route-card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.page-routes .route-card-compact .route-card-actions .button {
+    flex: 1 1 110px;
+    min-height: 42px;
+    white-space: normal;
+}
+
+.page-routes .route-card-compact > .route-card-actions > .button {
+    flex: 1 1 0;
+    min-width: 0;
+    padding-inline: 8px;
+    font-size: 15px;
+}
+
+.page-routes .route-card-compact > .route-card-actions > .button[hidden] {
+    display: none;
+}
+
+.page-routes .route-card-compact > .route-card-actions > .button-danger-outline {
+    border-color: var(--ui-error);
+    background: transparent;
+}
+.routes-bundle-list > .route-catalog-divider {
+    grid-column: 1 / -1;
+    margin: 0;
+    border-top: 1px solid var(--ui-border);
+    padding-top: 12px;
+}
+

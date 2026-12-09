@@ -42,7 +42,7 @@ func TestReserveRepairWithPersistedEmergency(t *testing.T) {
 			if err := compat.WriteJSON(reservePreferencesFile(f.e.d), prefs); err != nil {
 				t.Fatal(err)
 			}
-			*description = "BROray - mix-auto"
+			*description = "BROray - mix"
 			previous := f.process.RuntimeSnapshot()
 			path := f.e.d.Root.XrayConfig()
 			originalConfig, err := os.ReadFile(path)
@@ -86,7 +86,7 @@ func TestReserveRepairWithPersistedEmergency(t *testing.T) {
 			state, code := waitManualReserveRequest(t, f.e, nonce)
 			after, err := readReservePreferences(f.e.d)
 			if err != nil || !after.Enabled || after.PrimaryServerID != members[0] ||
-				len(after.BackupServerIDs) != 1 || after.BackupServerIDs[0] != members[1] || *description != "BROray - mix-auto" {
+				len(after.BackupServerIDs) != 1 || after.BackupServerIDs[0] != members[1] || *description != "BROray - mix" {
 				t.Fatal("repair changed the saved roster or interface", err)
 			}
 			if tc.winner < 0 {

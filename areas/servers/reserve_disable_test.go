@@ -25,7 +25,7 @@ func reserveDisableFixture(t *testing.T) (reserveRuntimeFixture, *string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	description := "BROray - mix-auto"
+	description := "BROray - mix"
 	target := commitFixtureTarget(t, f)
 	f.e.d.Svc.KeeneticVerifyInterfaceTarget = func(ctx context.Context, want string) (compat.OwnedInterfaceTarget, error) {
 		if !compat.FenceHeld(ctx) || want != description {
@@ -98,7 +98,7 @@ func TestReserveDisableRejectsStaleAuthorityBeforeMutation(t *testing.T) {
 				t.Fatal("stale authority accepted")
 			}
 			after, err := readReservePreferences(f.e.d)
-			if err != nil || after.Revision != before.Revision || *description != "BROray - mix-auto" {
+			if err != nil || after.Revision != before.Revision || *description != "BROray - mix" {
 				t.Fatal("refusal mutated state", err)
 			}
 			if pending, err := reserve.TransactionPending(f.ctx, f.e.d.Root); err != nil || pending {

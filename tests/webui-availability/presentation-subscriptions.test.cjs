@@ -43,6 +43,22 @@ const tick=()=>new Promise(r=>setImmediate(r));
 const row=(id,active=false,source='subscription')=>({id,displayGroupId:'a',name:'NL',active,sourceType:source,subscriptionName:id==='b'?'<JSON source>':id,subscriptionId:id,protocol:'vless',transport:'xhttp',security:'reality',quality:{status:id==='b'?'available':'unavailable',ping:id==='b'?12:99,freshness:'fresh'}});
 function serverFixture(){const h=fixture('servers.js','state,renderServers,renderSummary');h.f.state.summary={servers:[row('a'),row('b',true),row('c',false,'manual')]};return h;}
 
+test('imported server description updates on the same card and renders as text',()=>{
+    const h=serverFixture();
+    const rows=h.f.state.summary.servers;
+    rows[1].serverDescription='<New description>';
+    h.f.renderServers(rows);
+    const card=h.document.getElementById('servers-list').children[0];
+    assert.equal(card.querySelector('.server-tag').textContent,'<New description>');
+    rows[1].serverDescription='Updated description';
+    h.f.renderServers(rows);
+    assert.equal(h.document.getElementById('servers-list').children[0],card);
+    assert.equal(card.querySelector('.server-tag').textContent,'Updated description');
+    delete rows[1].serverDescription;
+    h.f.renderServers(rows);
+    assert.equal(card.querySelector('.server-tag').textContent,'vless');
+});
+
 test('configuration warnings appear only after opening server Details',async()=>{
     const h=serverFixture();
     h.f.state.summary.servers.forEach(s=>{s.importWarnings=['configuration-warning-fixture'];});
@@ -340,12 +356,12 @@ test('older catalog request cannot restore removed subscription',async()=>{
     const pending=h.f.loadAll(true);h.catalog=[];await h.f.loadAll(true);finish();await pending;assert.equal(h.f.state.subscriptions.length,0);
 });
 test('page asset cache tags match the current build and revision',()=>{
- const app=fs.readFileSync(path.join(__dirname,'../../internal/app/app.go'),'utf8');const version=app.match(/var Version = "([^"]+)"/)[1];
+ const css=fs.readFileSync(path.join(__dirname,'../../webui/static/assets/css/allpage.css'));const contentHash=require('node:crypto').createHash('sha256').update(css).digest('hex').slice(0,16);
  for(const name of ['home','servers','subscriptions']){
   const html=fs.readFileSync(path.join(__dirname,'../../webui/static/'+name+'.html'),'utf8');
   const tag=html.match(/allpage\.css\?v=([^" ]+)/)[1];
-  assert.ok(tag.startsWith('WebUI-'+version+'-c'));assert.match(tag,/-c[1-9][0-9]*$/);
-  assert.ok(html.includes('/assets/js/'+name+'.js?v='+tag));
+  assert.equal(tag,contentHash);
+  assert.ok(new RegExp('/assets/js/'+name+'[.]js[?]v=WebUI-[^" ]+').test(html));
  }
 });
 
@@ -464,12 +480,12 @@ test('a current staged subscription profile appears separately from the catalog 
     h.f.state.subscriptions=[{...item,pendingActiveProfile:{serverId:'profile-a',revision}}];
     h.f.renderSubscriptions();
     const list=h.document.getElementById('subscriptions-list');
-    assert.match(list.innerHTML,/Параметры VPN ожидают применения/);
+    assert.match(list.innerHTML,/Новые параметры ожидают применения вручную/);
     assert.match(list.innerHTML,/обновлено 1/);
     assert.doesNotMatch(list.innerHTML,new RegExp(revision));
     h.f.state.subscriptions=[item];
     h.f.renderSubscriptions();
-    assert.doesNotMatch(list.innerHTML,/Параметры VPN ожидают применения/);
+    assert.doesNotMatch(list.innerHTML,/Новые параметры ожидают применения вручную/);
 });
 
 test('pending subscription apply confirms the exact revision and does not resubmit on resume',async()=>{

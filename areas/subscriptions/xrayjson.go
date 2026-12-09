@@ -62,7 +62,7 @@ func xrayJSONExtract(text []byte, maxNodes int) (*extracted, bool) {
 	if err != nil {
 		return nil, false
 	}
-	ex := &extracted{JSONImport: true, Native: map[int]nativeJSONInput{}, NodeWarnings: map[int][]string{}, ClientFields: map[int]map[string]any{}, UnavailableXray: map[int]map[string]any{}}
+	ex := &extracted{JSONImport: true, Native: map[int]nativeJSONInput{}, NodeWarnings: map[int][]string{}, ClientFields: map[int]map[string]any{}, UnavailableXray: map[int]map[string]any{}, ServerDescriptions: map[int]string{}}
 	for _, input := range result.Inputs {
 		index := len(ex.Lines)
 		line := input.Link
@@ -81,6 +81,9 @@ func xrayJSONExtract(text []byte, maxNodes int) (*extracted, bool) {
 		}
 		if len(input.ClientFields) > 0 {
 			ex.ClientFields[index] = input.ClientFields
+		}
+		if input.ServerDescription != "" {
+			ex.ServerDescriptions[index] = input.ServerDescription
 		}
 		if input.UnavailableSource != nil {
 			ex.UnavailableXray[index] = input.UnavailableSource

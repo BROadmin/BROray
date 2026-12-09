@@ -5,7 +5,9 @@
     if (window.BROrayRoutesOperationUI) return;
 
     var POLL_INTERVAL_MS = 1000;
+    var STATUS_TIMEOUT_MS = 8000;
     var requestInFlight = null;
+    var retryStatus = false;
     var timer = null;
     var controller = null;
     var current = null;
@@ -136,8 +138,9 @@
 
     function schedule() {
         stopTimer();
-        if (!current || !current.active || document.hidden || current.localOnly === true) return;
-        if (current.running || (current.globalOperation && current.globalOperation.active && !current.resumable)) {
+        if (document.hidden || (current && current.localOnly === true)) return;
+        if (retryStatus || (current && current.active &&
+            (current.running || (current.globalOperation && current.globalOperation.active && !current.resumable)))) {
             timer = window.setTimeout(refresh, POLL_INTERVAL_MS);
         }
     }
@@ -145,12 +148,18 @@
     function refresh() {
         if (requestInFlight) return requestInFlight;
         if (controller) controller.abort();
-        controller = window.AbortController ? new AbortController() : null;
+        controller = new AbortController();
+        var statusController = controller;
+        var deadline = window.setTimeout(function () { statusController.abort(); }, STATUS_TIMEOUT_MS);
         requestInFlight = request("/api/routes/operation-status.cgi", {
             method: "GET",
             credentials: "same-origin",
-            signal: controller ? controller.signal : undefined
+            signal: statusController.signal
         }).then(function (data) {
+            if (!data || typeof data.active !== "boolean") {
+                throw new Error("Состояние операции не подтверждено.");
+            }
+            retryStatus = false;
             var renderedData = data;
             var isActive;
             var completedBundle = previousBundleId;
@@ -175,13 +184,15 @@
             previousBundleId = renderedData && renderedData.bundleId ? renderedData.bundleId : previousBundleId;
             return renderedData;
         }).catch(function (error) {
-            if (error && error.name === "AbortError") return null;
             if (error && error.status === 401) {
+                retryStatus = false;
                 window.BROrayUI.redirectToLogin();
                 return null;
             }
+            retryStatus = true;
             return null;
         }).then(function (value) {
+            window.clearTimeout(deadline);
             requestInFlight = null;
             controller = null;
             schedule();
