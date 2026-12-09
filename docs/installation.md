@@ -1,4 +1,4 @@
-# Установка BROray 3.5.11 — по шагам
+# Установка BROray 3.5.12 — по шагам
 
 Выберите свою модель, откройте Entware через браузер или SSH, скопируйте готовую команду и войдите в WebUI BROray.
 
@@ -125,15 +125,15 @@ opkg update && opkg install ca-bundle ca-certificates curl
 <a id="install-armv7"></a>
 <a id="result"></a>
 
-## 4. Выполните чистую установку BROray 3.5.11-r21
+## 4. Выполните чистую установку BROray 3.5.12-r19
 
-Две строки ниже сразу устанавливают **3.5.11-r21** из Stable или резервного источника GitHub. Выполняйте их, когда BROray на роутере ещё нет. Если установлена версия 3.5.0 или новее, используйте [обновление через WebUI](update.md).
+Две строки ниже сразу устанавливают **3.5.12-r19** из Stable или резервного источника GitHub. Выполняйте их, когда BROray на роутере ещё нет. Если установлена версия 3.5.0 или новее, используйте [обновление через WebUI](update.md).
 
 Выполните обе строки в одном сеансе Entware с правами root. Первая задаёт Stable и GitHub. Вторая скачивает скрипт, проверяет его SHA-256 и запускает. Установщик определяет архитектуру и проверяет SHA-256 архива. При сбое загрузки или несовпадении хеша со Stable команда пробует GitHub.
 
 ```sh
-export BRORAY_REPOS='https://api.brovibe.cloud/releases/broray/channels/stable https://github.com/BROadmin/BROray/releases/download/v3.5.11'
-(set -f; f=$(mktemp /tmp/broray.XXXXXX) || exit; trap 'rm -f "$f"' 0; for u in $BRORAY_REPOS; do curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 8 -m 25 -o "$f" -- "$u/install-broray-3.5.11-r21-kn-arch.sh" && echo "7fd4660640778d49c0ebb9263cbad4d77aa6a040b3ffcb44322593ecf7944dea  $f" | sha256sum -c - && { /opt/bin/ash "$f"; exit $?; }; done; echo 'Нет установщика с верным SHA-256.' >&2; exit 1)
+export BRORAY_REPOS='https://api.brovibe.cloud/releases/broray/channels/stable https://github.com/BROadmin/BROray/releases/download/v3.5.12'
+(set -f; f=$(mktemp /tmp/broray.XXXXXX) || exit; trap 'rm -f "$f"' 0; for u in $BRORAY_REPOS; do curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 8 -m 25 -o "$f" -- "$u/install-broray-3.5.12-r19.sh" && echo "5829a853e128933131c3941dc0a59bf9aa10fb392d097da73f867bb9727dad10  $f" | sha256sum -c - && { /opt/bin/ash "$f"; exit $?; }; done; echo 'Нет установщика с верным SHA-256.' >&2; exit 1)
 ```
 
 Проверить архитектуру можно командой `opkg print-architecture`. Поддерживаются ARM64, ARMv7, MIPS и MIPSEL. [Сборки и модели](https://docs.brovibe.cloud/broray/reference/#architectures).
@@ -141,7 +141,7 @@ export BRORAY_REPOS='https://api.brovibe.cloud/releases/broray/channels/stable h
 ## 5. Дождитесь результата
 
 
-Не закрывайте терминал, пока идёт установка. При успехе установщик выводит `BROray 3.5.11`. Для дополнительной проверки запустите `/opt/bin/broray ctl ping`. Команда установки не перезагружает роутер. Xray скачивается при первом запуске; дождитесь окончания загрузки по статусу в WebUI.
+Не закрывайте терминал, пока идёт установка. При успехе установщик выводит `BROray 3.5.12`. Для дополнительной проверки запустите `/opt/bin/broray ctl ping`. Команда установки не перезагружает роутер. Xray скачивается при первом запуске; дождитесь окончания загрузки по статусу в WebUI.
 
 
 | Что вы видите | Что делать |
@@ -196,7 +196,7 @@ export BRORAY_REPOS='https://api.brovibe.cloud/releases/broray/channels/stable h
 
 
 1. Введите имя и пароль **администратора Keenetic или Netcraze**. Здесь нужны данные основной панели роутера, а не root и пароль Entware.
-2. Если открылась старая страница 3.2, выполните принудительное обновление **Ctrl+F5**; в Firefox также доступно **Ctrl+Shift+R**. Затем на странице «BROray» проверьте версию **3.5.11-r21**. При необходимости откройте адрес в новой приватной вкладке.
+2. Если открылась старая страница 3.2, выполните принудительное обновление **Ctrl+F5**; в Firefox также доступно **Ctrl+Shift+R**. Затем на странице «BROray» проверьте версию **3.5.12-r19**. При необходимости откройте адрес в новой приватной вкладке.
 3. Откройте **Быстрая настройка**. Добавьте ключ сервера или ссылку на подписку и проверьте подключение. [Как пройти мастер](https://docs.brovibe.cloud/broray/scenarios/#first-server).
 4. Нажмите «Проверить» у активного сервера. Затем установите нужные наборы на странице «Маршруты → Готовые маршруты». Выбор трафика устройств определяется маршрутами и политиками роутера.
 
@@ -207,4 +207,4 @@ export BRORAY_REPOS='https://api.brovibe.cloud/releases/broray/channels/stable h
 <a id="manual-verification"></a>
 ## Архивы и подпись
 
-[Архивы чистой установки r21](https://github.com/BROadmin/BROray/releases/tag/v3.5.11) · [Манифест Stable](https://api.brovibe.cloud/releases/broray/channels/stable/manifest.json) · [Подпись](https://api.brovibe.cloud/releases/broray/channels/stable/manifest.json.sig) · [Архивное руководство 3.5.9](https://github.com/BROadmin/BROray/blob/368facc20463db379313e5f619e0a960f943b1da/docs/installation.md)
+[Архивы чистой установки r19](https://github.com/BROadmin/BROray/releases/tag/v3.5.12) · [Манифест Stable](https://api.brovibe.cloud/releases/broray/channels/stable/manifest.json) · [Подпись](https://api.brovibe.cloud/releases/broray/channels/stable/manifest.json.sig) · [Архивное руководство 3.5.9](https://github.com/BROadmin/BROray/blob/368facc20463db379313e5f619e0a960f943b1da/docs/installation.md)
