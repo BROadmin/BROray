@@ -262,6 +262,7 @@ func (o *Operation) Public() map[string]any {
 var (
 	publicPhases     = []string{"starting", "working", "checking", "fetching", "parsing", "committing", "switching", "waiting", "recovering", "finished"}
 	publicErrorCodes = []string{"CANCELLED", "OPERATION_FAILED", "OWNER_DISAPPEARED", "OWNER_CHANGED", "OPERATION_BUSY", "DOMAIN_OPERATION_BUSY", NativeDomainMismatchCode,
+		NativeDomainInterfaceUnconfirmedCode, NativeDomainInterfaceChangedCode,
 		"REQUEST_OUTCOME_UNCONFIRMED", "RESERVE_RECEIPTS_UNCONFIRMED", "RESERVE_TRANSACTION_RECOVERY_REQUIRED", "OPERATION_TIMEOUT", "QUEUE_WAIT_TIMEOUT",
 		"STATE_UNAVAILABLE", "AUTOMATION_PAUSED", "CHILDREN_UNCONFIRMED", "CANCEL_NOT_SUPPORTED", "OWNER_UNCONFIRMED", "OWNER_PUBLICATION_FAILED"}
 	publicTypes   = []string{"subscription_update", "server_operation", "auto_switch", "xray_maintenance", "dns_operation", "router_operation", "route_operation", "updater_maintenance"}

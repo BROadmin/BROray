@@ -19,6 +19,7 @@ type deleteRun struct {
 	id          string
 	iface       string
 	local       *fileBackup
+	plan        obj
 	deleted     []planRoute // rollback intents (commands sent)
 	completed   []planRoute // verified deletions
 	prog        *progress
@@ -227,7 +228,7 @@ func (e *engine) runDelete(ctx context.Context, id, opID string) (string, error)
 	cat := e.catalogDir(id)
 	planFile := filepath.Join(cat, "export-plan.json")
 	resultFile := filepath.Join(cat, "router-delete-result.json")
-	for _, f := range []string{e.configFile(), e.globalRegistryFile(), e.registryFile(id), e.stateFile(id), planFile} {
+	for _, f := range []string{e.configFile(), e.globalRegistryFile(), e.registryFile(id), e.stateFile(id)} {
 		if !fileExists(f) {
 			return errOut("Не найден файл: " + f)
 		}
@@ -323,6 +324,19 @@ func (e *engine) runDelete(ctx context.Context, id, opID string) (string, error)
 	d.local = backupFiles(e.globalRegistryFile(), e.registryFile(id), e.stateFile(id), planFile, resultFile)
 	if d.local == nil {
 		return errOut("Не удалось прочитать исходные локальные данные маршрутов.")
+	}
+	if raw := d.local.files[planFile]; raw != nil {
+		var ok bool
+		d.plan, ok = decodeObjBytes(raw)
+		if !ok {
+			return errOut("Сохранённый план установки маршрутов повреждён.")
+		}
+	} else if !validUserID(id) {
+		return errOut("Не найден файл: " + planFile)
+	} else {
+		// Replacing a custom BAT drops its generated plan. The installed
+		// registry and the live Keenetic routes still authorize deletion.
+		delete(d.local.files, planFile)
 	}
 	base, rtotal, resumed := e.resumeValues(id, "delete", len(physical))
 	if !resumed {
@@ -476,8 +490,7 @@ func (d *deleteRun) commitFinal(total, deleted, shared, absent, external int) er
 	breg, _ := readObj(e.registryFile(id))
 	state, _ := readObj(e.stateFile(id))
 	cat := e.catalogDir(id)
-	plan, _ := readObj(filepath.Join(cat, "export-plan.json"))
-	if reg == nil || breg == nil || state == nil || plan == nil {
+	if reg == nil || breg == nil || state == nil {
 		return errors.New("local")
 	}
 	keys := map[string]bool{}
@@ -530,19 +543,23 @@ func (d *deleteRun) commitFinal(total, deleted, shared, absent, external int) er
 	state["lastError"] = nil
 	state["updatedAt"] = now
 	delete(state, "resumeOperation")
-	plan["routerApplied"], plan["configurationSaved"], plan["removedAt"] = false, false, now
-	plan["deleteResult"] = obj{"message": message, "deleted": deleted, "sharedKept": shared, "externalKept": external, "managedMetric": managedMetric}
 	result := obj{"schemaVersion": 1, "bundleId": id, "targetInterface": d.iface, "managedMetric": managedMetric, "message": message,
 		"summary":       obj{"total": total, "deleted": deleted, "sharedKept": shared, "externalKept": external},
 		"routerChanged": deleted > 0, "configurationSaved": deleted > 0, "completedAt": now}
 	for _, w := range []struct {
 		p string
 		v obj
-	}{{e.globalRegistryFile(), reg}, {e.registryFile(id), breg}, {e.stateFile(id), state},
-		{filepath.Join(cat, "export-plan.json"), plan}, {filepath.Join(cat, "router-delete-result.json"), result}} {
+	}{{e.globalRegistryFile(), reg}, {e.registryFile(id), breg}, {e.stateFile(id), state}} {
 		if err := writeObj(w.p, w.v); err != nil {
 			return err
 		}
 	}
-	return nil
+	if d.plan != nil {
+		d.plan["routerApplied"], d.plan["configurationSaved"], d.plan["removedAt"] = false, false, now
+		d.plan["deleteResult"] = obj{"message": message, "deleted": deleted, "sharedKept": shared, "externalKept": external, "managedMetric": managedMetric}
+		if err := writeObj(filepath.Join(cat, "export-plan.json"), d.plan); err != nil {
+			return err
+		}
+	}
+	return writeObj(filepath.Join(cat, "router-delete-result.json"), result)
 }

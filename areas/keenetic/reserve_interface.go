@@ -34,6 +34,9 @@ func (s *service) verifyOwnedInterfaceTarget(ctx context.Context, description st
 		return compat.OwnedInterfaceTarget{}, errReserveInterface
 	}
 	sn := s.capture(ctx)
+	if sn.err != nil && !live && witness == nil {
+		return compat.OwnedInterfaceTarget{}, compat.ErrOwnedInterfaceConfigRead
+	}
 	name := s.ownerName(sn)
 	if name == "" {
 		return compat.OwnedInterfaceTarget{}, errReserveInterface
@@ -61,6 +64,9 @@ func (s *service) verifyOwnedInterfaceTarget(ctx context.Context, description st
 	// Re-read native ownership and runtime after the caller's local witness.
 	// A management status cache cannot take the place of either observation.
 	snAfter := s.capture(ctx)
+	if snAfter.err != nil && !live && witness == nil {
+		return compat.OwnedInterfaceTarget{}, compat.ErrOwnedInterfaceConfigRead
+	}
 	after, ok := s.ownerValid(snAfter, name)
 	finalDescription, descriptionOK := s.expectedDescription()
 	afterBlock, result := extractBlock(snAfter.running, name)

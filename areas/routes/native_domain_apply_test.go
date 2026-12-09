@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/BROadmin/broray/internal/compat"
@@ -58,11 +59,12 @@ func TestNativeDomainApplyJournalAndRollback(t *testing.T) {
 	if !keenetic.ValidProxyName(target.Name) {
 		t.Fatal("fixture has no managed interface", target)
 	}
+	verify := func(context.Context) (compat.OwnedInterfaceTarget, error) { return target, nil }
 	env.d.Svc.KeeneticVerifyInterfaceConfiguration = func(ctx context.Context, _ string) (compat.OwnedInterfaceTarget, error) {
 		if !compat.FenceHeld(ctx) {
 			t.Error("native interface proof outside fence")
 		}
-		return target, nil
+		return verify(ctx)
 	}
 	trackedID := id
 	env.e.geoFetch = func(_ context.Context, _ geodata.Source) ([]byte, error) { return data, nil }
@@ -76,9 +78,14 @@ func TestNativeDomainApplyJournalAndRollback(t *testing.T) {
 	startupLines := []string{"! saved metadata", "system"}
 	var savedReadUnavailable, simulateSaveDelay bool
 	var pendingGroup string
-	var startupReads int
+	var startupReads, bindingWrites, nativeCommands int
+	var failRunningRead atomic.Bool
 	rci := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet && (r.URL.Path == runningConfig || r.URL.Path == startupConfig) {
+			if r.URL.Path == runningConfig && failRunningRead.Swap(false) {
+				http.Error(w, "running configuration temporarily unavailable", http.StatusServiceUnavailable)
+				return
+			}
 			lines := currentLines
 			attempt := startupReads + 1
 			if r.URL.Path == startupConfig {
@@ -116,6 +123,7 @@ func TestNativeDomainApplyJournalAndRollback(t *testing.T) {
 			})
 			return
 		}
+		nativeCommands++
 		if string(requests[0]["parse"]) == `"system configuration save"` {
 			_, _ = w.Write([]byte(`[{"parse":{"status":[{"status":"message"}]}}]`))
 			return
@@ -131,6 +139,7 @@ func TestNativeDomainApplyJournalAndRollback(t *testing.T) {
 			_ = json.Unmarshal(raw, &command)
 			switch command {
 			case "dns-proxy route object-group " + journal.Group + " " + target.Name + " auto reject":
+				bindingWrites++
 				routes = []keenetic.DomainRouteBinding{{Group: journal.Group, Interface: target.Name, Index: index, Auto: true, Reject: reject}}
 			case "no dns-proxy route object-group " + journal.Group + " " + target.Name:
 				routes = routes[:0]
@@ -258,11 +267,87 @@ func TestNativeDomainApplyJournalAndRollback(t *testing.T) {
 		t.Fatal("conflicting recover changed router state")
 	}
 	lists[record.Group] = savedList
-	recovered := env.mustOK(env.callH("POST", endpoint, `{"id":"own","action":"recover"}`, policyHeaders))
+	const finishOwn = `{"id":"own","action":"recover"}`
+	verifyCalls := 0
+	changed := target
+	changed.Name = "Proxy99"
+	bindingWritesBefore := bindingWrites
+	verify = func(context.Context) (compat.OwnedInterfaceTarget, error) {
+		verifyCalls++
+		return changed, nil
+	}
+	env.wantErr(env.callH("POST", endpoint, finishOwn, policyHeaders), 409, "NATIVE_DOMAIN_INTERFACE_UNCONFIRMED")
+	if verifyCalls != 1 || bindingWrites != bindingWritesBefore || len(routes) != 0 {
+		t.Fatal("completion touched native bindings after the target changed before recovery")
+	}
+
+	withFailedReads := func(reads ...int) {
+		verifyCalls = 0
+		verify = func(ctx context.Context) (compat.OwnedInterfaceTarget, error) {
+			verifyCalls++
+			failRunningRead.Store(slices.Contains(reads, verifyCalls))
+			if _, err := env.e.T.RunningConfig(ctx); err != nil {
+				return compat.OwnedInterfaceTarget{}, compat.ErrOwnedInterfaceConfigRead
+			}
+			return target, nil
+		}
+	}
+	withFailedReads(2)
+	result := env.callH("POST", endpoint, finishOwn, policyHeaders)
+	t.Logf("transient final running-config failure: HTTP %d, target reads %d, native binding writes %d, reply %s",
+		result.status, verifyCalls, bindingWrites-bindingWritesBefore, result.raw)
+	recovered := env.mustOK(result)
+	if verifyCalls != 3 || bindingWrites != bindingWritesBefore+1 {
+		t.Fatal("completion did not retry only the final ownership read")
+	}
 	if recovered["phase"] != "enabled" || len(lists) != 1 || len(routes) != 1 || routes[0].Group != record.Group {
 		t.Fatal("partial apply must complete the original owned list", recovered)
 	}
 	savedRoute := routes[0]
+	recordPath := nativeDomainRecordPath(env.e.root, trackedID)
+	if err := saveNativeDomainRecord(recordPath, record); err != nil {
+		t.Fatal(err)
+	}
+	assertPending := func(code string) {
+		t.Helper()
+		pending, err := readNativeDomainRecord(recordPath, trackedID)
+		if err != nil || pending == nil || pending.Phase != "creating" || pending.Binding != nil ||
+			len(lists) != 1 || !slices.Equal(routes, []keenetic.DomainRouteBinding{savedRoute}) ||
+			bindingWrites != bindingWritesBefore+1 {
+			t.Fatalf("unsafe state after final ownership failure: %+v (%v)", pending, err)
+		}
+		failures := compat.NewCoordinator(env.d).Journal().ReportEvents()["failures"].([]map[string]any)
+		if len(failures) == 0 || failures[0]["errorCode"] != code {
+			t.Fatalf("missing durable error code %s: %v", code, failures)
+		}
+	}
+	withFailedReads(2, 3)
+	unreadable := env.callH("POST", endpoint, finishOwn, policyHeaders)
+	env.wantErr(unreadable, 409, compat.NativeDomainInterfaceUnconfirmedCode)
+	if verifyCalls != 3 || strings.Contains(unreadable.raw, "изменился") {
+		t.Fatal("persistent read error claimed the target changed or retried beyond its budget", unreadable.raw)
+	}
+	assertPending(compat.NativeDomainInterfaceUnconfirmedCode)
+
+	verifyCalls = 0
+	verify = func(context.Context) (compat.OwnedInterfaceTarget, error) {
+		verifyCalls++
+		if verifyCalls == 1 {
+			return target, nil
+		}
+		return changed, nil
+	}
+	env.wantErr(env.callH("POST", endpoint, finishOwn, policyHeaders), 409, compat.NativeDomainInterfaceChangedCode)
+	if verifyCalls != 2 {
+		t.Fatal("confirmed target change was retried")
+	}
+	assertPending(compat.NativeDomainInterfaceChangedCode)
+
+	withFailedReads()
+	recovered = env.mustOK(env.callH("POST", endpoint, finishOwn, policyHeaders))
+	if recovered["phase"] != "enabled" || verifyCalls != 2 || bindingWrites != bindingWritesBefore+1 {
+		t.Fatal("next recovery did not recognize the existing owned binding", recovered)
+	}
 	routes[0].Interface = "Proxy99"
 	env.wantErr(env.callH("POST", endpoint, `{"id":"own","action":"disable"}`, policyHeaders), 409, "NATIVE_DOMAIN_ROUTER_MISMATCH")
 	failures = compat.NewCoordinator(env.d).Journal().ReportEvents()["failures"].([]map[string]any)
@@ -290,7 +375,11 @@ func TestNativeDomainApplyJournalAndRollback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	withFailedReads(2)
 	env.mustOK(env.callH("POST", endpoint, string(request), policyHeaders))
+	if verifyCalls != 3 {
+		t.Fatal("initial install did not recover from an unreadable final snapshot")
+	}
 	active, err := readNativeDomainRecord(nativeDomainRecordPath(env.e.root, trackedID), trackedID)
 	if err != nil || active == nil || !slices.Contains(active.Preview.Domains, "googlevideo.com") ||
 		active.Phase != "enabled" || len(lists) != 1 || len(routes) != 1 {
@@ -299,5 +388,35 @@ func TestNativeDomainApplyJournalAndRollback(t *testing.T) {
 	env.mustOK(env.callH("POST", endpoint, `{"id":"youtube","action":"disable"}`, policyHeaders))
 	if len(lists) != 0 || len(routes) != 0 || fileExists(nativeDomainRecordPath(env.e.root, trackedID)) {
 		t.Fatal("published native route did not fully disappear on disable")
+	}
+	trackedID = "own"
+	const cancelOwn = `{"id":"own","action":"cancel"}`
+	if err := saveNativeDomainRecord(recordPath, record); err != nil {
+		t.Fatal(err)
+	}
+	verify = func(context.Context) (compat.OwnedInterfaceTarget, error) { return changed, nil }
+	commandsBefore := nativeCommands
+	env.wantErr(env.callH("POST", endpoint, finishOwn, policyHeaders), 409, compat.NativeDomainInterfaceUnconfirmedCode)
+	stuck := env.mustOK(env.callH("GET", endpoint, "", nil))
+	if stuck["states"].(map[string]any)["own"].(map[string]any)["phase"] != "creating" || !fileExists(recordPath) {
+		t.Fatal("expected interrupted apply to remain after manual removal")
+	}
+	lists[record.Group] = savedList
+	env.wantErr(env.callH("POST", endpoint, cancelOwn, policyHeaders), 409, "NATIVE_DOMAIN_CANCEL_PRESENT")
+	delete(lists, record.Group)
+	routes = []keenetic.DomainRouteBinding{savedRoute}
+	env.wantErr(env.callH("POST", endpoint, cancelOwn, policyHeaders), 409, "NATIVE_DOMAIN_CANCEL_PRESENT")
+	routes = nil
+	env.wantErr(env.callH("POST", endpoint, cancelOwn, policyHeaders), 400, "KEENETIC_TRANSPORT_FAILED")
+	routes = []keenetic.DomainRouteBinding{}
+	savedReadUnavailable = true
+	env.wantErr(env.callH("POST", endpoint, cancelOwn, policyHeaders), 409, "NATIVE_DOMAIN_SAVE_UNCONFIRMED")
+	if !fileExists(recordPath) || nativeCommands != commandsBefore {
+		t.Fatal("cancellation discarded unconfirmed state or wrote to Keenetic")
+	}
+	savedReadUnavailable = false
+	canceled := env.mustOK(env.callH("POST", endpoint, cancelOwn, policyHeaders))
+	if canceled["phase"] != "disabled" || fileExists(recordPath) || nativeCommands != commandsBefore {
+		t.Fatal("manual removal was not reconciled without native writes", canceled)
 	}
 }

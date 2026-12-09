@@ -11,7 +11,11 @@ import (
 	"github.com/BROadmin/broray/internal/keenetic"
 )
 
-const NativeDomainMismatchCode = "NATIVE_DOMAIN_ROUTER_MISMATCH"
+const (
+	NativeDomainMismatchCode             = "NATIVE_DOMAIN_ROUTER_MISMATCH"
+	NativeDomainInterfaceUnconfirmedCode = "NATIVE_DOMAIN_INTERFACE_UNCONFIRMED"
+	NativeDomainInterfaceChangedCode     = "NATIVE_DOMAIN_INTERFACE_CHANGED"
+)
 
 type NativeDomainDiagnostic struct {
 	Change     string                       `json:"change"`
@@ -76,6 +80,8 @@ var diagnosticErrorText = map[string]string{
 	"POLICY_APPLY_FAILED":                        "Не удалось применить изменения маршрутизации.",
 	"GEODATA_VPN_CHECK_FAILED":                   "Проверка VPN после применения геоданных завершилась ошибкой.",
 	"POLICY_RECOVERY_REQUIRED":                   "Изменения маршрутизации требуют восстановления.",
+	NativeDomainInterfaceUnconfirmedCode:         "Не удалось подтвердить принадлежность интерфейса BROray.",
+	NativeDomainInterfaceChangedCode:             "При применении списка изменился интерфейс BROray.",
 	NativeDomainMismatchCode:                     "Список или его маршрут в Keenetic отличается от сохранённого состояния BROray.",
 	"OPERATION_FAILED":                           "Подробности исходной ошибки недоступны.",
 	"OPERATION_TIMEOUT":                          "Истекло время выполнения операции.",

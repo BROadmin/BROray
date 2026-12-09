@@ -157,6 +157,9 @@ type OwnedInterfaceTarget struct {
 	DescriptionLine string
 }
 
+// ErrOwnedInterfaceConfigRead indicates that native running or startup configuration could not be read.
+var ErrOwnedInterfaceConfigRead = errors.New("owned Keenetic interface configuration read failed")
+
 func (s *Services) VerifyOwnedInterfaceConfiguration(ctx context.Context, description string) (OwnedInterfaceTarget, error) {
 	if s.KeeneticVerifyInterfaceConfiguration == nil {
 		return OwnedInterfaceTarget{}, ErrServiceUnavailable

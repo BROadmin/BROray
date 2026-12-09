@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -166,7 +167,7 @@ func hNativeDomainApply(e *engine, c *cgi.Req) (result any, resultErr error) {
 	action, _ := fields["action"].(string)
 	preset, isPreset := nativeDomainPresetByID(id)
 	premium, isPremium := premiumListByID(id)
-	if !nativeOwnID.MatchString(id) || (action != "enable" && action != "disable" && action != "recover") ||
+	if !nativeOwnID.MatchString(id) || (action != "enable" && action != "disable" && action != "recover" && action != "cancel") ||
 		(action == "enable" && len(fields) != 4) || (action != "enable" && len(fields) != 2) {
 		return nil, cgi.E(400, "NATIVE_DOMAIN_REQUEST_INVALID", "Проверьте параметры доменного списка.")
 	}
@@ -235,7 +236,7 @@ func hNativeDomainApply(e *engine, c *cgi.Req) (result any, resultErr error) {
 		iface := e.managedInterface()
 		target, err := e.d.Svc.VerifyOwnedInterfaceConfiguration(ctx, e.interfaceDisplay())
 		if err != nil || target.Name != iface || !keenetic.ValidProxyName(iface) {
-			return nil, cgi.E(409, "NATIVE_DOMAIN_INTERFACE_UNCONFIRMED", "Не удалось подтвердить принадлежность интерфейса BROray.")
+			return nil, cgi.E(409, compat.NativeDomainInterfaceUnconfirmedCode, "Не удалось подтвердить принадлежность интерфейса BROray.")
 		}
 		var key [10]byte
 		if _, err := rand.Read(key[:]); err != nil {
@@ -277,10 +278,7 @@ func hNativeDomainApply(e *engine, c *cgi.Req) (result any, resultErr error) {
 		op.Phase("committing")
 		binding, err := rc.ChangeDomainRoute(ctx, group, record.Description, iface, preview.Domains, nil)
 		if err == nil {
-			after, verifyErr := e.d.Svc.VerifyOwnedInterfaceConfiguration(ctx, e.interfaceDisplay())
-			if verifyErr != nil || after != target {
-				err = errors.New("owned Keenetic interface changed during domain route installation")
-			}
+			err = e.confirmNativeDomainInterface(ctx, target)
 		}
 		if err != nil {
 			recovery, stop := context.WithTimeout(context.WithoutCancel(ctx), 60*time.Second)
@@ -299,22 +297,22 @@ func hNativeDomainApply(e *engine, c *cgi.Req) (result any, resultErr error) {
 	if record == nil {
 		return map[string]any{"phase": "disabled"}, nil
 	}
-	if action == "disable" && record.Phase != "enabled" || action == "recover" && record.Phase == "enabled" {
+	if action == "disable" && record.Phase != "enabled" || action == "recover" && record.Phase == "enabled" ||
+		action == "cancel" && record.Phase != "creating" {
 		return nil, cgi.E(409, "NATIVE_DOMAIN_PHASE", "Обновите состояние списка перед изменением.")
 	}
 	if action == "recover" && record.Phase == "creating" {
 		target, err := e.d.Svc.VerifyOwnedInterfaceConfiguration(ctx, e.interfaceDisplay())
 		if err != nil || target.Name != record.Interface || record.Interface != e.managedInterface() {
-			return nil, cgi.E(409, "NATIVE_DOMAIN_INTERFACE_UNCONFIRMED", "Не удалось подтвердить принадлежность интерфейса BROray.")
+			return nil, cgi.E(409, compat.NativeDomainInterfaceUnconfirmedCode, "Не удалось подтвердить принадлежность интерфейса BROray.")
 		}
 		op.Phase("recovering")
 		binding, err := rc.CompleteJournaledDomainRoute(ctx, record.Group, record.Description, record.Interface, record.Preview.Domains)
 		if err != nil {
 			return nil, nativeDomainMismatchError(err, "resume_apply", preset.ID, record.Group)
 		}
-		after, err := e.d.Svc.VerifyOwnedInterfaceConfiguration(ctx, e.interfaceDisplay())
-		if err != nil || after != target {
-			return nil, cgi.E(409, "NATIVE_DOMAIN_INTERFACE_UNCONFIRMED", "При завершении операции изменился интерфейс BROray.")
+		if err := e.confirmNativeDomainInterface(ctx, target); err != nil {
+			return nil, err
 		}
 		record.Binding, record.Phase = &binding, "enabled"
 		if err := saveNativeDomainRecord(path, record); err != nil {
@@ -325,23 +323,40 @@ func hNativeDomainApply(e *engine, c *cgi.Req) (result any, resultErr error) {
 	if isPremium && !validSavedPremium(record.Preview, premium) {
 		return nil, cgi.E(409, "PREMIUM_RECOVERY_REQUIRED", "Не удалось подтвердить состав списка Premium.")
 	}
-	if action == "disable" {
-		record.Phase = "removing"
-		if err := saveNativeDomainRecord(path, record); err != nil {
+	if action == "cancel" {
+		// Cancelling after manual removal only reconciles the recorded intent.
+		// The native configuration must prove that both objects are gone.
+		op.Phase("checking")
+		snapshot, err := rc.ReadDomainRoutes(ctx)
+		if err != nil {
 			return nil, err
 		}
-	}
-	op.Phase("recovering")
-	if err := rc.RemoveJournaledDomainRoute(ctx, record.Group, record.Description, record.Interface, record.Preview.Domains, record.Binding); err != nil {
-		change := "resume_remove"
-		if action == "disable" {
-			change = "disable"
+		_, hasList := snapshot.Lists[record.Group]
+		hasBinding := slices.ContainsFunc(snapshot.Bindings, func(binding keenetic.DomainRouteBinding) bool {
+			return binding.Group == record.Group
+		})
+		if hasList || hasBinding {
+			return nil, cgi.E(409, "NATIVE_DOMAIN_CANCEL_PRESENT", "Список или его привязка всё ещё есть в Keenetic. Удалите их или завершите применение.")
 		}
-		return nil, nativeDomainMismatchError(err, change, preset.ID, record.Group)
+	} else {
+		if action == "disable" {
+			record.Phase = "removing"
+			if err := saveNativeDomainRecord(path, record); err != nil {
+				return nil, err
+			}
+		}
+		op.Phase("recovering")
+		if err := rc.RemoveJournaledDomainRoute(ctx, record.Group, record.Description, record.Interface, record.Preview.Domains, record.Binding); err != nil {
+			change := "resume_remove"
+			if action == "disable" {
+				change = "disable"
+			}
+			return nil, nativeDomainMismatchError(err, change, preset.ID, record.Group)
+		}
 	}
 	op.Phase("checking")
 	if err := keenetic.ConfirmSavedDomainRemoval(ctx, e.T, record.Group); err != nil {
-		return nil, cgi.E(409, "NATIVE_DOMAIN_SAVE_UNCONFIRMED", "Не удалось подтвердить удаление списка в сохранённой конфигурации Keenetic. Повторите завершение удаления.")
+		return nil, cgi.E(409, "NATIVE_DOMAIN_SAVE_UNCONFIRMED", "Не удалось подтвердить удаление списка в сохранённой конфигурации Keenetic. Повторите операцию.")
 	}
 	if isPremium {
 		if err := e.savePremium(record.Preview, premium); err != nil {
@@ -352,6 +367,22 @@ func hNativeDomainApply(e *engine, c *cgi.Req) (result any, resultErr error) {
 		return nil, err
 	}
 	return map[string]any{"phase": "disabled"}, nil
+}
+
+func (e *engine) confirmNativeDomainInterface(ctx context.Context, before compat.OwnedInterfaceTarget) error {
+	after, err := e.d.Svc.VerifyOwnedInterfaceConfiguration(ctx, e.interfaceDisplay())
+	// Repeat only an unreadable snapshot. A confirmed mismatch stops the
+	// operation, and no native write is repeated while verifying ownership.
+	if errors.Is(err, compat.ErrOwnedInterfaceConfigRead) && ctx.Err() == nil {
+		after, err = e.d.Svc.VerifyOwnedInterfaceConfiguration(ctx, e.interfaceDisplay())
+	}
+	if err != nil {
+		return cgi.E(409, compat.NativeDomainInterfaceUnconfirmedCode, "Не удалось повторно подтвердить интерфейс BROray в конфигурации Keenetic.")
+	}
+	if after != before || e.managedInterface() != before.Name {
+		return cgi.E(409, compat.NativeDomainInterfaceChangedCode, "При применении списка изменился интерфейс BROray.")
+	}
+	return nil
 }
 
 func nativeDomainMismatchError(err error, change, preset, group string) error {

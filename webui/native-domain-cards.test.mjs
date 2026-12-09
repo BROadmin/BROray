@@ -63,6 +63,10 @@ async function fixture() {
                 requests.push({path, ...options});
                 if (path === '/api/session.cgi') return {user: 'admin'};
                 if (path === applyPath && !options) return envelope({states});
+                if (path === applyPath && options.body.action === 'cancel') {
+                    delete states[options.body.id];
+                    return envelope({phase: 'disabled'});
+                }
                 if (path === applyPath) return envelope({phase: 'enabled'});
                 if (path === previewPath && !options) return envelope({
                     presets: [{id: 'chatgpt', name: 'ChatGPT'}, {id: 'facebook', name: 'Facebook'},
@@ -142,4 +146,20 @@ test('an operation changing in Keenetic invalidates the open confirmation', asyn
     assert.equal(h.fixed('policy-domain-dialog-confirm').disabled, true);
     h.fixed('policy-domain-dialog-confirm').click();
     assert.equal(h.requests.filter(x => x.path === applyPath && x.method === 'POST').length, 0);
+});
+
+test('an unfinished installation offers explicit cancellation after manual removal', async () => {
+    const h = await fixture();
+    h.states.facebook = {phase: 'creating', preview: h.makePreview('facebook')};
+    h.fixed('policy-refresh').click();
+    await flush();
+    assert.equal(h.dynamic('native-apply-facebook').textContent, 'Завершить применение');
+    h.dynamic('native-cancel-facebook').click();
+    assert.equal(h.fixed('policy-domain-dialog-confirm').textContent, 'Отменить установку');
+    h.fixed('policy-domain-dialog-confirm').click();
+    await flush();
+    const changes = h.requests.filter(x => x.path === applyPath && x.method === 'POST');
+    assert.equal(JSON.stringify(changes[0].body), JSON.stringify({id: 'facebook', action: 'cancel'}));
+    assert.doesNotMatch(h.fixed('policy-presets').textContent, /Отменить установку/);
+    assert.equal(h.dynamic('native-apply-facebook').textContent, 'Включить');
 });

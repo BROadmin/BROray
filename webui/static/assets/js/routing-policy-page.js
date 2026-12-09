@@ -95,7 +95,7 @@
     }
     function nativeCaption(action, current) {
         return {enable: "Включить", disable: "Отключить", legacy: "Отключить прежний маршрут",
-            recover: current && current.phase === "removing" ? "Завершить удаление" : "Завершить применение"}[action];
+            cancel: "Отменить установку", recover: current && current.phase === "removing" ? "Завершить удаление" : "Завершить применение"}[action];
     }
     function renderNativeCard(item, orphaned) {
         var row = node("article", "policy-rule policy-domain-card");
@@ -146,6 +146,14 @@
         apply.disabled = Boolean(nativeChangePending || blocked() || !nativeStates);
         apply.addEventListener("click", function () { openNativeDialog(item, action, apply.id); });
         actions.append(details, apply);
+        if (current && current.phase === "creating") {
+            var cancel = node("button", "button button-secondary", nativeCaption("cancel", current));
+            cancel.type = "button"; cancel.id = "native-cancel-" + item.id;
+            cancel.setAttribute("aria-haspopup", "dialog");
+            cancel.disabled = apply.disabled;
+            cancel.addEventListener("click", function () { openNativeDialog(item, "cancel", cancel.id); });
+            actions.append(cancel);
+        }
         row.append(actions);
         return row;
     }
@@ -183,9 +191,10 @@
         if (!selection.action || blocked() || nativeChangePending || !nativeStates) return false;
         var current = nativeCurrent(selection.item.id);
         var item = selection.item.domains ? rule(selection.item.id) : selection.item;
-        return Boolean(item && editableSignature(item) === selection.ownSignature &&
+        var allowed = selection.action === "cancel" ? current && current.phase === "creating" :
+            item && nativeAction(item, current) === selection.action;
+        return Boolean(allowed && item && editableSignature(item) === selection.ownSignature &&
             nativeStateSignature(current) === selection.nativeSignature &&
-            nativeAction(item, current) === selection.action &&
             (selection.action !== "enable" || (selection.preview && selection.preview.domains.length)));
     }
     function renderNativeDialog(selection) {
@@ -215,6 +224,7 @@
         var description = {
             enable: "Keenetic применит совместимые записи этого списка.",
             disable: "Keenetic удалит маршрут и список. Набор останется доступен в BROray.",
+            cancel: "Если список и его привязка уже удалены в Keenetic, BROray сбросит незавершённую установку.",
             recover: current && current.phase === "removing" ? "Keenetic завершит удаление правила и доменного списка." :
                 "Keenetic завершит применение существующего доменного списка.",
             legacy: "После отключения прежнего маршрута этот список можно применить в Keenetic."
