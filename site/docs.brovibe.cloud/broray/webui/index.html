@@ -31,7 +31,7 @@
 <div class="layout"><aside class="sidebar product-sidebar" aria-label="Разделы документации"><p class="sidebar-title">Документация</p><a href="/broray/">Обзор</a><a href="/broray/start/">Установка</a><a href="/broray/update/">Обновление</a><a href="/broray/webui/" aria-current="page">WebUI</a><a href="/broray/scenarios/">Сценарии</a><a href="/broray/maintenance/">Обслуживание</a><a href="/broray/faq/">FAQ</a><a href="/broray/troubleshooting/">Решение проблем</a><a href="/broray/releases/">История версий</a><a href="/broray/reference/">Справочник</a><a class="sidebar-channel" href="https://t.me/myBROvibe" target="_blank" rel="noopener noreferrer">Telegram @myBROvibe ↗</a></aside>
 <main class="content" id="content">
 <style>.content [id]{scroll-margin-top:6rem}@media(max-width:760px){.content [id]{scroll-margin-top:13rem}}</style>
-<section class="page-hero"><div><p class="eyebrow">BROray · 3.5.12-r19 · Stable</p><h1>WebUI BROray</h1><p class="lead">Что показывает каждый экран и где выполнить нужное действие.</p></div></section>
+<section class="page-hero"><div><p class="eyebrow">BROray · 3.5.12 · Stable</p><h1>WebUI BROray</h1><p class="lead">Что показывает каждый экран и где выполнить нужное действие.</p></div></section>
 <p><a href="/broray/releases/#release-3-5-12">Что нового в 3.5.12</a> · <a href="/broray/start/">Установка</a> · <a href="/broray/update/">Обновление</a> · <a href="https://github.com/BROadmin/BROray/releases/tag/v3.5.12">Релиз на GitHub</a></p>
 <nav aria-label="На этой странице"><div class="link-list">
 <a href="#login">Вход и навигация</a>
@@ -165,11 +165,12 @@
 
 <ol>
 <li>В карточке откройте <strong>Подробнее</strong>. Сверьте совместимые домены и причины пропуска правил. Keenetic включает указанное имя и его поддомены. Поэтому правила только для точного имени или регулярные выражения, которые нельзя перенести с тем же охватом, пропускаются.</li>
-<li>Нажмите <strong>Включить в Keenetic</strong>, затем <strong>Подтвердить включение</strong>. BROray создаёт в Keenetic отдельный список доменов и IP и правило маршрутизации через интерфейс BROray. После подтверждения появляется статус <strong>Включён</strong>.</li>
+<li>Нажмите <strong>Включить</strong>, затем <strong>Подтвердить включение</strong>. BROray создаёт в Keenetic отдельный список доменов и IP и правило маршрутизации через интерфейс BROray. После подтверждения появляется статус <strong>Включён</strong>.</li>
 <li>Проверьте сайт с устройства, подключённого к этому Keenetic, с DNS роутера и политикой <strong>По умолчанию</strong>. Если браузер или устройство использует свой DNS, запрос может миновать доменную маршрутизацию роутера.</li>
 <li><strong>Отключить</strong> удаляет из Keenetic управляемый список и правило, сохраняя сам список в BROray. Для правки применённого своего списка сначала отключите его. Если карточка требует восстановления, воспользуйтесь предложенным действием и снова сверьте статус.</li>
 </ol>
 
+<p>Если после ручного удаления в Keenetic карточка показывает «Нужно завершить применение», нажмите «Отменить установку» и подтвердите действие. BROray сбросит статус после проверки, что список и его привязка отсутствуют в рабочей и сохранённой конфигурациях Keenetic.</p>
 <h2 id="routes-blocks">Маршруты → Блокировки</h2>
 
 <p>Правила применяются только к трафику, направленному на интерфейс BROray. Выберите категорию доменов GeoSite или IP-диапазоны страны GeoIP, затем задайте действие <strong>Блокировать</strong> или <strong>Напрямую</strong>. Первое запрещает совпавший трафик, второе отправляет его напрямую, минуя VPN. Новое правило нужно включить. В карточке также доступны готовые правила против рекламы и телеметрии. При совпадении правил приоритет такой: блокировка, затем «Напрямую», затем VPN.</p>

@@ -6,7 +6,7 @@
 [Как выбрать VPN-клиент](https://docs.brovibe.cloud/broray/compare/) · [Проверенные модели и сценарии](https://docs.brovibe.cloud/broray/reference/#verified-models)
 
 
-**Текущий выпуск — BROray 3.5.12-r19 в Stable.** [Манифест Stable](https://api.brovibe.cloud/releases/broray/channels/stable/manifest.json) · [Руководство по выпуску](docs/RELEASE-3.5.12.md) · [Релиз на GitHub](https://github.com/BROadmin/BROray/releases/tag/v3.5.12)
+**Текущий выпуск — BROray 3.5.12 в Stable.** [Манифест Stable](https://api.brovibe.cloud/releases/broray/channels/stable/manifest.json) · [Руководство по выпуску](docs/RELEASE-3.5.12.md) · [Релиз на GitHub](https://github.com/BROadmin/BROray/releases/tag/v3.5.12)
 
 
 > **Перед установкой** BROray теперь работает на Go. Пользователю не нужно устанавливать Go или менять привычные способы работы в WebUI. Для перехода с 3.2 требуется чистая установка; обновитель и резервная копия 3.2 для этого не используются.
@@ -29,6 +29,7 @@
 - В каталоге 70 готовых BAT-наборов. Для загрузки доступен резервный источник.
 - WebUI корректно отображает завершённую проверку резерва и предлагает ручной запуск, когда автоматический повтор исчерпан.
 - В журнале отображается источник автоматической проверки резервирования.
+- После удаления списка и его привязки в Keenetic незавершённую установку можно отменить в WebUI.
 
 [Подробности 3.5.12](docs/RELEASE-3.5.12.md) · [Предыдущий выпуск 3.5.11](docs/RELEASE-3.5.11.md)
 
@@ -38,16 +39,16 @@
 
 ```sh
 export BRORAY_REPOS='https://api.brovibe.cloud/releases/broray/channels/stable https://github.com/BROadmin/BROray/releases/download/v3.5.12'
-(set -f; f=$(mktemp /tmp/broray.XXXXXX) || exit; trap 'rm -f "$f"' 0; for u in $BRORAY_REPOS; do curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 8 -m 25 -o "$f" -- "$u/install-broray-3.5.12-r19.sh" && echo "5829a853e128933131c3941dc0a59bf9aa10fb392d097da73f867bb9727dad10  $f" | sha256sum -c - && { /opt/bin/ash "$f"; exit $?; }; done; echo 'Нет установщика с верным SHA-256.' >&2; exit 1)
+(set -f; f=$(mktemp /tmp/broray.XXXXXX) || exit; trap 'rm -f "$f"' 0; for u in $BRORAY_REPOS; do curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 8 -m 25 -o "$f" -- "$u/install-broray-3.5.12.sh" && echo "cc3cd84ba9490e672587ee7f872c85bdcf8b62a6ad02feee904b6059617e201f  $f" | sha256sum -c - && { /opt/bin/ash "$f"; exit $?; }; done; echo 'Нет установщика с верным SHA-256.' >&2; exit 1)
 ```
 
 [Подготовка Entware и первый запуск](docs/installation.md)
 
 ## Обновление через WebUI
 
-С любой версии от **3.5.0 до 3.5.11** включительно можно обновиться до **3.5.12-r19** напрямую через WebUI. На странице «BROray» в карточке «Обновление и переустановка» нажмите «Проверить обновление», затем «Установить обновление». После завершения войдите снова и проверьте версию 3.5.12, ревизию r19 и статус VPN.
+С любой версии от **3.5.0 до 3.5.11** включительно можно обновиться до **3.5.12** напрямую через WebUI. На странице «BROray» в карточке «Обновление и переустановка» нажмите «Проверить обновление», затем «Установить обновление». После завершения войдите снова и проверьте версию 3.5.12 и статус VPN.
 
-Если уже установлена версия 3.5.12 и Stable предлагает другую ревизию, после проверки нажмите «Переустановить текущую версию». Обновление и переустановка BROray сохраняют Xray, базы GeoIP и GeoSite, подписки, профили, маршруты и настройки. Во время запуска новой версии WebUI и VPN могут быть кратковременно недоступны.
+Если у вас уже установлена версия 3.5.12, нажмите «Проверить обновление», затем «Переустановить текущую версию», чтобы получить последние исправления из Stable. Обновление и переустановка BROray сохраняют Xray, базы GeoIP и GeoSite, подписки, профили, маршруты и настройки. Во время запуска новой версии WebUI и VPN могут быть кратковременно недоступны.
 
 [Порядок обновления](docs/update.md)
 
@@ -262,4 +263,4 @@ Xray-core является отдельным сторонним компоне�
 
 ## Исходный код релиза
 
-[Исходники 3.5.12-r19](https://github.com/BROadmin/BROray/tree/v3.5.12-r19) · [Ветка release/3.5](https://github.com/BROadmin/BROray/tree/release/3.5) · [Архивы и контрольные суммы](https://github.com/BROadmin/BROray/releases/tag/v3.5.12) · [Архив исходников 3.2](https://github.com/BROadmin/BROray/tree/v3.2.0-r12).
+[Исходники 3.5.12](https://github.com/BROadmin/BROray/tree/19f94bdf78bbf0e11ab3418bc18349700d607c64) · [Ветка release/3.5](https://github.com/BROadmin/BROray/tree/release/3.5) · [Архивы и контрольные суммы](https://github.com/BROadmin/BROray/releases/tag/v3.5.12) · [Архив исходников 3.2](https://github.com/BROadmin/BROray/tree/v3.2.0-r12).
