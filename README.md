@@ -29,7 +29,7 @@
 - В каталоге 70 готовых BAT-наборов. Для загрузки доступен резервный источник.
 - WebUI корректно отображает завершённую проверку резерва и предлагает ручной запуск, когда автоматический повтор исчерпан.
 - В журнале отображается источник автоматической проверки резервирования.
-- После удаления списка и его привязки в Keenetic незавершённую установку можно отменить в WebUI.
+- Незавершённую установку списка доменов и IP можно отменить в WebUI. После неподтверждённого отката BAT-набора доступно восстановление маршрутов.
 
 [Подробности 3.5.12](docs/RELEASE-3.5.12.md) · [Предыдущий выпуск 3.5.11](docs/RELEASE-3.5.11.md)
 
@@ -39,7 +39,7 @@
 
 ```sh
 export BRORAY_REPOS='https://api.brovibe.cloud/releases/broray/channels/stable https://github.com/BROadmin/BROray/releases/download/v3.5.12'
-(set -f; f=$(mktemp /tmp/broray.XXXXXX) || exit; trap 'rm -f "$f"' 0; for u in $BRORAY_REPOS; do curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 8 -m 25 -o "$f" -- "$u/install-broray-3.5.12.sh" && echo "cc3cd84ba9490e672587ee7f872c85bdcf8b62a6ad02feee904b6059617e201f  $f" | sha256sum -c - && { /opt/bin/ash "$f"; exit $?; }; done; echo 'Нет установщика с верным SHA-256.' >&2; exit 1)
+(set -f; f=$(mktemp /tmp/broray.XXXXXX) || exit; trap 'rm -f "$f"' 0; for u in $BRORAY_REPOS; do curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 8 -m 25 -o "$f" -- "$u/install-broray-3.5.12-1f3314ad31fd.sh" && echo "f247beac5cee817b63f199395dade2bd37c3676a762436a3875d6e4a20bbaa9f  $f" | sha256sum -c - && { /opt/bin/ash "$f"; exit $?; }; done; echo 'Нет установщика с верным SHA-256.' >&2; exit 1)
 ```
 
 [Подготовка Entware и первый запуск](docs/installation.md)
@@ -263,4 +263,4 @@ Xray-core является отдельным сторонним компоне�
 
 ## Исходный код релиза
 
-[Исходники 3.5.12](https://github.com/BROadmin/BROray/tree/19f94bdf78bbf0e11ab3418bc18349700d607c64) · [Ветка release/3.5](https://github.com/BROadmin/BROray/tree/release/3.5) · [Архивы и контрольные суммы](https://github.com/BROadmin/BROray/releases/tag/v3.5.12) · [Архив исходников 3.2](https://github.com/BROadmin/BROray/tree/v3.2.0-r12).
+[Исходники 3.5.12](https://github.com/BROadmin/BROray/tree/a5c52badb0e450ac0d935e89ad2f7caca95465e4) · [Ветка release/3.5](https://github.com/BROadmin/BROray/tree/release/3.5) · [Архивы и контрольные суммы](https://github.com/BROadmin/BROray/releases/tag/v3.5.12) · [Архив исходников 3.2](https://github.com/BROadmin/BROray/tree/v3.2.0-r12).
