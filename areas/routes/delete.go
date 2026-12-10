@@ -20,7 +20,7 @@ type deleteRun struct {
 	iface       string
 	local       *fileBackup
 	plan        obj
-	deleted     []planRoute // rollback intents (commands sent)
+	recovery    *rollbackJournal
 	completed   []planRoute // verified deletions
 	prog        *progress
 	saveNeed    bool
@@ -50,7 +50,7 @@ func (d *deleteRun) fail(message string) error {
 		return cliErr("ОШИБКА: %s", message)
 	}
 	rolledBack, rollbackFailed := false, false
-	if len(d.deleted) > 0 || d.local != nil {
+	if d.local != nil {
 		if d.rollback() {
 			rolledBack = true
 		} else {
@@ -86,47 +86,19 @@ func (d *deleteRun) fail(message string) error {
 }
 
 func (d *deleteRun) rollback() bool {
-	e := d.e
-	ctx := context.WithoutCancel(d.ctx)
-	failed, changed := false, false
-	for i := len(d.deleted) - 1; i >= 0; i-- {
-		r := d.deleted[i]
-		snap, err := e.fetchConfig(ctx)
-		if err != nil || !snap.complete() {
-			failed = true
-			continue
-		}
-		id := snap.identityCount(r.dest(), r.Iface)
-		if id == 1 && snap.attributeCount(r.dest(), r.Iface, r.Metric) == 1 {
-			continue
-		}
-		if id != 0 {
-			failed = true
-			continue
-		}
-		if _, err := e.runCommands(ctx, []string{addCmd(r)}, 8*time.Second); err != nil {
-			failed = true
-			continue
-		}
-		if e.waitState(ctx, true, []planRoute{r}) {
-			changed = true
-		} else {
-			failed = true
-		}
+	if d.recovery == nil || len(d.recovery.Deleted) == 0 {
+		return true
 	}
-	if changed {
-		if err := e.save(ctx); err != nil {
-			failed = true
-		}
-	}
-	return !failed
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(d.ctx), jobDeadline)
+	defer cancel()
+	return d.e.restoreNativeRollback(ctx, d.recovery) == nil
 }
 
 // pause is broray_routes_delete_pause (failed_resumable, exit 76).
 func (d *deleteRun) pause(message, errRoute string) error {
 	e := d.e
 	if d.saveNeed {
-		if err := e.save(d.ctx); err != nil {
+		if err := e.saveRouteTransaction(d.ctx, d.recovery); err != nil {
 			return d.fail("Частичное удаление не сошлось между running/startup-config.")
 		}
 	}
@@ -227,7 +199,6 @@ func (e *engine) runDelete(ctx context.Context, id, opID string) (string, error)
 	}
 	cat := e.catalogDir(id)
 	planFile := filepath.Join(cat, "export-plan.json")
-	resultFile := filepath.Join(cat, "router-delete-result.json")
 	for _, f := range []string{e.configFile(), e.globalRegistryFile(), e.registryFile(id), e.stateFile(id)} {
 		if !fileExists(f) {
 			return errOut("Не найден файл: " + f)
@@ -274,8 +245,6 @@ func (e *engine) runDelete(ctx context.Context, id, opID string) (string, error)
 	if e.rollbackBlocked() {
 		return errOut(msgRollbackBlock)
 	}
-	stampS := nowFn().Format("20060102-150405")
-	d.txFile = e.p("transactions", "delete-"+id+"-"+stampS+".json")
 	actual, err := e.fetchConfig(ctx)
 	if err != nil {
 		return errOut("Не удалось прочитать полный список настроенных маршрутов Keenetic.")
@@ -321,7 +290,7 @@ func (e *engine) runDelete(ctx context.Context, id, opID string) (string, error)
 	state, _ := readObj(e.stateFile(id))
 	d.prevDeleted = intOr(sub(state, "resumeOperation")["deleted"], 0)
 	d.prevAbsent = intOr(sub(state, "resumeOperation")["alreadyAbsent"], 0)
-	d.local = backupFiles(e.globalRegistryFile(), e.registryFile(id), e.stateFile(id), planFile, resultFile)
+	d.local = backupFiles(e.rollbackFiles(id, "delete")...)
 	if d.local == nil {
 		return errOut("Не удалось прочитать исходные локальные данные маршрутов.")
 	}
@@ -333,10 +302,29 @@ func (e *engine) runDelete(ctx context.Context, id, opID string) (string, error)
 		}
 	} else if !validUserID(id) {
 		return errOut("Не найден файл: " + planFile)
+	}
+	var before *baseline
+	var ok bool
+	if len(physical) == 0 {
+		before, ok = e.localDeleteBaseline(ctx, actual)
 	} else {
-		// Replacing a custom BAT drops its generated plan. The installed
-		// registry and the live Keenetic routes still authorize deletion.
-		delete(d.local.files, planFile)
+		before, ok = e.captureBaseline(ctx, actual)
+	}
+	if !ok {
+		return errOut("Исходные рабочая и сохранённая конфигурации Keenetic не подтверждены. Удаление не начато.")
+	}
+	txDir, err := createRouteTransactionDir(e.p("transactions"), "delete-"+id+"-", nil)
+	if err != nil {
+		return errOut("Не удалось подготовить журнал удаления маршрутов.")
+	}
+	d.recovery = newRollbackJournal(id, "delete", iface, before)
+	d.txFile = filepath.Join(txDir, "transaction.json")
+	// Record a safe pre-mutation state before creating journal files.
+	if err := d.transaction("rolled_back", false, false, "Удаление ещё не начато."); err != nil {
+		return errOut("Не удалось записать начало журнала удаления.")
+	}
+	if err := d.local.save(filepath.Join(txDir, "original")); err != nil || d.recovery.write(txDir) != nil {
+		return errOut("Не удалось сохранить исходное состояние для восстановления маршрутов.")
 	}
 	base, rtotal, resumed := e.resumeValues(id, "delete", len(physical))
 	if !resumed {
@@ -372,7 +360,9 @@ func (e *engine) runDelete(ctx context.Context, id, opID string) (string, error)
 				return d.failOut("План удаления содержит чужую метрику.")
 			}
 			cmds[i] = removeCmd(r)
-			d.deleted = append(d.deleted, r)
+		}
+		if err := d.recovery.intent(txDir, batch, false); err != nil {
+			return d.failOut("Не удалось сохранить изменения для восстановления маршрутов.")
 		}
 		n, cmdErr := e.runCommands(ctx, cmds, 8*time.Second)
 		if n > 0 {
@@ -425,7 +415,7 @@ func (e *engine) runDelete(ctx context.Context, id, opID string) (string, error)
 	}
 	d.prog.update("saving", processed, "Сохранение конфигурации Keenetic.", "")
 	if d.saveNeed {
-		if err := e.save(ctx); err != nil {
+		if err := e.saveRouteTransaction(ctx, d.recovery); err != nil {
 			return d.failOut("Конфигурация Keenetic не сошлась между running/startup-config.")
 		}
 	}

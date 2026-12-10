@@ -128,3 +128,34 @@ func TestReportRollbackEvidence(t *testing.T) {
 		}
 	}
 }
+
+func TestReportRetainsNativeDomainFailureThroughJournalRotation(t *testing.T) {
+	a := testArea(t)
+	q := a.d.Queue
+	const id = "op-q-f427edea5ecf4a8f8bf0f9835125f887"
+	op := q.StartOperation(id, "route_policy", "routes:native-domain", "USER", "protected", "")
+	op.Phase("committing")
+	op.NativeRouteStep("recover", "confirm_interface", "running_present")
+	op.Finish(errors.New(compat.NativeDomainInterfaceUnconfirmedCode + ": https://fixture-private.example/sub?token=test-secret"))
+	noise := q.StartOperation("", "dns_operation", "dns:check", "SCHEDULER", "protected", "")
+	for i := 0; i < 2500; i++ {
+		q.Journal().Append(noise, "phase_changed", "pending", strings.Repeat("q", 300))
+	}
+	a.d.Queue = compat.NewCoordinator(a.d)
+	rep := call(t, "GET", "/api/operations/report.cgi", "", nil)
+	rows, _ := rep.Body["nativeRouteFailures"].([]any)
+	if rep.Code != 200 || len(rows) != 1 {
+		t.Fatalf("native route failure lost after DNS rotation and restart: status %d, rows %v", rep.Code, rows)
+	}
+	row := rows[0].(map[string]any)
+	if row["operationId"] != id || row["phase"] != "committing" || row["errorCode"] != compat.NativeDomainInterfaceUnconfirmedCode {
+		t.Fatal("incorrect native route diagnostic", row)
+	}
+	d, _ := row["nativeRouteDetails"].(map[string]any)
+	if d["change"] != "recover" || d["step"] != "confirm_interface" || d["routerOutcome"] != "running_present" || rep.Body["nativeRouteFailureStoreOK"] != true {
+		t.Fatal("diagnosis should explain the failed final read and the observed router state", row)
+	}
+	if strings.Contains(rep.Raw, "fixture-private.example") || strings.Contains(rep.Raw, "test-secret") {
+		t.Fatal("report leaked the private error")
+	}
+}

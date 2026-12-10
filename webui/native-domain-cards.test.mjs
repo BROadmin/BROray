@@ -8,8 +8,14 @@ const flush = () => new Promise(setImmediate);
 const previewPath = '/api/routes/native-domain-preview.cgi';
 const applyPath = '/api/routes/native-domain-apply.cgi';
 
-async function fixture() {
-    const elements = new Map(), requests = [];
+async function fixture({recoverFails = false} = {}) {
+    const elements = new Map(), requests = [], notifications = [], timers = new Map();
+    let timerId = 0, postGate, readGate, busy = false;
+    const suspend = () => {
+        let release;
+        const wait = new Promise(resolve => { release = resolve; });
+        return {wait, release};
+    };
     let document;
     class Element {
         constructor(tag) { this.tagName = tag; }
@@ -58,11 +64,28 @@ async function fixture() {
         location: {origin: 'http://fixture.test'}, addEventListener() {},
         BROrayPolicy: {createClient: () => client},
         BROrayUI: {
-            toast() {},
+            toast(message, type) { notifications.push({message, type}); },
             async apiRequest(path, options) {
                 requests.push({path, ...options});
                 if (path === '/api/session.cgi') return {user: 'admin'};
-                if (path === applyPath && !options) return envelope({states});
+                if (path === applyPath && options?.method !== 'POST') {
+                    if (readGate) {
+                        const gate = readGate;
+                        readGate = null;
+                        const snapshot = JSON.parse(JSON.stringify(states));
+                        await gate.wait;
+                        return envelope({states: snapshot, busy: false});
+                    }
+                    return envelope({states, busy});
+                }
+                if (path === applyPath && postGate) {
+                    const gate = postGate;
+                    postGate = null;
+                    await gate.wait;
+                }
+                if (path === applyPath && options.body.action === 'recover' && recoverFails) {
+                    throw Object.assign(new Error('Интерфейс не подтверждён.'), {status: 409, code: 'NATIVE_DOMAIN_INTERFACE_UNCONFIRMED'});
+                }
                 if (path === applyPath && options.body.action === 'cancel') {
                     delete states[options.body.id];
                     return envelope({phase: 'disabled'});
@@ -79,9 +102,20 @@ async function fixture() {
             }
         }
     };
-    vm.runInNewContext(code, {document, window, setTimeout: () => 0, clearTimeout() {}});
+    vm.runInNewContext(code, {document, window, AbortController,
+        setTimeout(callback, ms) { timers.set(++timerId, {callback, ms}); return timerId; },
+        clearTimeout(id) { timers.delete(id); }});
     await flush();
-    return {fixed, dynamic, requests, makePreview, states};
+    return {fixed, dynamic, requests, notifications, makePreview, states,
+        nextRead() { readGate = suspend(); return readGate.release; },
+        nextPost() { postGate = suspend(); return postGate.release; },
+        setBusy(value) { busy = value; },
+        fire(ms) {
+            const found = [...timers].find(([, timer]) => timer.ms === ms);
+            assert.ok(found, `missing timeout ${ms}`);
+            timers.delete(found[0]);
+            return found[1].callback();
+        }};
 }
 
 test('ready and own cards keep their main actions visible and open details outside the grid', async () => {
@@ -148,18 +182,90 @@ test('an operation changing in Keenetic invalidates the open confirmation', asyn
     assert.equal(h.requests.filter(x => x.path === applyPath && x.method === 'POST').length, 0);
 });
 
-test('an unfinished installation offers explicit cancellation after manual removal', async () => {
-    const h = await fixture();
+test('a repeated interface confirmation failure offers cancellation from the same card', async () => {
+    const h = await fixture({recoverFails: true});
     h.states.facebook = {phase: 'creating', preview: h.makePreview('facebook')};
     h.fixed('policy-refresh').click();
     await flush();
     assert.equal(h.dynamic('native-apply-facebook').textContent, 'Завершить применение');
+    for (let attempt = 0; attempt < 2; attempt++) {
+        h.dynamic('native-apply-facebook').click();
+        h.fixed('policy-domain-dialog-confirm').click();
+        await flush();
+        assert.equal(h.notifications.at(-1)?.type, 'error');
+        assert.match(h.notifications.at(-1)?.message, /Отмените установку в карточке/);
+    }
     h.dynamic('native-cancel-facebook').click();
     assert.equal(h.fixed('policy-domain-dialog-confirm').textContent, 'Отменить установку');
+    assert.match(h.fixed('policy-domain-dialog-message').textContent, /удалит оставшиеся записи этого списка/);
     h.fixed('policy-domain-dialog-confirm').click();
     await flush();
     const changes = h.requests.filter(x => x.path === applyPath && x.method === 'POST');
-    assert.equal(JSON.stringify(changes[0].body), JSON.stringify({id: 'facebook', action: 'cancel'}));
+    assert.deepEqual(changes.map(change => change.body.action), ['recover', 'recover', 'cancel']);
+    assert.equal(JSON.stringify(changes[2].body), JSON.stringify({id: 'facebook', action: 'cancel'}));
+    assert.equal(h.notifications.at(-1)?.type, 'success');
     assert.doesNotMatch(h.fixed('policy-presets').textContent, /Отменить установку/);
     assert.equal(h.dynamic('native-apply-facebook').textContent, 'Включить');
+});
+
+test('a late GET cannot replace the state confirmed after an install', async () => {
+    const h = await fixture();
+    const releaseRead = h.nextRead();
+    const earlyRead = h.fixed('policy-refresh').click();
+    h.dynamic('native-apply-facebook').click();
+    await flush();
+    h.fixed('policy-domain-dialog-confirm').click();
+    h.states.facebook = {phase: 'enabled', preview: h.makePreview('facebook')};
+    await flush();
+    assert.equal(h.dynamic('native-apply-facebook').textContent, 'Отключить');
+    releaseRead();
+    await earlyRead;
+    assert.equal(h.dynamic('native-apply-facebook').textContent, 'Отключить');
+});
+
+test('lost response checks the backend lock, can refresh, and never repeats POST', async () => {
+    const h = await fixture();
+    const releasePost = h.nextPost();
+    h.dynamic('native-apply-facebook').click();
+    await flush();
+    h.fixed('policy-domain-dialog-confirm').click();
+    h.setBusy(true);
+    h.fire(40000);
+    await flush();
+    assert.equal(h.dynamic('native-apply-chatgpt').disabled, true);
+    h.states.facebook = {phase: 'enabled', preview: h.makePreview('facebook')};
+    h.setBusy(false);
+    await h.fixed('policy-refresh').click();
+    assert.equal(h.dynamic('native-apply-facebook').textContent, 'Отключить');
+    assert.equal(h.dynamic('native-apply-chatgpt').disabled, false);
+    releasePost();
+    await flush();
+    assert.equal(h.requests.filter(x => x.path === applyPath && x.method === 'POST').length, 1);
+});
+
+test('a timed-out action with a confirmed idle backend leaves the original state', async () => {
+    const h = await fixture();
+    const releasePost = h.nextPost();
+    h.dynamic('native-apply-facebook').click();
+    await flush();
+    h.fixed('policy-domain-dialog-confirm').click();
+    h.fire(40000);
+    await flush();
+    assert.equal(h.dynamic('native-apply-facebook').textContent, 'Включить');
+    assert.equal(h.dynamic('native-apply-facebook').disabled, false);
+    releasePost();
+    await flush();
+    assert.equal(h.requests.filter(x => x.path === applyPath && x.method === 'POST').length, 1);
+});
+
+test('unavailable readback marks the card unknown and blocks blind mutation', async () => {
+    const h = await fixture();
+    h.states.chatgpt.phase = 'unknown';
+    await h.fixed('policy-refresh').click();
+    assert.match(h.fixed('policy-presets').textContent, /Статус недоступен/);
+    assert.equal(h.dynamic('native-apply-chatgpt').disabled, true);
+    h.states.chatgpt.phase = 'unconfirmed';
+    await h.fixed('policy-refresh').click();
+    assert.match(h.fixed('policy-presets').textContent, /Не подтверждён/);
+    assert.equal(h.dynamic('native-apply-chatgpt').disabled, false);
 });

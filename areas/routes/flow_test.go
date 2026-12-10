@@ -115,8 +115,9 @@ func TestCatalogFullLifecycle(t *testing.T) {
 			t.Fatal("drift not detected")
 		}
 	}
+	saves := env.r.saveCount
 	st = env.exportBundle("telegram")
-	if st["exportResult"].(map[string]any)["operation"] != "restore" || env.r.routeCount("Proxy0") != n {
+	if st["exportResult"].(map[string]any)["operation"] != "restore" || env.r.routeCount("Proxy0") != n || env.r.saveCount != saves {
 		t.Fatal(st["exportResult"])
 	}
 	// status and summary endpoints
@@ -167,7 +168,7 @@ func TestBatchingRereadsRunningConfigEvery16(t *testing.T) {
 			adds++
 		}
 	}
-	if adds != n || env.r.cmdCount-before != n+2 { // routes + 2 saves
+	if adds != n || env.r.cmdCount-before != n+1 { // routes + final save only
 		t.Fatalf("adds=%d cmds=%d", adds, env.r.cmdCount-before)
 	}
 }

@@ -107,7 +107,7 @@ func parseRunningConfig(lines []string) *rcSnapshot {
 			switch {
 			case tok == "auto":
 				r.Automatic = true
-			case tok == "exclusive":
+			case tok == "reject" || tok == "exclusive":
 				r.Exclusive = true
 			case allDigits(tok):
 				if r.MetricExplicit {
@@ -163,7 +163,7 @@ func (s *rcSnapshot) identityCount(dest, iface string) int {
 	return n
 }
 
-// attributeCount: identity plus an explicit metric equal to metric.
+// attributeCount matches the exact route attributes that BROray writes.
 func (s *rcSnapshot) attributeCount(dest, iface string, metric int) int {
 	n := 0
 	for _, r := range s.Routes {
@@ -173,7 +173,8 @@ func (s *rcSnapshot) attributeCount(dest, iface string, metric int) int {
 			}
 			continue
 		}
-		if r.Known && r.MetricExplicit && r.Destination == dest && r.Interface == iface && r.Gateway == "0.0.0.0" && *r.Metric == metric {
+		if r.Known && r.MetricExplicit && r.Destination == dest && r.Interface == iface &&
+			r.Gateway == "0.0.0.0" && *r.Metric == metric && !r.Automatic && !r.Exclusive {
 			n++
 		}
 	}

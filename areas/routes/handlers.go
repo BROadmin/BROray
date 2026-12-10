@@ -49,6 +49,7 @@ func registerHandlers() {
 		cgi.Register("/api/routes/catalog-summary.cgi", wrap(hCatalogSummary))
 		cgi.Register("/api/routes/overview.cgi", wrap(hOverview))
 		cgi.Register("/api/routes/operation-status.cgi", wrap(hOperationStatus))
+		cgi.Register("/api/routes/recover-rollback.cgi", wrap(hRecoverRollback), post)
 		cgi.Register("/api/routes/check.cgi", wrap(hCheck), post)
 		cgi.Register("/api/routes/download.cgi", wrap(hDownload), post)
 		cgi.Register("/api/routes/verify.cgi", wrap(hVerify), post)

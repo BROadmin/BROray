@@ -180,8 +180,10 @@ func (e *engine) interfaceUp(ctx context.Context, iface string) (available, conn
 }
 
 type baseline struct {
-	routes   string
-	nonRoute string
+	routes          string
+	nonRoute        string
+	startupRoutes   string // only when the operation will leave startup unchanged
+	startupNonRoute string
 }
 
 // captureBaseline is broray_routes_sync_capture_baseline.
@@ -195,16 +197,6 @@ func (e *engine) captureBaseline(ctx context.Context, planSnap *rcSnapshot) (*ba
 		return nil, false
 	}
 	return &baseline{routes: run.routeStateKey(), nonRoute: run.nonRouteCanonical()}, true
-}
-
-func (e *engine) matchesBaseline(ctx context.Context, b *baseline) bool {
-	run, err := e.fetchConfig(ctx)
-	if err != nil || !run.complete() || run.routeStateKey() != b.routes {
-		return false
-	}
-	st, err := e.fetchStartup(ctx)
-	return err == nil && st.complete() && st.routeStateKey() == b.routes && st.nonRouteCanonical() == run.nonRouteCanonical() &&
-		run.nonRouteCanonical() == b.nonRoute
 }
 
 func (e *engine) writeRollbackMarker(work, message string) error {
@@ -370,7 +362,7 @@ type syncRun struct {
 	id         string
 	opID       string
 	plan       *syncPlan
-	base       *baseline
+	recovery   *rollbackJournal
 	local      *fileBackup
 	resumeBak  *fileBackup
 	added      []planRoute
@@ -475,72 +467,9 @@ func (s *syncRun) rollbackRouter() bool {
 	if !s.changed {
 		return true
 	}
-	e := s.e
-	ctx := context.WithoutCancel(s.ctx)
-	if s.base == nil {
-		return false
-	}
-	snap, err := e.fetchConfig(ctx)
-	if err != nil || !snap.complete() {
-		return false
-	}
-	failed, changed := false, false
-	for i := len(s.deleted) - 1; i >= 0; i-- {
-		r := s.deleted[i]
-		id := snap.identityCount(r.dest(), r.Iface)
-		if id == 1 && snap.attributeCount(r.dest(), r.Iface, r.Metric) == 1 {
-			continue
-		}
-		if id != 0 {
-			failed = true
-			continue
-		}
-		if _, err := e.runCommands(ctx, []string{addCmd(r)}, 10*time.Second); err != nil {
-			failed = true
-		} else {
-			changed = true
-		}
-	}
-	for i := len(s.added) - 1; i >= 0; i-- {
-		r := s.added[i]
-		id := snap.identityCount(r.dest(), r.Iface)
-		if id == 0 {
-			continue
-		}
-		if id != 1 || snap.attributeCount(r.dest(), r.Iface, r.Metric) != 1 {
-			failed = true
-			continue
-		}
-		if _, err := e.runCommands(ctx, []string{removeCmd(r)}, 10*time.Second); err != nil {
-			failed = true
-		} else {
-			changed = true
-		}
-	}
-	if changed {
-		_ = e.save(ctx)
-	}
-	limit := convergeAttempts
-	if limit > 30 {
-		limit = 30
-	}
-	verified := false
-	for attempt := 1; attempt <= limit; attempt++ {
-		if e.matchesBaseline(ctx, s.base) {
-			verified = true
-			break
-		}
-		if attempt < limit {
-			_ = sleepFn(ctx, time.Second)
-		}
-	}
-	if !verified {
-		failed = true
-	}
-	if !failed {
-		_ = os.Remove(e.rollbackMarker())
-	}
-	return !failed
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(s.ctx), jobDeadline)
+	defer cancel()
+	return s.recovery != nil && s.e.restoreNativeRollback(ctx, s.recovery) == nil
 }
 
 // runExport is `broray-routes export <id>`: build-export, then the
@@ -615,8 +544,7 @@ func (e *engine) runExport(ctx context.Context, id, opID string) (string, error)
 	cat := e.catalogDir(id)
 	resultFile := filepath.Join(cat, "router-export-result.json")
 	var err error
-	s.local, err = backupFilesChecked(e.globalRegistryFile(), e.registryFile(id), e.stateFile(id),
-		filepath.Join(cat, "export-plan.json"), filepath.Join(cat, "keenetic-routes.bat"), resultFile)
+	s.local, err = backupFilesChecked(e.rollbackFiles(id, "sync")...)
 	if err != nil {
 		return "", cliErr("ОШИБКА: Не удалось прочитать исходные локальные данные маршрутов: %v", err)
 	}
@@ -641,9 +569,6 @@ func (e *engine) runExport(ctx context.Context, id, opID string) (string, error)
 	if !e.ensureGlobalRegistry(iface) {
 		return "", s.abort("Не удалось восстановить или проверить общий реестр маршрутов.")
 	}
-	if err := e.save(ctx); err != nil {
-		return "", s.abort("Не удалось сохранить текущую конфигурацию Keenetic перед установкой маршрутов.")
-	}
 	plan, err := e.buildSyncPlan(ctx, id)
 	if err != nil {
 		var capacityErr *staticRouteCapacityError
@@ -656,21 +581,6 @@ func (e *engine) runExport(ctx context.Context, id, opID string) (string, error)
 	if !plan.CanApply {
 		return "", s.abort("План содержит конфликты или внешние маршруты на управляемом ProxyN.")
 	}
-	base, ok := e.captureBaseline(ctx, plan.Snap)
-	if !ok {
-		return "", s.abort("Running/startup-config не совпадают до операции; изменения не начаты.")
-	}
-	s.base = base
-	if _, conn, up := e.interfaceUp(ctx, plan.Iface); !conn || !up {
-		return "", s.abort(plan.Iface + " не подключён или не находится в состоянии up.")
-	}
-	if err := writeObj(filepath.Join(s.txDir, "plan.json"), plan.object()); err != nil {
-		return "", s.abort("Не удалось сохранить план транзакции до изменения маршрутов.")
-	}
-	if err := s.transaction("planned", "Безопасный план подготовлен; Keenetic ещё не изменён."); err != nil {
-		return "", s.abort("Не удалось подтвердить план транзакции до изменения маршрутов.")
-	}
-
 	var toCreate, toDelete []planRoute
 	for _, d := range plan.Desired {
 		if d.Status == "create" {
@@ -687,6 +597,28 @@ func (e *engine) runExport(ctx context.Context, id, opID string) (string, error)
 			toDelete = append(toDelete, *o.Route)
 		}
 	}
+
+	base, ok := e.captureBaseline(ctx, plan.Snap)
+	if !ok && plan.Mode == "restore" && len(toDelete) == 0 {
+		base, ok = e.captureBATRepairBaseline(ctx, plan, toCreate)
+	}
+	if !ok {
+		return "", s.abort("Running/startup-config не совпадают до операции; изменения не начаты.")
+	}
+	if _, conn, up := e.interfaceUp(ctx, plan.Iface); !conn || !up {
+		return "", s.abort(plan.Iface + " не подключён или не находится в состоянии up.")
+	}
+	if err := writeObj(filepath.Join(s.txDir, "plan.json"), plan.object()); err != nil {
+		return "", s.abort("Не удалось сохранить план транзакции до изменения маршрутов.")
+	}
+	s.recovery = newRollbackJournal(id, "sync", plan.Iface, base)
+	if err := s.recovery.write(s.txDir); err != nil {
+		return "", s.abort("Не удалось записать исходное состояние для восстановления маршрутов.")
+	}
+	if err := s.transaction("planned", "Безопасный план подготовлен; Keenetic ещё не изменён."); err != nil {
+		return "", s.abort("Не удалось подтвердить план транзакции до изменения маршрутов.")
+	}
+
 	remaining := len(toCreate) + len(toDelete)
 	mode := plan.Mode
 	base0, total, resumed := e.resumeValues(id, mode, remaining)
@@ -717,6 +649,9 @@ func (e *engine) runExport(ctx context.Context, id, opID string) (string, error)
 				end = len(list)
 			}
 			batch := list[start:end]
+			if err := s.recovery.intent(s.txDir, batch, add); err != nil {
+				return s.abort("Не удалось сохранить изменения для восстановления маршрутов.")
+			}
 			cmds := make([]string, len(batch))
 			for i, r := range batch {
 				if add {
@@ -803,7 +738,7 @@ func (e *engine) runExport(ctx context.Context, id, opID string) (string, error)
 	s.committed = true
 	s.transaction("local_committed", "Локальные реестры обновлены.")
 	s.prog.update("saving", processed, "Сохранение конфигурации Keenetic.", "")
-	if err := e.save(ctx); err != nil {
+	if err := e.saveRouteTransaction(ctx, s.recovery); err != nil {
 		return "", s.abort("Не удалось сохранить конфигурацию Keenetic.")
 	}
 	if err := s.transaction("committed", "Маршруты применены, проверены и сохранены."); err != nil {

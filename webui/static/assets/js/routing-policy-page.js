@@ -7,6 +7,7 @@
     var nativePreviewRequests = new Map();
     var nativeListPath = "/api/routes/native-domain-preview.cgi";
     var nativeApplyPath = "/api/routes/native-domain-apply.cgi", nativeStates = null, nativeChangePending = null;
+    var nativeReadVersion = 0, nativeOperationBusy = false, nativeAwaiting = null;
     var pendingPresets = [];
     var retiredPresets = [];
     var dnsDraftPath = "/api/routes/native-dns-draft.cgi", dnsDrafts = Object.create(null);
@@ -87,6 +88,7 @@
         }
     }
     function nativeCurrent(id) { return nativeStates && nativeStates[id]; }
+    function nativeBlocked() { return Boolean(nativeChangePending || nativeAwaiting || nativeOperationBusy || blocked() || !nativeStates); }
     function managedPremium(id) { return id === "own-premium-ip" || id === "own-premium-domains"; }
     function nativeAction(item, current) {
         if (current && current.phase === "disabled") return "enable";
@@ -113,7 +115,7 @@
             row.append(heading);
             return row;
         }
-        var phase = nativeChangePending === item.id ? "busy" : !nativeStates ? "unknown" :
+        var phase = nativeChangePending === item.id || nativeAwaiting === item.id ? "busy" : !nativeStates ? "unknown" :
             current ? current.phase : item.enabled ? "legacy" : "disabled";
         var statuses = {
             enabled: ["Включён", "status-success"], disabled: ["Выключен", "status-badge-neutral"],
@@ -143,7 +145,7 @@
         var apply = node("button", "button" + look, nativeCaption(action, current));
         apply.type = "button"; apply.id = "native-apply-" + item.id;
         apply.setAttribute("aria-haspopup", "dialog");
-        apply.disabled = Boolean(nativeChangePending || blocked() || !nativeStates);
+        apply.disabled = nativeBlocked() || phase === "unknown";
         apply.addEventListener("click", function () { openNativeDialog(item, action, apply.id); });
         actions.append(details, apply);
         if (current && current.phase === "creating") {
@@ -188,8 +190,9 @@
         return current ? JSON.stringify([current.phase, current.preview.sourceRevision, current.preview.sourceSHA256]) : null;
     }
     function canConfirmNative(selection) {
-        if (!selection.action || blocked() || nativeChangePending || !nativeStates) return false;
+        if (!selection.action || nativeBlocked()) return false;
         var current = nativeCurrent(selection.item.id);
+        if (current && current.phase === "unknown") return false;
         var item = selection.item.domains ? rule(selection.item.id) : selection.item;
         var allowed = selection.action === "cancel" ? current && current.phase === "creating" :
             item && nativeAction(item, current) === selection.action;
@@ -214,7 +217,7 @@
     }
     async function openNativeDialog(item, action, opener) {
         var dialog = byId("policy-domain-dialog"), current = nativeCurrent(item.id);
-        if (dialog.open || (action && (blocked() || nativeChangePending || !nativeStates))) return;
+        if (dialog.open || (action && nativeBlocked())) return;
         var selection = {item: item, action: action, opener: opener, ownSignature: editableSignature(item),
             nativeSignature: nativeStateSignature(current),
             preview: action === "enable" ? null : current && current.preview || nativePreviews.get(item.id)};
@@ -224,7 +227,7 @@
         var description = {
             enable: "Keenetic применит совместимые записи этого списка.",
             disable: "Keenetic удалит маршрут и список. Набор останется доступен в BROray.",
-            cancel: "Если список и его привязка уже удалены в Keenetic, BROray сбросит незавершённую установку.",
+            cancel: "BROray проверит Keenetic, удалит оставшиеся записи этого списка и отменит установку. Список можно будет включить заново.",
             recover: current && current.phase === "removing" ? "Keenetic завершит удаление правила и доменного списка." :
                 "Keenetic завершит применение существующего доменного списка.",
             legacy: "После отключения прежнего маршрута этот список можно применить в Keenetic."
@@ -252,19 +255,44 @@
         if (!reply || reply.success !== true || !reply.data) throw new Error("Ответ о доменном наборе не подтверждён.");
         return reply.data;
     }
+    async function nativeRequest(options, deadline) {
+        var controller = new AbortController(), timer;
+        var limit = new Promise(function (_, reject) {
+            timer = setTimeout(function () {
+                var error = new Error("Keenetic не ответил вовремя. Проверяем состояние списка.");
+                error.code = "NATIVE_DOMAIN_REQUEST_TIMEOUT";
+                reject(error);
+                controller.abort();
+            }, deadline);
+        });
+        try {
+            return await Promise.race([window.BROrayUI.apiRequest(nativeApplyPath,
+                Object.assign({}, options, {signal: controller.signal})), limit]);
+        } finally { clearTimeout(timer); }
+    }
     function refreshNativeStates() {
-        return window.BROrayUI.apiRequest(nativeApplyPath).then(nativeEnvelope).then(function (response) {
+        var version = ++nativeReadVersion;
+        return nativeRequest({}, 12000).then(nativeEnvelope).then(function (response) {
+            if (version !== nativeReadVersion) return;
             if (!response.states || typeof response.states !== "object" || Array.isArray(response.states)) {
                 throw new Error("Не удалось прочитать состояние списков Keenetic.");
             }
             nativeStates = response.states;
+            nativeOperationBusy = response.busy === true;
+            if (response.busy === false) nativeAwaiting = null;
             dnsDrafts = Object.assign(Object.create(null), response.drafts);
             render();
-        }).catch(function (error) { nativeStates = null; render(); errorMessage(error); });
+        }).catch(function (error) {
+            if (version !== nativeReadVersion) return;
+            nativeStates = null;
+            render();
+            if (!nativeAwaiting || error.status === 401) errorMessage(error);
+        });
     }
     async function changeNativePreset(preset, action, preview) {
-        if (nativeChangePending || !nativeStates) return;
+        if (nativeBlocked()) return;
         nativeChangePending = preset.id;
+        nativeReadVersion++;
         render();
         try {
             var request = {id: preset.id, action: action};
@@ -272,11 +300,28 @@
                 request.sourceRevision = preview.sourceRevision;
                 request.sourceSHA256 = preview.sourceSHA256;
             }
-            await window.BROrayUI.apiRequest(nativeApplyPath, {method: "POST",
+            await nativeRequest({method: "POST",
                 headers: {"X-BROray-Request": "operations", "X-BROray-Origin": window.location.origin},
-                body: request}).then(nativeEnvelope);
-        } catch (error) { errorMessage(error); }
-        finally { await refreshNativeStates(); nativeChangePending = null; render(); }
+                body: request}, 40000).then(nativeEnvelope);
+            if (action === "cancel") window.BROrayUI.toast("Установка отменена. Список можно включить заново.", "success");
+        } catch (error) {
+            if (!error.status || error.status >= 500) {
+                nativeAwaiting = preset.id;
+                nativeReadVersion++;
+                error.message = "Ответ об операции не получен. BROray проверяет состояние списка в Keenetic.";
+            }
+            if (action === "recover" && nativeCurrent(preset.id)?.phase === "creating" &&
+                (error.code === "NATIVE_DOMAIN_INTERFACE_UNCONFIRMED" || error.code === "NATIVE_DOMAIN_INTERFACE_CHANGED")) {
+                error.message = "Не удалось подтвердить прежний интерфейс BROray. Отмените установку в карточке, затем включите список заново.";
+            }
+            errorMessage(error);
+        }
+        finally {
+            await refreshNativeStates();
+            nativeChangePending = null;
+            render();
+            passive();
+        }
     }
     function loadNativePreview(preset) {
         if (nativePreviewRequests.has(preset.id)) return nativePreviewRequests.get(preset.id);
@@ -334,14 +379,14 @@
             var current = nativeCurrent(r.id), row = renderNativeCard(r);
             var buttons = node("div", "policy-domain-secondary"), edit = node("button", "button button-secondary", "Редактировать"); edit.type = "button"; edit.id = "edit-" + r.id;
             var remove = removeButton(r);
-            edit.disabled = remove.disabled = Boolean(blocked() || nativeChangePending || !nativeStates || current);
+            edit.disabled = remove.disabled = Boolean(nativeBlocked() || current);
             edit.addEventListener("click", function () { openEditor(r); }); buttons.append(edit, remove); row.append(buttons); root.append(row);
         });
         orphaned.forEach(function (pair) {
             var managed = managedPremium(pair[0]);
             root.append(renderNativeCard({id: pair[0], name: pair[1].preview.name || pair[0]}, !managed));
         });
-        ["policy-add", "policy-import", "policy-save"].forEach(function (id) { byId(id).disabled = Boolean(blocked() || nativeChangePending); });
+        ["policy-add", "policy-import", "policy-save"].forEach(function (id) { byId(id).disabled = nativeBlocked(); });
     }
     function renderFilters() {
         var root = byId("policy-filters"); root.replaceChildren();
@@ -450,7 +495,7 @@
             byId("policy-editor").hidden = true; editorDirty = false;
         });
         byId("policy-editor").addEventListener("submit", function (event) {
-            event.preventDefault(); if (blocked() || nativeChangePending) return;
+            event.preventDefault(); if (nativeBlocked()) return;
             if (editID && editableSignature(rule(editID)) !== editBase) {
                 byId("policy-editor-error").textContent = "Список изменён в другой вкладке или удалён. Ваш текст сохранён в редакторе. Скопируйте его и откройте актуальный список заново.";
                 return;
@@ -525,13 +570,17 @@
     }
     async function refresh() {
         var jobs = [client.refresh(), client.refreshSchedule()];
-        if (isDomains && !nativeChangePending) jobs.push(refreshNativeStates());
+        if (isDomains) jobs.push(refreshNativeStates());
         var results = await Promise.allSettled(jobs);
         results.forEach(function (r) { if (r.status === "rejected") errorMessage(r.reason); });
     }
     function passive() {
         clearTimeout(timer); if (document.hidden) return;
-        timer = setTimeout(async function () { if (!uiBusy && !state.busy) await refresh(); passive(); }, 30000);
+        timer = setTimeout(async function () {
+            if (isDomains && (nativeAwaiting || nativeOperationBusy)) await refreshNativeStates();
+            else if (!uiBusy && !state.busy) await refresh();
+            passive();
+        }, isDomains && (nativeAwaiting || nativeOperationBusy) ? 2500 : 30000);
     }
     client = window.BROrayPolicy.createClient({api: window.BROrayUI.apiRequest, onChange: function (next) { state = next; render(); }});
     state = client.snapshot();

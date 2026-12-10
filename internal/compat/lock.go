@@ -33,6 +33,7 @@ type GlobalLock struct {
 	daemonOwned bool          // enabled only while holding this root's daemon kernel lock
 	free        chan struct{} // closed and replaced on every release
 	external    []string      // kernel locks held by a detached updater/installer
+	repairing   bool          // an in-process route rollback holds the persisted pending fence
 	ownerInfo   os.FileInfo
 	ownerHash   [sha256.Size]byte
 }
@@ -42,6 +43,7 @@ type Holder struct {
 	Scope              string    `json:"scope"`  // routes | custom | dot | servers | subscriptions | xray | keenetic | system
 	Action             string    `json:"action"` // e.g. "export", "dot:apply"
 	BundleID           string    `json:"bundleId,omitempty"`
+	RouteRollback      string    `json:"routeRollback,omitempty"`
 	Pending            bool      `json:"pending"`   // stopped, waiting for resume
 	Resumable          bool      `json:"resumable"` // pending and resumable
 	StartedAt          time.Time `json:"startedAt"`
@@ -50,6 +52,20 @@ type Holder struct {
 	DaemonOwnedPolicy  bool      `json:"daemonOwnedPolicy,omitempty"`
 	DaemonOwnedReserve bool      `json:"daemonOwnedReserve,omitempty"`
 	token              uint64
+}
+
+// BATRollbackPending distinguishes a protected static-route transaction
+// from native domain, policy, and geodata operations using the same scope.
+func (h Holder) BATRollbackPending() bool {
+	if h.Scope != "routes" || !h.Pending || h.Resumable {
+		return false
+	}
+	switch h.Action {
+	case "export", "delete", "resume", "export:scheduled", "rollback:recover":
+		return true
+	default:
+		return false
+	}
 }
 
 var lockSeq uint64
@@ -260,7 +276,7 @@ func (g *GlobalLock) MarkPending(resumable bool) error {
 func (g *GlobalLock) TakePending(scope, bundleID, action string) (Release, bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.ambiguous || g.cur == nil || !g.cur.Pending || g.cur.Scope != scope || g.cur.BundleID != bundleID {
+	if g.ambiguous || g.cur == nil || !g.cur.Pending || g.cur.Scope != scope || g.cur.BundleID != bundleID || g.repairing || g.cur.BATRollbackPending() {
 		return nil, false
 	}
 	prior := g.cur
@@ -273,11 +289,45 @@ func (g *GlobalLock) TakePending(scope, bundleID, action string) (Release, bool)
 	return r, true
 }
 
+// BeginRouteRollback reserves a non-resumable route fence without changing it
+// to an active record. A daemon restart can retry the same journal safely.
+func (g *GlobalLock) BeginRouteRollback(expected Holder, ref string) (func(bool) bool, bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	h := g.cur
+	if ref == "" || g.ambiguous || g.repairing || h == nil || !h.BATRollbackPending() ||
+		h.BundleID != expected.BundleID || h.Action != expected.Action || h.token != expected.token ||
+		!h.StartedAt.Equal(expected.StartedAt) || (h.RouteRollback != "" && h.RouteRollback != ref) || g.externalBusyLocked() {
+		return nil, false
+	}
+	if g.ownerMatchesLocked() != nil {
+		g.ambiguous = true
+		return nil, false
+	}
+	if h.RouteRollback == "" {
+		h.RouteRollback = ref
+		if g.persistLocked() != nil {
+			g.ambiguous = true
+			return nil, false
+		}
+	}
+	g.repairing = true
+	return func(verified bool) bool {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		if !g.repairing || g.cur != h {
+			return false
+		}
+		g.repairing = false
+		return !verified || g.releaseLocked()
+	}, true
+}
+
 // ClearPending drops a pending fence (abandon / recovery).
 func (g *GlobalLock) ClearPending() bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.ambiguous || g.cur == nil || !g.cur.Pending {
+	if g.ambiguous || g.cur == nil || !g.cur.Pending || g.repairing || g.cur.BATRollbackPending() {
 		return false
 	}
 	return g.releaseLocked()

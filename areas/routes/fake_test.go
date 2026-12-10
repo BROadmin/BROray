@@ -323,6 +323,10 @@ func (env *testEnv) call(method, target string, body any) resp {
 		rd = bytes.NewReader(j)
 	}
 	req := httptest.NewRequest(method, target, rd)
+	if target == rollbackAPI {
+		req.Header.Set("X-BROray-Request", "operations")
+		req.Header.Set("Origin", "http://"+req.Host)
+	}
 	w := httptest.NewRecorder()
 	path := target
 	if i := strings.IndexByte(path, '?'); i >= 0 {

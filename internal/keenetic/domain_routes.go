@@ -47,6 +47,8 @@ type DomainRouteSnapshot struct {
 var (
 	nativeDomainGroup = regexp.MustCompile(`^broray-[a-z0-9][a-z0-9-]{0,23}$`)
 	nativeRouteIndex  = regexp.MustCompile(`^[a-f0-9]{32}$`)
+	// ErrDomainCancelConfigUnconfirmed protects changes pending outside BROray.
+	ErrDomainCancelConfigUnconfirmed = errors.New("native domain cancellation requires matching complete configurations")
 )
 
 func ValidNativeDomainName(name string) bool {
@@ -318,28 +320,87 @@ func (r *RCI) waitDomainRoute(ctx context.Context, group string, matches func(Do
 // after an interrupted request. A caller must own a previously persisted
 // unique group name, list image and optional verified route index.
 func (r *RCI) RemoveJournaledDomainRoute(ctx context.Context, group, description, iface string, domains []string, expected *DomainRouteBinding) error {
+	return r.removeJournaledDomainRoute(ctx, group, description, iface, domains, expected, nil)
+}
+
+// CancelJournaledDomainRoute rolls back an unfinished installation without
+// depending on the router's current managed interface.
+func (r *RCI) CancelJournaledDomainRoute(ctx context.Context, t Transport, group, description, iface string, domains []string, expected *DomainRouteBinding) error {
+	return r.removeJournaledDomainRoute(ctx, group, description, iface, domains, expected, t)
+}
+
+func (r *RCI) removeJournaledDomainRoute(ctx context.Context, group, description, iface string, domains []string, expected *DomainRouteBinding, cancelTransport Transport) error {
 	if !nativeDomainGroup.MatchString(group) || !reDesc.MatchString(description) || !ValidProxyName(iface) || len(domains) == 0 {
 		return fmt.Errorf("invalid journaled domain route")
 	}
-	snap, err := r.ReadDomainRoutes(ctx)
+	readOwned := func() (bool, bool, error) {
+		snap, err := r.ReadDomainRoutes(ctx)
+		if err != nil {
+			return false, false, err
+		}
+		list, exists, bindings, err := snap.groupObjects(group)
+		if err != nil {
+			return false, false, err
+		}
+		matches := len(bindings) == 1 && nativeBindingIdentity(bindings[0], group, iface) && (expected == nil || bindings[0] == *expected)
+		if cancelTransport != nil && matches {
+			matches = nativeManagedBinding(bindings[0], group, iface) && (exists || expected != nil)
+		}
+		if (exists && !nativeListMatches(list, description, domains)) || len(bindings) > 1 || (len(bindings) == 1 && !matches) {
+			return false, false, describeDomainRouteMismatch(list, exists, description, domains, bindings, iface, expected, matches)
+		}
+		return exists, matches, nil
+	}
+	exists, bound, err := readOwned()
 	if err != nil {
 		return err
 	}
-	list, exists, bindings, err := snap.groupObjects(group)
-	if err != nil {
-		return err
+	if guard, _ := ctx.Value(domainConfigGuardKey{}).(*domainConfigGuard); guard != nil {
+		partial, err := CheckDomainConfig(ctx, group, iface)
+		if err != nil && (exists || bound) {
+			return err
+		}
+		if partial {
+			if err := r.saveDomainConfig(ctx, group, iface); err != nil {
+				return err
+			}
+			exists, bound, err = readOwned()
+			if err != nil {
+				return err
+			}
+		}
+		if !exists && !bound {
+			// A read-only reconciliation is completed by the caller's
+			// running/startup absence check, even with unrelated drafts.
+			return nil
+		}
+	} else if cancelTransport != nil {
+		if !exists && !bound {
+			return nil
+		}
+		running, err := cancelTransport.RunningConfig(ctx)
+		if err != nil {
+			return errors.Join(ErrDomainCancelConfigUnconfirmed, err)
+		}
+		startup, err := cancelTransport.StartupConfig(ctx)
+		if err != nil {
+			return errors.Join(ErrDomainCancelConfigUnconfirmed, err)
+		}
+		wantBindings := 0
+		if bound {
+			wantBindings = 1
+		}
+		if !equalConfig(running, startup) || !domainCancelRefsMatch(running, group, iface, exists, wantBindings) {
+			return ErrDomainCancelConfigUnconfirmed
+		}
 	}
-	bindingMatches := len(bindings) == 1 && nativeBindingIdentity(bindings[0], group, iface) && (expected == nil || bindings[0] == *expected)
-	if (exists && !nativeListMatches(list, description, domains)) || len(bindings) > 1 || (len(bindings) == 1 && !bindingMatches) {
-		return describeDomainRouteMismatch(list, exists, description, domains, bindings, iface, expected, bindingMatches)
-	}
-	if len(bindings) == 1 {
+	if bound {
 		if err := r.nativeDomainCommand(ctx, "no dns-proxy route object-group "+group+" "+iface); err != nil {
 			return err
 		}
 		// Keenetic can retain the deleted binding in its configuration
 		// projection until the deletion has been saved.
-		if err := r.nativeDomainCommand(ctx, "system configuration save"); err != nil {
+		if err := r.saveDomainConfig(ctx, group, iface); err != nil {
 			return err
 		}
 		if err := r.waitDomainRoute(ctx, group, func(list DomainRouteList, present bool, routes []DomainRouteBinding) bool {
@@ -349,6 +410,9 @@ func (r *RCI) RemoveJournaledDomainRoute(ctx context.Context, group, description
 		}
 	}
 	if exists {
+		if _, err := CheckDomainConfig(ctx, group, iface); err != nil {
+			return err
+		}
 		commands := []any{map[string]any{"object-group": map[string]any{"fqdn": []any{map[string]any{"name": group, "no": true}}}}}
 		if _, err := r.domainCommands(ctx, commands); err != nil {
 			return err
@@ -357,10 +421,42 @@ func (r *RCI) RemoveJournaledDomainRoute(ctx context.Context, group, description
 	absent := func(_ DomainRouteList, present bool, routes []DomainRouteBinding) bool {
 		return !present && len(routes) == 0
 	}
-	if err := r.nativeDomainCommand(ctx, "system configuration save"); err != nil {
+	if err := r.saveDomainConfig(ctx, group, iface); err != nil {
 		return err
 	}
 	return r.waitDomainRoute(ctx, group, absent)
+}
+
+func domainCancelRefsMatch(lines []string, group, iface string, hasList bool, bindings int) bool {
+	listCount, bindingCount := 0, 0
+	inDNSProxy := false
+	for _, line := range normalize(lines) {
+		fields := strings.Fields(line)
+		nested := line[0] == ' ' || line[0] == '\t'
+		if !nested {
+			inDNSProxy = len(fields) == 1 && fields[0] == "dns-proxy"
+		}
+		if !slices.ContainsFunc(fields, func(field string) bool { return strings.Trim(field, "\"'") == group }) {
+			continue
+		}
+		if !nested && len(fields) == 3 && fields[0] == "object-group" && fields[1] == "fqdn" && strings.Trim(fields[2], "\"'") == group {
+			listCount++
+			continue
+		}
+		if !nested && fields[0] == "dns-proxy" {
+			fields = fields[1:]
+		} else if !nested || !inDNSProxy {
+			return false
+		}
+		if len(fields) >= 4 && fields[0] == "route" && fields[1] == "object-group" &&
+			strings.Trim(fields[2], "\"'") == group && strings.Trim(fields[3], "\"'") == iface &&
+			!slices.ContainsFunc(fields[4:], func(option string) bool { return option != "auto" && option != "reject" }) {
+			bindingCount++
+			continue
+		}
+		return false
+	}
+	return listCount <= 1 && (listCount == 1) == hasList && bindingCount == bindings
 }
 
 // ConfirmSavedDomainRemoval checks both configuration views after a saved
@@ -369,21 +465,46 @@ func ConfirmSavedDomainRemoval(ctx context.Context, t Transport, group string) e
 	if !nativeDomainGroup.MatchString(group) {
 		return errors.New("invalid domain group")
 	}
-	_, err := waitSavedConfig(ctx, t, func(lines []string) bool {
-		body := normalize(lines)
-		if len(body) == 0 {
-			return false
-		}
-		for _, line := range body {
-			for _, field := range strings.Fields(line) {
-				if strings.Trim(field, "\"'") == group {
-					return false
-				}
+	_, err := waitSavedConfig(ctx, t, func(lines []string) bool { return domainGroupAbsent(lines, group) })
+	return err
+}
+
+// ConfirmCanceledDomainRemoval proves absence independently in two stable
+// views. Read-only reconciliation can preserve unrelated unsaved changes.
+func (r *RCI) ConfirmCanceledDomainRemoval(ctx context.Context, t Transport, group string) error {
+	if !nativeDomainGroup.MatchString(group) {
+		return errors.New("invalid domain group")
+	}
+	_, err := waitStableConfigViews(ctx, t, func(running, startup []string) bool {
+		return domainGroupAbsent(running, group) && domainGroupAbsent(startup, group)
+	})
+	if err != nil {
+		return err
+	}
+	snap, err := r.ReadDomainRoutes(ctx)
+	if err != nil {
+		return err
+	}
+	_, exists, bindings, err := snap.groupObjects(group)
+	if err != nil || exists || len(bindings) != 0 {
+		return errors.New("native domain list or route still present after cancellation")
+	}
+	return nil
+}
+
+func domainGroupAbsent(lines []string, group string) bool {
+	body := normalize(lines)
+	if len(body) == 0 {
+		return false
+	}
+	for _, line := range body {
+		for _, field := range strings.Fields(line) {
+			if strings.Trim(field, "\"'") == group {
+				return false
 			}
 		}
-		return true
-	})
-	return err
+	}
+	return true
 }
 
 // ChangeDomainRoute creates a fresh group or removes the exact group and
@@ -445,6 +566,9 @@ func (r *RCI) changeDomainRoute(ctx context.Context, group, description, iface s
 		return empty, describeDomainRouteMismatch(list, exists, description, addresses, bindings, iface, expected, bindingMatches)
 	}
 	if !exists {
+		if _, err := CheckDomainConfig(ctx, group, iface); err != nil {
+			return empty, err
+		}
 		include := make([]map[string]string, 0, len(addresses))
 		for _, d := range addresses {
 			include = append(include, map[string]string{"address": d})
@@ -457,7 +581,7 @@ func (r *RCI) changeDomainRoute(ctx context.Context, group, description, iface s
 		}
 		// Keenetic may project the newly created list through show/sc only
 		// after saving. Confirm its exact image before binding a route.
-		if err := r.nativeDomainCommand(ctx, "system configuration save"); err != nil {
+		if err := r.saveDomainConfig(ctx, group, iface); err != nil {
 			return empty, err
 		}
 		if err := r.waitDomainRoute(ctx, group, func(list DomainRouteList, present bool, routes []DomainRouteBinding) bool {
@@ -467,11 +591,14 @@ func (r *RCI) changeDomainRoute(ctx context.Context, group, description, iface s
 		}
 	}
 	if len(bindings) == 0 {
+		if _, err := CheckDomainConfig(ctx, group, iface); err != nil {
+			return empty, err
+		}
 		if err := r.nativeDomainCommand(ctx, "dns-proxy route object-group "+group+" "+iface+" auto reject"); err != nil {
 			return empty, err
 		}
 	}
-	if err := r.nativeDomainCommand(ctx, "system configuration save"); err != nil {
+	if err := r.saveDomainConfig(ctx, group, iface); err != nil {
 		return empty, err
 	}
 	var binding DomainRouteBinding

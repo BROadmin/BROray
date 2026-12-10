@@ -90,7 +90,7 @@ func (j *job) end(err error) error {
 
 // globalOperation is broray_routes_api_lock_read_json.
 func (e *engine) globalOperation() obj {
-	if h, ok := e.lock.Current(); ok && !h.Pending {
+	if h, ok := e.lock.Current(); ok && (!h.Pending || !h.Resumable) {
 		return obj(e.lock.JSON())
 	}
 	for _, p := range e.resumableProgress() {
@@ -123,6 +123,8 @@ func (e *engine) operationStatus() obj {
 			}
 		}
 	}
+	holder, held := e.lock.Current()
+	rollbackRequired := holder.BATRollbackPending() || (!held && !e.lock.Ambiguous() && fileExists(e.rollbackMarker()))
 	var p obj
 	if bundleID != "" {
 		p = e.progressOrIdle(bundleID)
@@ -149,9 +151,10 @@ func (e *engine) operationStatus() obj {
 	}
 	return obj{
 		"schemaVersion": 1, "generatedAt": stamp(), "canStop": boolOf(p["canStop"]),
-		"active":  boolOf(g["active"]) || running || boolOf(p["resumable"]),
+		"active":  rollbackRequired || boolOf(g["active"]) || running || boolOf(p["resumable"]),
 		"pending": boolOf(g["pending"]), "resumable": resumable, "running": running,
-		"bundleId": outID, "bundleType": outType, "bundleName": outName, "action": action,
+		"rollbackRequired": rollbackRequired,
+		"bundleId":         outID, "bundleType": outType, "bundleName": outName, "action": action,
 		"globalOperation": g, "progress": p,
 	}
 }

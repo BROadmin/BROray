@@ -44,7 +44,7 @@ func nativeDomainDiagnostic(value any) *NativeDomainDiagnostic {
 	default:
 		return nil
 	}
-	if !enumHas(details.Change, "resume_apply", "disable", "resume_remove") {
+	if !enumHas(details.Change, "resume_apply", "disable", "resume_remove", "cancel") {
 		return nil
 	}
 	if !enumHas(details.Preset, "telegram", "whatsapp", "youtube", "chatgpt", "facebook", "instagram", "meta", "tiktok", "speedtest", "claude", "netflix", "wikipedia") {
@@ -82,6 +82,9 @@ var diagnosticErrorText = map[string]string{
 	"POLICY_RECOVERY_REQUIRED":                   "Изменения маршрутизации требуют восстановления.",
 	NativeDomainInterfaceUnconfirmedCode:         "Не удалось подтвердить принадлежность интерфейса BROray.",
 	NativeDomainInterfaceChangedCode:             "При применении списка изменился интерфейс BROray.",
+	"NATIVE_DOMAIN_SAVE_UNCONFIRMED":             "Не удалось подтвердить сохранение конфигурации Keenetic.",
+	"NATIVE_DOMAIN_IP_ROUTE_CONFLICT":            "IP-адрес списка конфликтует с существующим маршрутом или недопустим для этого набора.",
+	"NATIVE_DOMAIN_CANCEL_PRESENT":               "В Keenetic остался список или его привязка.",
 	NativeDomainMismatchCode:                     "Список или его маршрут в Keenetic отличается от сохранённого состояния BROray.",
 	"OPERATION_FAILED":                           "Подробности исходной ошибки недоступны.",
 	"OPERATION_TIMEOUT":                          "Истекло время выполнения операции.",
@@ -255,6 +258,16 @@ func failureReport(ev map[string]any) map[string]any {
 	report := map[string]any{"operationId": id, "operationType": publicType, "action": publicAction,
 		"failedAt": PublicTimestamp(ev["timestamp"]), "phase": phaseValue, "errorCode": code, "errorText": diagnosticErrorText[code],
 		"configurationRollback": config, "configurationRollbackText": configText, "vpnRecovery": vpn, "vpnRecoveryText": vpnText}
+	if action == "routes:native-domain" {
+		if d, ok := ev["nativeRouteDetails"].(map[string]any); ok {
+			change, _ := d["change"].(string)
+			step, _ := d["step"].(string)
+			outcome, _ := d["routerOutcome"].(string)
+			if details := nativeRouteDetails(change, step, outcome); details != nil {
+				report["nativeRouteDetails"] = details
+			}
+		}
+	}
 	if code == NativeDomainMismatchCode && action == "routes:native-domain" {
 		if details := nativeDomainDiagnostic(ev["nativeDomainMismatch"]); details != nil {
 			report["nativeDomainMismatch"] = details

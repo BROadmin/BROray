@@ -10,7 +10,6 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -29,6 +28,7 @@ type nativeDomainRecord struct {
 	Phase       string                       `json:"phase"`
 	Preview     nativeDomainPreview          `json:"preview"`
 	Binding     *keenetic.DomainRouteBinding `json:"binding,omitempty"`
+	StartupHash string                       `json:"startupSHA256,omitempty"`
 }
 
 func nativeDomainRecordPath(root, id string) string {
@@ -80,6 +80,9 @@ func readNativeDomainRecord(path, id string) (*nativeDomainRecord, error) {
 		(record.Phase != "creating" && record.Binding == nil) {
 		return nil, errors.New("invalid native domain operation record")
 	}
+	if record.Preview.Skipped == nil {
+		record.Preview.Skipped = []skippedDomainMatcher{}
+	}
 	return &record, nil
 }
 
@@ -92,6 +95,38 @@ func saveNativeDomainRecord(path string, v *nativeDomainRecord) error {
 		return cgi.E(400, "NATIVE_DOMAIN_TOO_LARGE", "Список слишком велик для сохранения и безопасного отката.")
 	}
 	return platform.WriteFileAtomicNoFollow(path, data, 0600)
+}
+
+func (e *engine) guardNativeDomainWrite(ctx context.Context, path string, record *nativeDomainRecord) context.Context {
+	return keenetic.WithDomainConfigGuard(ctx, e.T, record.StartupHash, func(hash string) error {
+		record.StartupHash = hash
+		return saveNativeDomainRecord(path, record)
+	})
+}
+
+func nativeDomainWriteError(err error, change, preset, group string) error {
+	if errors.Is(err, keenetic.ErrDomainCancelConfigUnconfirmed) {
+		return cgi.E(409, "NATIVE_DOMAIN_SAVE_UNCONFIRMED", "BROray не смог подтвердить состояние рабочей и сохранённой конфигураций Keenetic. Проверьте незавершённые изменения и повторите операцию.")
+	}
+	return nativeDomainMismatchError(err, change, preset, group)
+}
+
+func checkNativeDomainIPs(snapshot keenetic.DomainRouteSnapshot, iface string, preview nativeDomainPreview, publicOnly, premium bool) error {
+	for _, value := range preview.Domains {
+		addr, err := netip.ParseAddr(value)
+		if err != nil {
+			continue
+		}
+		public, valid := premiumIP(value)
+		if (!publicOnly || valid && premiumIPNetwork(public) == "") && !premiumIPConflict(snapshot, iface, addr.Unmap()) {
+			continue
+		}
+		if premium {
+			return cgi.E(409, "PREMIUM_IP_ROUTE_CONFLICT", "Проверьте адреса и существующие маршруты Premium IP.")
+		}
+		return cgi.E(409, "NATIVE_DOMAIN_IP_ROUTE_CONFLICT", "IP-адрес списка конфликтует с существующим маршрутом или недопустим для этого набора.")
+	}
+	return nil
 }
 
 func (e *engine) nativeDomainRCI() *keenetic.RCI {
@@ -108,6 +143,7 @@ func (e *engine) nativeDomainRCI() *keenetic.RCI {
 func hNativeDomainApply(e *engine, c *cgi.Req) (result any, resultErr error) {
 	if c.R.Method == http.MethodGet {
 		states := make(map[string]any)
+		busy := e.d.Lock.Busy()
 		var snap keenetic.DomainRouteSnapshot
 		var attempted, observed bool
 		ids, err := nativeDomainRecordIDs(e.root)
@@ -130,7 +166,9 @@ func hNativeDomainApply(e *engine, c *cgi.Req) (result any, resultErr error) {
 							observed = err == nil
 						}
 					}
-					if !observed || !snap.ConfirmsDomainRoute(record.Description, record.Preview.Domains, *record.Binding) {
+					if !observed {
+						phase = "unknown"
+					} else if !snap.ConfirmsDomainRoute(record.Description, record.Preview.Domains, *record.Binding) {
 						phase = "unconfirmed"
 					}
 				}
@@ -153,7 +191,7 @@ func hNativeDomainApply(e *engine, c *cgi.Req) (result any, resultErr error) {
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{"states": states, "drafts": drafts}, nil
+		return map[string]any{"states": states, "drafts": drafts, "busy": busy || e.d.Lock.Busy()}, nil
 	}
 	if err := requestGuard(c); err != nil {
 		return nil, err
@@ -204,12 +242,20 @@ func hNativeDomainApply(e *engine, c *cgi.Req) (result any, resultErr error) {
 		}
 	}
 	op := e.d.Queue.StartOperation("", "route_policy", "routes:native-domain", "USER", "protected", "")
-	defer func() { op.Finish(resultErr) }()
+	step, routerOutcome := "read_record", "not_attempted"
+	defer func() {
+		if resultErr != nil {
+			op.NativeRouteStep(action, step, routerOutcome)
+		}
+		op.Finish(resultErr)
+	}()
 	path := nativeDomainRecordPath(e.root, id)
 	record, err := readNativeDomainRecord(path, id)
 	if err != nil {
 		return nil, err
 	}
+	premiumIPs := isPremium && premium.isIP
+	publicOnly := premiumIPs || isPreset && e.published != nil
 	if action == "enable" {
 		if record != nil {
 			return nil, cgi.E(409, "NATIVE_DOMAIN_ALREADY_TRACKED", "Список уже включён или требует восстановления.")
@@ -234,6 +280,7 @@ func hNativeDomainApply(e *engine, c *cgi.Req) (result any, resultErr error) {
 			description = nativeOwnDescription(preview.Name)
 		}
 		iface := e.managedInterface()
+		step = "check_interface"
 		target, err := e.d.Svc.VerifyOwnedInterfaceConfiguration(ctx, e.interfaceDisplay())
 		if err != nil || target.Name != iface || !keenetic.ValidProxyName(iface) {
 			return nil, cgi.E(409, compat.NativeDomainInterfaceUnconfirmedCode, "Не удалось подтвердить принадлежность интерфейса BROray.")
@@ -243,25 +290,13 @@ func hNativeDomainApply(e *engine, c *cgi.Req) (result any, resultErr error) {
 			return nil, err
 		}
 		group := "broray-" + hex.EncodeToString(key[:])
+		step = "read_router"
 		before, err := rc.ReadDomainRoutes(ctx)
 		if err != nil {
 			return nil, err
 		}
-		if (isPremium && premium.isIP) || (isPreset && e.published != nil) {
-			for _, value := range preview.Domains {
-				if isPreset {
-					if _, err := netip.ParseAddr(value); err != nil {
-						continue
-					}
-				}
-				addr, valid := premiumIP(value)
-				if !valid || premiumIPNetwork(addr) != "" || premiumIPConflict(before, iface, addr) {
-					if isPremium {
-						return nil, cgi.E(409, "PREMIUM_IP_ROUTE_CONFLICT", "Проверьте адреса и существующие маршруты Premium IP.")
-					}
-					return nil, cgi.E(409, "NATIVE_DOMAIN_IP_ROUTE_CONFLICT", "IP-адрес списка пересекается с локальной сетью или маршрутом другого интерфейса.")
-				}
-			}
+		if err := checkNativeDomainIPs(before, iface, preview, publicOnly, premiumIPs); err != nil {
+			return nil, err
 		}
 		if _, exists := before.Lists[group]; exists {
 			return nil, errors.New("generated domain group already exists")
@@ -272,23 +307,36 @@ func hNativeDomainApply(e *engine, c *cgi.Req) (result any, resultErr error) {
 			}
 		}
 		record = &nativeDomainRecord{Group: group, Description: description, Interface: iface, Phase: "creating", Preview: preview}
+		step = "save_intent"
+		ctx = e.guardNativeDomainWrite(ctx, path, record)
+		if _, err := keenetic.CheckDomainConfig(ctx, group, iface); err != nil {
+			return nil, nativeDomainWriteError(err, "enable", preset.ID, group)
+		}
 		if err := saveNativeDomainRecord(path, record); err != nil {
 			return nil, err
 		}
+		step, routerOutcome = "apply_list", "unconfirmed"
 		op.Phase("committing")
 		binding, err := rc.ChangeDomainRoute(ctx, group, record.Description, iface, preview.Domains, nil)
 		if err == nil {
+			step, routerOutcome = "confirm_interface", "running_present"
 			err = e.confirmNativeDomainInterface(ctx, target)
 		}
 		if err != nil {
 			recovery, stop := context.WithTimeout(context.WithoutCancel(ctx), 60*time.Second)
 			defer stop()
+			routerOutcome = "unconfirmed"
 			if rollback := rc.RemoveJournaledDomainRoute(recovery, group, record.Description, iface, preview.Domains, nil); rollback != nil {
-				return nil, errors.Join(err, rollback)
+				return nil, nativeDomainWriteError(errors.Join(err, rollback), "enable", preset.ID, group)
 			}
+			if check := rc.ConfirmCanceledDomainRemoval(recovery, e.T, group); check != nil {
+				return nil, errors.Join(err, check)
+			}
+			routerOutcome = "running_absent"
 			return nil, errors.Join(err, platform.RemoveRegularNoFollow(path))
 		}
 		record.Binding, record.Phase = &binding, "enabled"
+		step = "save_record"
 		if err := saveNativeDomainRecord(path, record); err != nil {
 			return nil, err
 		}
@@ -301,20 +349,32 @@ func hNativeDomainApply(e *engine, c *cgi.Req) (result any, resultErr error) {
 		action == "cancel" && record.Phase != "creating" {
 		return nil, cgi.E(409, "NATIVE_DOMAIN_PHASE", "Обновите состояние списка перед изменением.")
 	}
+	ctx = e.guardNativeDomainWrite(ctx, path, record)
 	if action == "recover" && record.Phase == "creating" {
+		step = "check_interface"
 		target, err := e.d.Svc.VerifyOwnedInterfaceConfiguration(ctx, e.interfaceDisplay())
 		if err != nil || target.Name != record.Interface || record.Interface != e.managedInterface() {
-			return nil, cgi.E(409, compat.NativeDomainInterfaceUnconfirmedCode, "Не удалось подтвердить принадлежность интерфейса BROray.")
+			return nil, cgi.E(409, compat.NativeDomainInterfaceUnconfirmedCode, "Не удалось подтвердить прежний интерфейс BROray. Отмените установку в карточке, затем включите список заново.")
 		}
 		op.Phase("recovering")
+		step, routerOutcome = "apply_list", "unconfirmed"
+		snapshot, err := rc.ReadDomainRoutes(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if err := checkNativeDomainIPs(snapshot, record.Interface, record.Preview, publicOnly, premiumIPs); err != nil {
+			return nil, err
+		}
 		binding, err := rc.CompleteJournaledDomainRoute(ctx, record.Group, record.Description, record.Interface, record.Preview.Domains)
 		if err != nil {
-			return nil, nativeDomainMismatchError(err, "resume_apply", preset.ID, record.Group)
+			return nil, nativeDomainWriteError(err, "resume_apply", preset.ID, record.Group)
 		}
+		step, routerOutcome = "confirm_interface", "running_present"
 		if err := e.confirmNativeDomainInterface(ctx, target); err != nil {
 			return nil, err
 		}
 		record.Binding, record.Phase = &binding, "enabled"
+		step = "save_record"
 		if err := saveNativeDomainRecord(path, record); err != nil {
 			return nil, err
 		}
@@ -324,45 +384,43 @@ func hNativeDomainApply(e *engine, c *cgi.Req) (result any, resultErr error) {
 		return nil, cgi.E(409, "PREMIUM_RECOVERY_REQUIRED", "Не удалось подтвердить состав списка Premium.")
 	}
 	if action == "cancel" {
-		// Cancelling after manual removal only reconciles the recorded intent.
-		// The native configuration must prove that both objects are gone.
-		op.Phase("checking")
-		snapshot, err := rc.ReadDomainRoutes(ctx)
-		if err != nil {
-			return nil, err
-		}
-		_, hasList := snapshot.Lists[record.Group]
-		hasBinding := slices.ContainsFunc(snapshot.Bindings, func(binding keenetic.DomainRouteBinding) bool {
-			return binding.Group == record.Group
-		})
-		if hasList || hasBinding {
-			return nil, cgi.E(409, "NATIVE_DOMAIN_CANCEL_PRESENT", "Список или его привязка всё ещё есть в Keenetic. Удалите их или завершите применение.")
+		op.Phase("recovering")
+		step, routerOutcome = "remove_list", "unconfirmed"
+		if err := rc.CancelJournaledDomainRoute(ctx, e.T, record.Group, record.Description, record.Interface, record.Preview.Domains, record.Binding); err != nil {
+			return nil, nativeDomainWriteError(err, "cancel", preset.ID, record.Group)
 		}
 	} else {
 		if action == "disable" {
+			if _, err := keenetic.CheckDomainConfig(ctx, record.Group, record.Interface); err != nil {
+				return nil, nativeDomainWriteError(err, "disable", preset.ID, record.Group)
+			}
 			record.Phase = "removing"
+			step = "save_intent"
 			if err := saveNativeDomainRecord(path, record); err != nil {
 				return nil, err
 			}
 		}
 		op.Phase("recovering")
+		step, routerOutcome = "remove_list", "unconfirmed"
 		if err := rc.RemoveJournaledDomainRoute(ctx, record.Group, record.Description, record.Interface, record.Preview.Domains, record.Binding); err != nil {
 			change := "resume_remove"
 			if action == "disable" {
 				change = "disable"
 			}
-			return nil, nativeDomainMismatchError(err, change, preset.ID, record.Group)
+			return nil, nativeDomainWriteError(err, change, preset.ID, record.Group)
 		}
 	}
 	op.Phase("checking")
-	if err := keenetic.ConfirmSavedDomainRemoval(ctx, e.T, record.Group); err != nil {
-		return nil, cgi.E(409, "NATIVE_DOMAIN_SAVE_UNCONFIRMED", "Не удалось подтвердить удаление списка в сохранённой конфигурации Keenetic. Повторите операцию.")
+	step, routerOutcome = "confirm_saved_removal", "running_absent"
+	if err := rc.ConfirmCanceledDomainRemoval(ctx, e.T, record.Group); err != nil {
+		return nil, cgi.E(409, "NATIVE_DOMAIN_SAVE_UNCONFIRMED", "Не удалось подтвердить удаление списка из конфигурации Keenetic. Повторите операцию.")
 	}
 	if isPremium {
 		if err := e.savePremium(record.Preview, premium); err != nil {
 			return nil, err
 		}
 	}
+	step = "clear_record"
 	if err := platform.RemoveRegularNoFollow(path); err != nil {
 		return nil, err
 	}

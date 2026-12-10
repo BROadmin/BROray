@@ -41,6 +41,7 @@ type Operation struct {
 	vpnRecovery   string
 
 	nativeDomainMismatch *NativeDomainDiagnostic
+	nativeRouteDetails   map[string]any
 }
 
 // StartOperation registers a running operation. id "" → a fresh op-… id.

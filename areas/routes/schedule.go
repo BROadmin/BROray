@@ -927,7 +927,9 @@ func (e *engine) autoExport(id string) error {
 		opID = op.ID
 	}
 	_, err = e.mutation(id, "export", str(p, "token"), opID)
-	if e.progressResumable(id) {
+	if e.rollbackBlocked() {
+		err = errors.Join(err, e.lock.MarkPending(false))
+	} else if e.progressResumable(id) {
 		if err == nil {
 			err = errors.New("ROUTES_EXPORT_PAUSED: установка остановлена после ошибки и ждёт продолжения (кнопка «Продолжить» в карточке набора)")
 		}

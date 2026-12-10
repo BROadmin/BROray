@@ -22,13 +22,16 @@ import (
 // events.cgi reports complete:false + errors:["JOURNAL_GAP"] while the gap
 // lies inside the returned window.
 type Journal struct {
-	mu          sync.Mutex
-	dir         string
-	seq         int64
-	total       int64
-	gap         int64            // latest missing sequence, 0 = none
-	tail        []map[string]any // last 500 stored records
-	lastReserve map[string]any
+	mu                  sync.Mutex
+	dir                 string
+	seq                 int64
+	total               int64
+	gap                 int64            // latest missing sequence, 0 = none
+	tail                []map[string]any // last 500 stored records
+	lastReserve         map[string]any
+	nativeRouteFailures []map[string]any
+	nativeRouteLastSeq  int64
+	nativeRouteStoreOK  bool
 }
 
 const (
@@ -38,8 +41,10 @@ const (
 )
 
 func NewJournal(dir string) *Journal {
-	j := &Journal{dir: dir}
+	j := &Journal{dir: dir, nativeRouteStoreOK: true}
 	_ = os.MkdirAll(dir, 0o700)
+	j.loadNativeRouteFailures()
+	priorNativeSeq := j.nativeRouteLastSeq
 	if b, err := os.ReadFile(filepath.Join(dir, "gap")); err == nil {
 		if n, err := strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64); err == nil && n > 0 {
 			j.gap = n
@@ -73,11 +78,19 @@ func NewJournal(dir string) *Journal {
 			}
 			j.total++
 			j.push(ev)
+			j.rememberNativeRouteFailure(ev)
 		}
 		if sc.Err() != nil {
 			j.markGapLocked(j.seq+1, false)
 		}
 		f.Close()
+	}
+	if j.nativeRouteLastSeq > priorNativeSeq {
+		j.persistNativeRouteFailures()
+	}
+	if j.nativeRouteLastSeq > j.seq {
+		j.markGapLocked(j.nativeRouteLastSeq, true)
+		j.seq = j.nativeRouteLastSeq
 	}
 	return j
 }
@@ -123,6 +136,9 @@ func (j *Journal) append(o *Operation, event, result, message string, reserve *R
 		ev["operationAction"] = diagnosticAction(o.ActionName)
 		ev["failureCode"] = o.failureCode
 		ev["failedPhase"] = enumOr(o.failedPhase, "unknown", publicPhases...)
+		if o.nativeRouteDetails != nil {
+			ev["nativeRouteDetails"] = o.nativeRouteDetails
+		}
 		if o.nativeDomainMismatch != nil {
 			ev["nativeDomainMismatch"] = o.nativeDomainMismatch
 		}
@@ -137,6 +153,9 @@ func (j *Journal) append(o *Operation, event, result, message string, reserve *R
 	j.total++
 	ev["sequence"] = j.seq
 	j.push(ev)
+	if j.rememberNativeRouteFailure(ev) {
+		j.persistNativeRouteFailures()
+	}
 	b, err := Marshal(ev)
 	if err == nil && len(b) > journalRecord {
 		ev["message"] = "" // the public message is derived from the event name
@@ -232,6 +251,14 @@ func (j *Journal) events(diagnostics bool) map[string]any {
 			}
 		}
 		out["failures"] = failures
+		native := make([]map[string]any, 0, len(j.nativeRouteFailures))
+		for i := len(j.nativeRouteFailures) - 1; i >= 0; i-- {
+			if row := failureReport(j.nativeRouteFailures[i]); row != nil {
+				native = append(native, row)
+			}
+		}
+		out["nativeRouteFailures"] = native
+		out["nativeRouteFailureStoreOK"] = j.nativeRouteStoreOK
 	}
 	return out
 }

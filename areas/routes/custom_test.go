@@ -232,7 +232,7 @@ func TestRealKeeneticSave(t *testing.T) {
 	rep := env.mustOK(env.call("POST", "/api/routes/custom-preview.cgi", previewBody("D", [2]string{"d.bat", "route add 5.5.5.0 mask 255.255.255.0 0.0.0.0"})))
 	res := env.mustOK(env.call("POST", "/api/routes/custom-commit.cgi", map[string]any{"token": rep["token"], "name": "D", "bundleId": nil}))
 	st := env.exportBundle(res["bundleId"].(string))
-	if st["status"] != "installed" || env.r.saveCount < 2 {
+	if st["status"] != "installed" || env.r.saveCount != 1 {
 		t.Fatal(st["status"])
 	}
 	_ = context.Background

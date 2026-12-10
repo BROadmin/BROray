@@ -316,31 +316,47 @@ func (e *engine) isLiveTransaction(path string) bool {
 
 // An unfinished durable transaction remains a route-write fence even when
 // the separate rollback marker could not be published before a restart.
+type routeTransaction struct {
+	name      string
+	path      string
+	directory bool
+	record    obj
+	terminal  bool
+}
+
 func (e *engine) unfinishedTransaction() bool {
+	txs, err := e.routeTransactions("", true)
+	return err != nil || len(txs) != 0
+}
+
+// routeTransactions discovers unfinished records and optionally one known
+// terminal record when retrying after verified recovery was recorded.
+func (e *engine) routeTransactions(include string, firstOnly bool) ([]routeTransaction, error) {
 	dir := e.p("transactions")
 	directory, err := platform.OpenDirNoFollow(dir)
 	if err != nil {
-		return true
+		return nil, errors.New("Не удалось подтвердить журнал маршрутов.")
 	}
 	defer directory.Close()
 	entries, err := directory.ReadDir(-1)
 	if err != nil {
-		return true
+		return nil, errors.New("Не удалось подтвердить журнал маршрутов.")
 	}
+	var found []routeTransaction
 	for _, entry := range entries {
 		name := entry.Name()
 		var path string
 		var syncDir bool
 		switch {
-		case strings.HasPrefix(name, "sync-"):
+		case strings.HasPrefix(name, "sync-") || strings.HasPrefix(name, "delete-") && !strings.HasSuffix(name, ".json"):
 			if !entry.IsDir() {
-				return true
+				return nil, errors.New("Не удалось подтвердить журнал маршрутов.")
 			}
 			syncDir = true
 			path = filepath.Join(dir, name, "transaction.json")
 		case strings.HasPrefix(name, "delete-") && strings.HasSuffix(name, ".json"):
 			if !entry.Type().IsRegular() {
-				return true
+				return nil, errors.New("Не удалось подтвердить журнал маршрутов.")
 			}
 			path = filepath.Join(dir, name)
 		default:
@@ -353,7 +369,7 @@ func (e *engine) unfinishedTransaction() bool {
 		if syncDir {
 			child, err := platform.OpenDirAtNoFollow(directory, name)
 			if err != nil {
-				return true
+				return nil, errors.New("Не удалось подтвердить журнал маршрутов.")
 			}
 			data, err = platform.ReadRegularAtNoFollow(child, "transaction.json")
 			if errors.Is(err, os.ErrNotExist) {
@@ -362,32 +378,38 @@ func (e *engine) unfinishedTransaction() bool {
 				children, readErr := child.ReadDir(-1)
 				closeErr := child.Close()
 				if readErr != nil || closeErr != nil || len(children) != 0 {
-					return true
+					return nil, errors.New("Не удалось подтвердить журнал маршрутов.")
 				}
 				continue
 			}
 			closeErr := child.Close()
 			if err != nil || closeErr != nil {
-				return true
+				return nil, errors.New("Не удалось подтвердить журнал маршрутов.")
 			}
 		} else {
 			data, err = platform.ReadRegularAtNoFollow(directory, name)
 			if err != nil {
-				return true
+				return nil, errors.New("Не удалось подтвердить журнал маршрутов.")
 			}
 		}
 		m, ok := decodeObjBytes(data)
 		if !ok || (str(m, "operation") != "sync" && str(m, "operation") != "delete") {
-			return true
+			return nil, errors.New("Не удалось подтвердить журнал маршрутов.")
 		}
+		terminal := false
 		switch str(m, "phase") {
 		case "committed", "paused", "rolled_back", "resume_attempt_rolled_back":
-			continue
-		default:
-			return true
+			terminal = true
+		}
+		if !terminal || name == include {
+			found = append(found, routeTransaction{name: name, path: path, directory: syncDir, record: m, terminal: terminal})
+			if firstOnly {
+				// The ordinary mutation guard only needs the first unfinished record.
+				return found, nil
+			}
 		}
 	}
-	return false
+	return found, nil
 }
 
 // checkEval is the result of comparing a listing with the downloaded

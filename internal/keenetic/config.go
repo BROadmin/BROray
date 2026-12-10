@@ -68,6 +68,12 @@ func Save(ctx context.Context, t Transport) ([]string, error) {
 }
 
 func waitSavedConfig(ctx context.Context, t Transport, confirm func([]string) bool) ([]string, error) {
+	return waitStableConfigViews(ctx, t, func(running, startup []string) bool {
+		return equalConfig(running, startup) && (confirm == nil || confirm(running))
+	})
+}
+
+func waitStableConfigViews(ctx context.Context, t Transport, confirm func([]string, []string) bool) ([]string, error) {
 	var prevRunning, prevStartup []string
 	for attempt := 0; attempt < 12; attempt++ {
 		if attempt > 0 {
@@ -85,8 +91,8 @@ func waitSavedConfig(ctx context.Context, t Transport, confirm func([]string) bo
 		if err != nil {
 			return nil, err
 		}
-		if equalConfig(running, startup) && prevRunning != nil && equalConfig(running, prevRunning) &&
-			equalConfig(startup, prevStartup) && (confirm == nil || confirm(running)) {
+		if prevRunning != nil && equalConfig(running, prevRunning) &&
+			equalConfig(startup, prevStartup) && confirm(running, startup) {
 			return running, nil
 		}
 		prevRunning, prevStartup = running, startup

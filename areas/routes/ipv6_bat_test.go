@@ -19,6 +19,7 @@ func TestIPv6LifecyclePreservesForeign(t *testing.T) {
 	env := newEnv(t)
 	foreign := "ipv6 route 2001:db8:1::/64 Proxy0"
 	env.r.routes = append(env.r.routes, foreign, "ipv6 route 2001:db8:9::/64 Wireguard0")
+	env.r.startup = env.r.running()
 	before := append([]string(nil), env.r.snapshot()...)
 	id := ipv6TestBundle(t, env, "route -6 add 2001:db8::/64 ::\n")
 	env.exportBundle(id)
@@ -81,8 +82,10 @@ func TestIPv6DeletePreservesChangedGateway(t *testing.T) {
 		}
 	}
 	before := env.r.snapshot()
+	startup, saves := strings.Join(env.r.startup, "\n"), env.r.saveCount
 	response := env.mustOK(env.post("/api/routes/delete.cgi?bundleId=" + id + "&preflightToken=" + token))
-	if intOr(sub(response, "deleteResult")["deleted"], -1) != 0 || !reflect.DeepEqual(env.r.snapshot(), before) {
+	if intOr(sub(response, "deleteResult")["deleted"], -1) != 0 || !reflect.DeepEqual(env.r.snapshot(), before) ||
+		startup != strings.Join(env.r.startup, "\n") || saves != env.r.saveCount {
 		t.Fatal("foreign route changed after original owned identity disappeared")
 	}
 }

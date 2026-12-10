@@ -314,9 +314,13 @@ func (a *area) report(ctx context.Context) map[string]any {
 	if a.page.running() {
 		updaterRequest = "present"
 	}
-	domain := "clear"
+	domain, batRollback := "clear", "clear"
 	if h, ok := a.d.Lock.Current(); ok && h.Pending {
-		domain = "pending"
+		if h.BATRollbackPending() {
+			batRollback = "pending"
+		} else if h.Scope == "routes" && h.Action == "routes:native-domain" {
+			domain = "pending"
+		}
 	}
 	scheduler := "stopped"
 	if a.d.Queue.WorkerRunning() {
@@ -333,21 +337,23 @@ func (a *area) report(ctx context.Context) map[string]any {
 		"complete": false, "snapshotConsistent": false, "consistency": map[string]any{"operations": "serialized", "runtime": "sampled"},
 		"summary": strconv.Itoa(len(active)) + " активных операций; " + strconv.Itoa(okServices) + " из " + strconv.Itoa(len(services)) +
 			" фоновых служб проверены. Сетевая непрерывность этим отчётом не проверяется.",
-		"unavailable":       unavailable,
-		"build":             map[string]any{"appVersion": app.Version, "appRevision": revision, "candidateId": app.Version, "webuiBuild": webUIBuild},
-		"platform":          platform,
-		"services":          map[string]any{"xray": xr["state"], "scheduler": scheduler, "updater": "unknown"},
-		"serviceDetails":    services,
-		"runtimeDetails":    map[string]any{"xray": xr, "updater": upd, "proxyInterface": a.reportProxyInterface(ctx)},
-		"automation":        map[string]any{"paused": snap["automationPaused"], "subscriptionUpdate": automation["subscriptionUpdate"], "serverCheck": automation["serverCheck"], "autoSwitch": automation["autoSwitch"]},
-		"automationDetails": automationDetails,
-		"operations":        append(active, terminal...),
-		"operationFailures": journal["failures"],
-		"fences":            map[string]any{"global": snap["globalFence"], "updaterRequest": updaterRequest, "domainPending": domain},
-		"events":            journal["events"],
-		"journal":           map[string]any{"complete": journal["complete"], "truncated": journal["truncated"]},
-		"snapshotComplete":  snap["complete"],
-		"errors":            errs,
+		"unavailable":               unavailable,
+		"build":                     map[string]any{"appVersion": app.Version, "appRevision": revision, "candidateId": app.Version, "webuiBuild": webUIBuild},
+		"platform":                  platform,
+		"services":                  map[string]any{"xray": xr["state"], "scheduler": scheduler, "updater": "unknown"},
+		"serviceDetails":            services,
+		"runtimeDetails":            map[string]any{"xray": xr, "updater": upd, "proxyInterface": a.reportProxyInterface(ctx)},
+		"automation":                map[string]any{"paused": snap["automationPaused"], "subscriptionUpdate": automation["subscriptionUpdate"], "serverCheck": automation["serverCheck"], "autoSwitch": automation["autoSwitch"]},
+		"automationDetails":         automationDetails,
+		"operations":                append(active, terminal...),
+		"operationFailures":         journal["failures"],
+		"nativeRouteFailures":       journal["nativeRouteFailures"],
+		"nativeRouteFailureStoreOK": journal["nativeRouteFailureStoreOK"],
+		"fences":                    map[string]any{"global": snap["globalFence"], "updaterRequest": updaterRequest, "domainPending": domain, "batRollbackPending": batRollback},
+		"events":                    journal["events"],
+		"journal":                   map[string]any{"complete": journal["complete"], "truncated": journal["truncated"]},
+		"snapshotComplete":          snap["complete"],
+		"errors":                    errs,
 	}
 }
 

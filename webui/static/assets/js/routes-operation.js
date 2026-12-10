@@ -15,6 +15,8 @@
     var previousActive = false;
     var previousBundleId = null;
     var minimized = false;
+    var recoveringRollback = false;
+    var rollbackError = "";
 
     function byId(id) { return document.getElementById(id); }
 
@@ -64,6 +66,7 @@
         var compact = byId("routes-operation-compact");
         var progress = data && data.progress ? data.progress : {};
         var active = Boolean(data && data.active);
+        var rollbackRequired = Boolean(data && data.rollbackRequired);
         var currentValue = Math.max(0, Number(progress.current || 0));
         var total = Math.max(0, Number(progress.total || 0));
         var counterText = total > 0 ? currentValue + " из " + total : (data && data.pending ? "Подготовка" : currentValue + " из " + total);
@@ -71,7 +74,10 @@
         var state;
         var stop;
         var resume;
+        var recover;
 
+        if (rollbackRequired && (!current || !current.rollbackRequired)) minimized = false;
+        if (!rollbackRequired) rollbackError = "";
         current = data || null;
         if (!panel || !compact) return;
 
@@ -87,13 +93,18 @@
         panel.hidden = minimized;
         compact.hidden = !minimized;
 
-        byId("routes-operation-float-title").textContent = operationTitle(data) + (data.bundleName ? " · " + data.bundleName : "");
+        byId("routes-operation-float-title").textContent = rollbackRequired ? "Восстановление маршрутов" :
+            operationTitle(data) + (data.bundleName ? " · " + data.bundleName : "");
         byId("routes-operation-float-counter").textContent = counterText;
-		byId("routes-operation-float-message").textContent = (progress.message || "Операция выполняется.") + (progress.stopRequested ? " Остановка запрошена." : "");
+        byId("routes-operation-float-message").textContent = rollbackRequired ? (
+            rollbackError || (recoveringRollback ? "Проверяем конфигурацию Keenetic…" :
+                "Предыдущая операция не завершилась. Восстановите маршруты, чтобы продолжить работу.")) :
+            (progress.message || "Операция выполняется.") + (progress.stopRequested ? " Остановка запрошена." : "");
         byId("routes-operation-float-current").textContent = progress.currentRoute ? "Текущий маршрут: " + progress.currentRoute : "";
-        byId("routes-operation-float-current").hidden = !progress.currentRoute;
+        byId("routes-operation-float-current").hidden = rollbackRequired || !progress.currentRoute;
 
         bar = byId("routes-operation-float-bar");
+        bar.parentElement.hidden = rollbackRequired;
         if (total > 0) {
             bar.max = total;
             bar.value = Math.min(currentValue, total);
@@ -104,7 +115,8 @@
 
         state = byId("routes-operation-float-state");
         state.className = "status-badge " + (data.running ? "status-loading" : "status-badge-warning");
-        if (data.localPhase === "preflight") state.textContent = "Проверяется";
+        if (rollbackRequired) state.textContent = recoveringRollback ? "Выполняется" : "Требуется восстановление";
+        else if (data.localPhase === "preflight") state.textContent = "Проверяется";
         else if (data.localPhase === "confirmation") state.textContent = "Ожидает подтверждения";
         else if (data.localPhase === "starting") state.textContent = "Запускается";
         else state.textContent = data.running ? (progress.stopRequested ? "Останавливается" : "Выполняется") : (data.resumable ? "Можно продолжить" : "Ожидание");
@@ -119,11 +131,18 @@
 		stop.title = progress.operation === "delete"
 			? "Уже удалённые маршруты сохранятся. Позже можно продолжить."
 			: "Изменения этой операции будут отменены. Позже можно продолжить.";
-        resume.hidden = !data.resumable || data.running;
+        resume.hidden = rollbackRequired || !data.resumable || data.running;
         resume.disabled = data.running;
+        recover = byId("routes-operation-float-recover");
+        if (recover) {
+            recover.hidden = !rollbackRequired;
+            recover.disabled = recoveringRollback;
+            recover.textContent = recoveringRollback ? "Восстанавливаем…" : "Восстановить маршруты";
+        }
+        if (rollbackRequired) stop.hidden = true;
 
-        byId("routes-operation-compact-title").textContent = data.bundleName || "Маршруты";
-        byId("routes-operation-compact-counter").textContent = counterText;
+        byId("routes-operation-compact-title").textContent = rollbackRequired ? "Восстановление маршрутов" : (data.bundleName || "Маршруты");
+        byId("routes-operation-compact-counter").textContent = rollbackRequired ? "Требуется действие" : counterText;
         if (window.BROrayIcons) {
             window.BROrayIcons.scan(panel);
             window.BROrayIcons.scan(compact);
@@ -247,6 +266,26 @@
         }
     }
 
+    function requestRollbackRecovery() {
+        if (!current || !current.rollbackRequired || recoveringRollback) return;
+        recoveringRollback = true;
+        rollbackError = "";
+        render(current);
+        request("/api/routes/recover-rollback.cgi", {
+            method:"POST", credentials:"same-origin",
+            headers:{"X-BROray-Request":"operations", "X-BROray-Origin":window.location.origin}
+        }).then(function (result) {
+            window.BROrayUI.toast(result.message, "success");
+        }).catch(function (error) {
+            if (error && error.status === 401) window.BROrayUI.redirectToLogin();
+            else rollbackError = error && error.message ? error.message : "Не удалось подтвердить восстановление. Проверьте состояние.";
+        }).finally(function () {
+            recoveringRollback = false;
+            render(current);
+            refresh();
+        });
+    }
+
     function bind() {
         var panel = byId("routes-operation-float");
         var compact = byId("routes-operation-compact");
@@ -260,6 +299,8 @@
         }
         byId("routes-operation-float-stop").addEventListener("click", requestStop);
         byId("routes-operation-float-resume").addEventListener("click", requestResume);
+        var recover = byId("routes-operation-float-recover");
+        if (recover) recover.addEventListener("click", requestRollbackRecovery);
         byId("routes-operation-float-minimize").addEventListener("click", function () {
             minimized = true;
             render(current);
