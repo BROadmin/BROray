@@ -111,8 +111,8 @@
 <p>Две строки сразу устанавливают <strong>3.5.13</strong> из Stable или резервного источника GitHub. Используйте команду для чистой установки, когда BROray на роутере ещё нет. Для версий от 3.5.0 используйте <a href="/broray/update/">обновление через WebUI</a>.</p>
 <p>Запустите обе строки в одном сеансе Entware с правами root. Первая задаёт два источника, вторая проверяет SHA-256 скрипта и запускает его. Установщик проверяет SHA-256 архива. Если Stable недоступен или хеш не совпал, загрузка повторяется с GitHub.</p>
 <div class="command-copy-block install-command" id="install">
-  <pre tabindex="0" aria-label="Двухстрочная команда установки BROray"><code>export BRORAY_REPOS=&#x27;https://api.brovibe.cloud/releases/broray/channels/stable https://github.com/BROadmin/BROray/releases/download/v3.5.13&#x27;
-(set -f; f=$(mktemp /tmp/broray.XXXXXX) || exit; trap &#x27;rm -f &quot;$f&quot;&#x27; 0; for u in $BRORAY_REPOS; do curl -q -fsSL --proto &#x27;=https&#x27; --proto-redir &#x27;=https&#x27; --connect-timeout 8 -m 25 -o &quot;$f&quot; -- &quot;$u/install-broray-3.5.13-18e7ca33aa72.sh&quot; &amp;&amp; echo &quot;56f440316145b691c8b0a5b6d486e137d13ed1176108895879b572b43f6c3fb2  $f&quot; | sha256sum -c - &amp;&amp; { /opt/bin/ash &quot;$f&quot;; exit $?; }; done; echo &#x27;Нет установщика с верным SHA-256.&#x27; &gt;&amp;2; exit 1)</code></pre>
+  <pre tabindex="0" aria-label="Двухстрочная команда установки BROray"><code>export BRORAY_REPOS=&#x27;https://api.brovibe.cloud/releases/broray/channels/stable https://github.com/BROadmin/BROray/releases/download/v3.5.13-r5&#x27;
+(set -f; f=$(mktemp /tmp/broray.XXXXXX) || exit; trap &#x27;rm -f &quot;$f&quot;&#x27; 0; for u in $BRORAY_REPOS; do curl -q -fsSL --proto &#x27;=https&#x27; --proto-redir &#x27;=https&#x27; --connect-timeout 8 -m 25 -o &quot;$f&quot; -- &quot;$u/install-broray-3.5.13-3a00fbf05e1d.sh&quot; &amp;&amp; echo &quot;e1633d5fb3968e76621a36bfda19382270fc464847e2e6083e60e68b25323da2  $f&quot; | sha256sum -c - &amp;&amp; { /opt/bin/ash &quot;$f&quot;; exit $?; }; done; echo &#x27;Нет установщика с верным SHA-256.&#x27; &gt;&amp;2; exit 1)</code></pre>
   <button class="copy" type="button" aria-label="Скопировать команду" title="Скопировать команду"><span class="copy-mark" aria-hidden="true"></span></button>
   <span class="command-copy-status" role="status"></span>
 </div>
@@ -167,7 +167,7 @@
 
 
 <h2 id="manual-verification">Архивы и подписанный манифест</h2>
-<p><a href="https://github.com/BROadmin/BROray/releases/tag/v3.5.13">Архивы чистой установки r4</a> доступны на GitHub. Обновитель использует <a href="https://api.brovibe.cloud/releases/broray/channels/stable/manifest.json">манифест Stable</a> и <a href="https://api.brovibe.cloud/releases/broray/channels/stable/manifest.json.sig">отдельную подпись</a>. <a href="https://github.com/BROadmin/BROray/blob/368facc20463db379313e5f619e0a960f943b1da/docs/installation.md">Архивная инструкция 3.5.9</a>.</p>
+<p><a href="https://github.com/BROadmin/BROray/releases/tag/v3.5.13-r5">Архивы чистой установки r5</a> доступны на GitHub. Обновитель использует <a href="https://api.brovibe.cloud/releases/broray/channels/stable/manifest.json">манифест Stable</a> и <a href="https://api.brovibe.cloud/releases/broray/channels/stable/manifest.json.sig">отдельную подпись</a>. <a href="https://github.com/BROadmin/BROray/blob/368facc20463db379313e5f619e0a960f943b1da/docs/installation.md">Архивная инструкция 3.5.9</a>.</p>
 
 </main></div>
 <footer class="site-footer"><div class="footer-inner">

@@ -22,10 +22,11 @@
 ### Исправлено
 
 - В проверенных профилях VLESS WebSocket с числовым IPv4 или IPv6 и статическим ECH первый UDP/443 использует XUDP.
+- В r5 исправлена потеря сведений о предыдущей версии при переустановке, из-за которой штатная очистка могла её пропустить.
 
 Для чистой установки нужен Entware. Подписанное обновление доступно через WebUI.
 
-[Чистая установка](https://docs.brovibe.cloud/broray/start/) · [Обновление](https://docs.brovibe.cloud/broray/update/) · [Файлы релиза](https://github.com/BROadmin/BROray/releases/tag/v3.5.13) · [Подробности выпуска](https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.13.md)
+[Чистая установка](https://docs.brovibe.cloud/broray/start/) · [Обновление](https://docs.brovibe.cloud/broray/update/) · [Файлы релиза](https://github.com/BROadmin/BROray/releases/tag/v3.5.13-r5) · [Подробности выпуска](https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.13.md)
 
 <a id="3512"></a>
 <a id="3512--r19"></a>
