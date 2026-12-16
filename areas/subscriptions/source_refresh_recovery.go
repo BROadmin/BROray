@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"syscall"
 	"time"
 
 	"github.com/BROadmin/broray/areas/servers"
@@ -185,81 +186,192 @@ func (s *svc) planSourceRefreshPublication(prepared []byte, target string, activ
 	return p, err
 }
 
+// SourceRefreshRecoveryError contains diagnostic codes only. Proofs may hold
+// private catalogue and reserve data and must never be embedded in reports.
+type SourceRefreshRecoveryError struct {
+	Code         string `json:"reasonCode"`
+	PreparedCode string `json:"preparedCode,omitempty"`
+}
+
+func (e *SourceRefreshRecoveryError) Error() string { return e.Code }
+func (e *SourceRefreshRecoveryError) Unwrap() error { return compat.ErrSourceSyncRecoveryPending }
+
+func newSourceRefreshFailure(code string) *SourceRefreshRecoveryError {
+	return &SourceRefreshRecoveryError{Code: code}
+}
+
+type sourceRefreshInspection struct {
+	method                 string
+	marker, recipe, active deletionImage
+	proof                  sourceRefreshPublication
+	pending                []deletionImage
+}
+
+type SourceRefreshRecoveryProof struct {
+	Method        string `json:"method"`
+	Fingerprint   string `json:"fingerprint"`
+	MarkerPending bool   `json:"markerPending"`
+}
+
+func (r sourceRefreshInspection) operatorProof(d *compat.Deps) (SourceRefreshRecoveryProof, error) {
+	type identity struct {
+		Device, Inode, ParentDevice, ParentInode uint64
+		Modified                                 int64
+		Digest                                   string
+	}
+	inputs := make([]identity, 0, 3+len(r.pending))
+	for _, image := range append([]deletionImage{r.marker, r.recipe, r.active}, r.pending...) {
+		if image.info == nil {
+			continue
+		}
+		stat, ok := image.info.Sys().(*syscall.Stat_t)
+		parent, parentOK := image.parent.Sys().(*syscall.Stat_t)
+		if !ok || !parentOK || !image.unchanged() {
+			return SourceRefreshRecoveryProof{}, newSourceRefreshFailure("RECOVERY_EVIDENCE_CHANGED")
+		}
+		inputs = append(inputs, identity{uint64(stat.Dev), uint64(stat.Ino), uint64(parent.Dev), uint64(parent.Ino),
+			image.info.ModTime().UnixNano(), sourceRefreshImageDigest(image)})
+	}
+	if r.proof.ReservePending {
+		if err := servers.CheckSourceReserveRearm(d, sourceRefreshImageDigest(r.recipe), r.proof.ReserveBefore); err != nil {
+			return SourceRefreshRecoveryProof{}, newSourceRefreshFailure("RESERVE_REARM_UNCONFIRMED")
+		}
+	}
+	raw, err := json.Marshal(inputs)
+	if err != nil {
+		return SourceRefreshRecoveryProof{}, newSourceRefreshFailure("RECOVERY_EVIDENCE_UNCONFIRMED")
+	}
+	return SourceRefreshRecoveryProof{Method: r.method, Fingerprint: compat.SHA256Hex(raw), MarkerPending: r.marker.info != nil}, nil
+}
+
+// InspectSourceRefreshRecovery reads the same proof used by cold recovery,
+// without writing a receipt or changing the catalogue.
+func InspectSourceRefreshRecovery(d *compat.Deps, start time.Time) (SourceRefreshRecoveryProof, error) {
+	authority := compat.ReserveRecoveryAuthority{Action: compat.SourceRefreshAction, StartedAt: start}
+	inspection, err := newSvc(d).inspectSourceRefresh(authority, compat.CheckSourceSyncWorkspaces(d.Root) != nil)
+	if err != nil {
+		return SourceRefreshRecoveryProof{}, err
+	}
+	return inspection.operatorProof(d)
+}
+
 // RecoverSourceRefresh uses a fingerprint under the retained source owner.
 // The proof can outlive marker retirement so another start can safely finish
 // releasing the same owner.
-func RecoverSourceRefresh(ctx context.Context, d *compat.Deps, guard *platform.Lock, authority compat.ReserveRecoveryAuthority, markerPending bool) error {
-	fail := compat.ErrSourceSyncRecoveryPending
+func RecoverSourceRefresh(ctx context.Context, d *compat.Deps, guard *platform.Lock, authority compat.ReserveRecoveryAuthority, markerPending bool, approved ...SourceRefreshRecoveryProof) error {
 	if authority.Action != compat.SourceRefreshAction || authority.Check == nil || authority.StartedAt.IsZero() {
-		return fail
+		return newSourceRefreshFailure("REFRESH_OWNER_UNCONFIRMED")
 	}
-	return reserve.RecoverSourceProfileTransaction(ctx, d.Root, guard, nil,
+	err := reserve.RecoverSourceProfileTransaction(ctx, d.Root, guard, nil,
 		func(native *reserve.TransactionRecord, check, _ func() error) error {
 			if native != nil {
-				return fail
+				return newSourceRefreshFailure("NATIVE_TRANSACTION_PRESENT")
 			}
-			return newSvc(d).recoverSourceRefresh(authority, check, markerPending)
+			return newSvc(d).recoverSourceRefresh(authority, check, markerPending, approved)
 		})
+	var failure *SourceRefreshRecoveryError
+	if err != nil && !errors.As(err, &failure) {
+		return newSourceRefreshFailure("RECOVERY_GUARD_UNCONFIRMED")
+	}
+	return err
 }
 
-func (s *svc) recoverSourceRefresh(authority compat.ReserveRecoveryAuthority, check func() error, markerPending bool) error {
-	fail := compat.ErrSourceSyncRecoveryPending
+func (s *svc) inspectSourceRefresh(authority compat.ReserveRecoveryAuthority, markerPending bool) (sourceRefreshInspection, error) {
 	var marker deletionImage
+	var preparedCode string
 	if markerPending {
 		var err error
 		marker, err = sourceCatalogRecoveryMarker(s.d.Root)
 		if err != nil {
-			return err
+			return sourceRefreshInspection{}, newSourceRefreshFailure("CATALOG_MARKER_UNCONFIRMED")
 		}
 		recipe, err := readDeletionImageLimit(filepath.Join(filepath.Dir(marker.path), sourceRefreshPreparedFile), false, 1024)
-		if err == nil && os.SameFile(marker.parent, recipe.parent) {
-			prior, ok := readSourceRefreshProof(recipe, authority, false)
-			if ok && string(marker.raw) == prior.SourceID+"\n" && s.sourceRefreshProofMatches(prior.sourceRefreshPrepared) {
-				if check() != nil || authority.Check() != nil || !recipe.unchanged() || !marker.unchanged() {
-					return fail
-				}
-				if err := s.writeSourceRefreshPublication(prior); err != nil {
-					return err
-				}
-				return discardPendingProfile(marker)
-			}
+		prior, ok := readSourceRefreshProof(recipe, authority, false)
+		switch {
+		case errors.Is(err, os.ErrNotExist):
+			preparedCode = "PREPARED_PROOF_MISSING"
+		case err != nil || !os.SameFile(marker.parent, recipe.parent):
+			preparedCode = "PREPARED_PROOF_UNREADABLE"
+		case !ok || string(marker.raw) != prior.SourceID+"\n":
+			preparedCode = "PREPARED_PROOF_INVALID"
+		case !s.sourceRefreshProofMatches(prior.sourceRefreshPrepared):
+			preparedCode = "PREPARED_SNAPSHOT_UNCONFIRMED"
+		default:
+			return sourceRefreshInspection{method: "prepared", marker: marker, recipe: recipe, proof: prior}, nil
 		}
-	} else if err := compat.CheckSourceSyncWorkspaces(s.d.Root); err != nil {
-		return err
+	} else if compat.CheckSourceSyncWorkspaces(s.d.Root) != nil {
+		return sourceRefreshInspection{}, newSourceRefreshFailure("CATALOG_MARKER_UNCONFIRMED")
 	}
 	recipe, err := readDeletionImageLimit(s.sourceRefreshPublicationPath(), false, sourceRefreshPublicationLimit)
-	if err != nil {
-		return fail
-	}
 	published, ok := readSourceRefreshProof(recipe, authority, true)
-	if !ok || markerPending && string(marker.raw) != published.SourceID+"\n" ||
-		check() != nil || authority.Check() != nil || !recipe.unchanged() {
-		return fail
+	refuse := func(code string) (sourceRefreshInspection, error) {
+		return sourceRefreshInspection{}, &SourceRefreshRecoveryError{Code: code, PreparedCode: preparedCode}
 	}
-	if err := s.finishPublishedSourcePrune(published, markerPending, func() error {
-		if err := check(); err != nil {
-			return err
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return refuse("PUBLICATION_MISSING")
+	case err != nil:
+		return refuse("PUBLICATION_UNREADABLE")
+	case !ok || markerPending && string(marker.raw) != published.SourceID+"\n":
+		return refuse("PUBLICATION_PROOF_INVALID")
+	case published.ReservePending && len(published.ReserveBefore) == 0:
+		return refuse("RESERVE_REARM_UNCONFIRMED")
+	}
+	active, pending, err := s.reviewPublishedSourcePrune(published, markerPending)
+	if err != nil {
+		var failure *SourceRefreshRecoveryError
+		if errors.As(err, &failure) {
+			return refuse(failure.Code)
 		}
-		return authority.Check()
-	}); err != nil {
+		return refuse("PUBLISHED_CATALOG_UNCONFIRMED")
+	}
+	return sourceRefreshInspection{method: "published", marker: marker, recipe: recipe, active: active, proof: published, pending: pending}, nil
+}
+
+func (s *svc) recoverSourceRefresh(authority compat.ReserveRecoveryAuthority, check func() error, markerPending bool, approved []SourceRefreshRecoveryProof) error {
+	r, err := s.inspectSourceRefresh(authority, markerPending)
+	if err != nil {
 		return err
 	}
-	if !recipe.unchanged() || markerPending && !marker.unchanged() {
-		return fail
-	}
-	if published.ReservePending {
-		if len(published.ReserveBefore) == 0 {
-			return fail
-		}
-		if _, err := servers.StageSourceReserveRearm(s.d, compat.SHA256Hex(recipe.raw), published.ReserveBefore); err != nil {
+	if len(approved) != 0 {
+		proof, err := r.operatorProof(s.d)
+		if err != nil {
 			return err
 		}
-		if check() != nil || authority.Check() != nil || !recipe.unchanged() {
-			return fail
+		if len(approved) != 1 || proof != approved[0] {
+			return newSourceRefreshFailure("OPERATOR_PLAN_CHANGED")
 		}
 	}
+	checkEvidence := func() error {
+		if check() != nil || authority.Check() != nil || !r.recipe.unchanged() || markerPending && !r.marker.unchanged() {
+			return newSourceRefreshFailure("RECOVERY_EVIDENCE_CHANGED")
+		}
+		return nil
+	}
+	if err := checkEvidence(); err != nil {
+		return err
+	}
+	if r.method == "prepared" {
+		if err := s.writeSourceRefreshPublication(r.proof); err != nil {
+			return newSourceRefreshFailure("PUBLICATION_WRITE_UNCONFIRMED")
+		}
+	} else {
+		if err := s.finishPublishedSourcePrune(r.proof, r.active, r.pending, checkEvidence); err != nil {
+			return err
+		}
+		if r.proof.ReservePending {
+			if _, err := servers.StageSourceReserveRearm(s.d, sourceRefreshImageDigest(r.recipe), r.proof.ReserveBefore); err != nil {
+				return newSourceRefreshFailure("RESERVE_REARM_UNCONFIRMED")
+			}
+		}
+	}
+	if err := checkEvidence(); err != nil {
+		return err
+	}
 	if markerPending {
-		return discardPendingProfile(marker)
+		if err := discardPendingProfile(r.marker); err != nil {
+			return newSourceRefreshFailure("MARKER_RETIREMENT_UNCONFIRMED")
+		}
 	}
 	return nil
 }

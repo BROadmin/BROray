@@ -195,7 +195,7 @@ func runDaemon(root platform.Root) int {
 	}
 	if reserveErr != nil {
 		logger.Printf("reserve recovery required; startup retained pending state: %v", reserveErr)
-		return runRecoveryConsole(ctx, a, deps, "RESERVE_TRANSACTION_RECOVERY_REQUIRED")
+		return runRecoveryConsole(ctx, a, deps, "RESERVE_TRANSACTION_RECOVERY_REQUIRED", reserveErr)
 	}
 	xrayOwnershipErr := deps.Lock.ReconcileDaemonXray(root, lock)
 	pendingPolicy, err := routepolicy.RecoveryPending(ctx, root)

@@ -22,7 +22,7 @@ import (
 // authenticated diagnostics and the narrow typed operator-recovery API.
 // It never starts normal areas, their loops, or Xray;
 // a management listener is deliberately not normal daemon readiness.
-func runRecoveryConsole(ctx context.Context, a *app.App, d *compat.Deps, reason string) int {
+func runRecoveryConsole(ctx context.Context, a *app.App, d *compat.Deps, reason string, attempt ...error) int {
 	if !d.DaemonGuard.Owns(a.Root.DaemonLock()) {
 		return 1
 	}
@@ -50,6 +50,13 @@ func runRecoveryConsole(ctx context.Context, a *app.App, d *compat.Deps, reason 
 		if r.URL.Path == "/api/recovery/report.cgi" {
 			data["reportKind"], data["schemaVersion"] = "broray-recovery-diagnostics", 1
 			data["xrayLifecycle"] = a.Xray.LifecycleReport()
+			var sourceAttempt error
+			if len(attempt) != 0 {
+				sourceAttempt = attempt[0]
+			}
+			if source := sourceRefreshDiagnostic(r.Context(), a.Root, sourceAttempt); source != nil {
+				data["sourceRefreshRecovery"] = source
+			}
 			w.Header().Set("Content-Disposition", `attachment; filename="broray-recovery.json"`)
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "data": data})

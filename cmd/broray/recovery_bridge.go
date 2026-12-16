@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/BROadmin/broray/areas/subscriptions"
 	"github.com/BROadmin/broray/internal/compat"
 	"github.com/BROadmin/broray/internal/installer"
 	"github.com/BROadmin/broray/internal/platform"
@@ -65,6 +66,13 @@ func configureOperatorRecovery(d *compat.Deps) {
 		},
 		Start:  func(nonce, plan string) (map[string]any, error) { return spawnOperatorRecovery(d, nonce, plan) },
 		Status: func(nonce string) (map[string]any, error) { return readOperatorStatus(d.Root, nonce) },
+		SourceRefreshDiagnostic: func(ctx context.Context) map[string]any {
+			owner, held := d.Lock.Current()
+			if !held || !owner.Pending || owner.Action != compat.SourceRefreshAction {
+				return nil
+			}
+			return sourceRefreshDiagnostic(ctx, d.Root, nil)
+		},
 	}
 	compat.InstallOperatorRecoveryAPI(d)
 }
@@ -103,7 +111,8 @@ func spawnOperatorRecovery(d *compat.Deps, nonce, expected string) (map[string]a
 	if err != nil || plan.Hash != expected {
 		// This explicit refusal is produced strictly before admission. A
 		// previously admitted nonce still requires ordinary receipt handling.
-		if err == nil {
+		var sourceFailure *subscriptions.SourceRefreshRecoveryError
+		if err == nil || errors.As(err, &sourceFailure) {
 			return nil, &compat.QueueError{Code: "RECOVERY_PLAN_NOT_ADMITTED"}
 		}
 		return nil, &compat.QueueError{Code: "RECOVERY_BLOCKED"}

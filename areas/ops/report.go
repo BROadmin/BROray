@@ -359,6 +359,11 @@ func (a *area) report(ctx context.Context) map[string]any {
 
 func (a *area) reportHandler(c *cgi.Req) {
 	rep := a.report(c.R.Context())
+	if hooks := a.d.OperatorRecovery; hooks != nil && hooks.SourceRefreshDiagnostic != nil {
+		if source := hooks.SourceRefreshDiagnostic(c.R.Context()); source != nil {
+			rep["sourceRefreshRecovery"] = source
+		}
+	}
 	b, err := compat.Marshal(rep)
 	if err != nil || len(b) > reportLimit {
 		compat.WriteOpsError(c.W, &compat.QueueError{Code: "REPORT_UNAVAILABLE"})

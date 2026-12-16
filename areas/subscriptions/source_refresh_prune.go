@@ -100,30 +100,36 @@ func (s *svc) reviewSourcePrune(p sourceRefreshPublication, active deletionImage
 	return pending, nil
 }
 
-func (s *svc) finishPublishedSourcePrune(p sourceRefreshPublication, markerPending bool, check func() error) error {
-	fail := compat.ErrSourceSyncRecoveryPending
+func (s *svc) reviewPublishedSourcePrune(p sourceRefreshPublication, markerPending bool) (deletionImage, []deletionImage, error) {
 	active, err := readDeletionImageLimit(servers.ActiveFile(s.d), true, 4096)
 	if err != nil {
-		return fail
+		return active, nil, newSourceRefreshFailure("ACTIVE_SELECTION_UNREADABLE")
 	}
 	members, err := s.deletionMembers(p.SourceID)
 	if err != nil {
-		return fail
+		return active, nil, newSourceRefreshFailure("CATALOG_UNREADABLE")
 	}
 	pending, err := s.reviewSourcePrune(p, active, members)
-	if err != nil || len(pending) != 0 && !markerPending {
-		return fail
+	if err != nil {
+		return active, nil, newSourceRefreshFailure("PUBLISHED_CATALOG_UNCONFIRMED")
 	}
+	if len(pending) != 0 && !markerPending {
+		return active, nil, newSourceRefreshFailure("PRUNE_MARKER_MISSING")
+	}
+	return active, pending, nil
+}
+
+func (s *svc) finishPublishedSourcePrune(p sourceRefreshPublication, active deletionImage, pending []deletionImage, check func() error) error {
 	for _, image := range pending {
 		if check() != nil || !active.unchanged() {
-			return fail
+			return newSourceRefreshFailure("RECOVERY_EVIDENCE_CHANGED")
 		}
 		if err := discardPendingProfile(image); err != nil {
-			return err
+			return newSourceRefreshFailure("CATALOG_PRUNE_UNCONFIRMED")
 		}
 	}
 	if len(pending) != 0 && !s.sourceRefreshProofMatches(p.sourceRefreshPrepared) {
-		return fail
+		return newSourceRefreshFailure("PUBLISHED_CATALOG_UNCONFIRMED")
 	}
 	return check()
 }

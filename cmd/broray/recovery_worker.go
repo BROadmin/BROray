@@ -21,6 +21,7 @@ import (
 	"time"
 
 	keeneticArea "github.com/BROadmin/broray/areas/keenetic"
+	"github.com/BROadmin/broray/areas/subscriptions"
 	"github.com/BROadmin/broray/internal/app"
 	"github.com/BROadmin/broray/internal/compat"
 	"github.com/BROadmin/broray/internal/control"
@@ -43,14 +44,15 @@ type operatorImage struct {
 	Modified int64  `json:"modified"`
 }
 type operatorPlan struct {
-	SchemaVersion int             `json:"schemaVersion"`
-	ToolVersion   string          `json:"toolVersion"`
-	ToolRevision  string          `json:"toolRevision"`
-	Action        string          `json:"action"`
-	JournalID     string          `json:"journalId"`
-	CurrentTarget string          `json:"currentTarget"`
-	Images        []operatorImage `json:"images"`
-	Hash          string          `json:"planHash"`
+	SchemaVersion int                                       `json:"schemaVersion"`
+	ToolVersion   string                                    `json:"toolVersion"`
+	ToolRevision  string                                    `json:"toolRevision"`
+	Action        string                                    `json:"action"`
+	JournalID     string                                    `json:"journalId"`
+	CurrentTarget string                                    `json:"currentTarget"`
+	Images        []operatorImage                           `json:"images"`
+	SourceRefresh *subscriptions.SourceRefreshRecoveryProof `json:"sourceRefresh,omitempty"`
+	Hash          string                                    `json:"planHash"`
 	currentPath   string
 	currentSHA    string
 }
@@ -143,20 +145,14 @@ func inspectOperatorRecovery(ctx context.Context, root platform.Root) (operatorP
 func inspectOperatorRecoveryImage(ctx context.Context, root platform.Root, previousBinary bool) (operatorPlan, error) {
 	var plan operatorPlan
 	plan.SchemaVersion, plan.ToolVersion, plan.ToolRevision = 1, app.Version, app.Revision
-	path := filepath.Join(root.Run(), "global-operation.json")
-	var ownerBytes bytes.Buffer
-	ownerImage, err := operatorProof(path, "owner", 64<<10, &ownerBytes)
+	holder, ownerImage, err := readOperatorRecoveryOwner(root)
 	if err != nil {
 		return plan, err
 	}
-	raw := ownerBytes.Bytes()
-	if _, err = strictjson.Decode(raw); err != nil {
-		return plan, err
+	if holder.Action == compat.SourceRefreshAction && !previousBinary {
+		return inspectSourceRefreshOperatorPlan(ctx, root, plan, holder, ownerImage)
 	}
-	var holder compat.Holder
-	decoder := json.NewDecoder(strings.NewReader(string(raw)))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(&holder) != nil || holder.Scope != "operations" || holder.BundleID != compat.ReserveOperationTarget || !holder.Pending || !holder.DaemonOwnedReserve || holder.Resumable || holder.DaemonOwnedXray || holder.DaemonOwnedPolicy || holder.StartedAt.IsZero() || holder.UpdatedAt.IsZero() {
+	if !validOperatorRecoveryOwner(holder) {
 		return plan, errOperatorPlan
 	}
 	if holder.Action != compat.ReserveModeAction && holder.Action != compat.ReserveSelectAction && holder.Action != compat.ReserveSwitchAction {
@@ -230,6 +226,41 @@ func inspectOperatorRecoveryImage(ctx context.Context, root platform.Root, previ
 			plan.currentSHA = image.SHA256
 		}
 	}
+	return hashOperatorPlan(plan)
+}
+
+func readOperatorRecoveryOwner(root platform.Root) (compat.Holder, operatorImage, error) {
+	var holder compat.Holder
+	var ownerBytes bytes.Buffer
+	image, err := operatorProof(filepath.Join(root.Run(), "global-operation.json"), "owner", 64<<10, &ownerBytes)
+	if err != nil {
+		return holder, image, err
+	}
+	value, err := strictjson.Decode(ownerBytes.Bytes())
+	fields, ok := value.(map[string]any)
+	if err != nil || !ok {
+		return holder, image, errOperatorPlan
+	}
+	decoder := json.NewDecoder(&ownerBytes)
+	decoder.DisallowUnknownFields()
+	if err = decoder.Decode(&holder); err != nil {
+		return holder, image, errOperatorPlan
+	}
+	for _, field := range fields {
+		if field == nil {
+			return holder, image, errOperatorPlan
+		}
+	}
+	return holder, image, nil
+}
+
+func validOperatorRecoveryOwner(holder compat.Holder) bool {
+	return holder.Scope == "operations" && holder.BundleID == compat.ReserveOperationTarget && holder.Pending &&
+		holder.DaemonOwnedReserve && !holder.Resumable && !holder.DaemonOwnedXray && !holder.DaemonOwnedPolicy &&
+		!holder.StartedAt.IsZero() && !holder.UpdatedAt.IsZero()
+}
+
+func hashOperatorPlan(plan operatorPlan) (operatorPlan, error) {
 	body, err := json.Marshal(plan)
 	if err != nil {
 		return operatorPlan{}, err
@@ -368,7 +399,7 @@ func repairOperatorRecovery(root platform.Root, expected, nonce string, restart 
 			defer cancelManagement()
 			d.Ctx = management
 			configureOperatorRecovery(d)
-			_ = runRecoveryConsole(context.Background(), a, d, "OPERATOR_RECOVERY_UNCONFIRMED")
+			_ = runRecoveryConsole(context.Background(), a, d, "OPERATOR_RECOVERY_UNCONFIRMED", result)
 		}
 	}()
 	worker, err := platform.TryLockNoFollow(filepath.Join(root.Run(), "operator-recovery.lock"))
@@ -396,6 +427,9 @@ func repairOperatorRecovery(root platform.Root, expected, nonce string, restart 
 		}
 		if err := installerGuard.Release(); err != nil {
 			return err
+		}
+		if plan.SourceRefresh != nil {
+			return continueStoppedSourceRefresh(ctx, d, worker, plan)
 		}
 		return continueStoppedOperatorRecovery(ctx, d, worker)
 	})

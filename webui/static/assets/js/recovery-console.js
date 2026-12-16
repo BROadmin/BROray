@@ -10,7 +10,8 @@
     const actions = {
         "servers:reserve-mode": "изменение режима резервирования",
         "servers:reserve-select": "изменение выбора сервера",
-        "servers:reserve-switch": "переключение резервного сервера"
+        "servers:reserve-switch": "переключение резервного сервера",
+        "subscriptions:refresh": "обновление подписки"
     };
     let plan = null;
     let nonce = "";

@@ -116,6 +116,16 @@ func (r sourceRearmReceipt) rearmInputs(d *compat.Deps) (string, bool, error) {
 // catalogue publication are still verified. It records work for the ordinary
 // server worker and does not change preferences, selection, interface or Xray.
 func StageSourceReserveRearm(d *compat.Deps, publication string, before []byte) (bool, error) {
+	return prepareSourceReserveRearm(d, publication, before, true)
+}
+
+// CheckSourceReserveRearm runs the same validation without saving a receipt.
+func CheckSourceReserveRearm(d *compat.Deps, publication string, before []byte) error {
+	_, err := prepareSourceReserveRearm(d, publication, before, false)
+	return err
+}
+
+func prepareSourceReserveRearm(d *compat.Deps, publication string, before []byte, write bool) (bool, error) {
 	previous, err := decodeReservePreferences(before)
 	if err != nil || !previous.Enabled || !sourceRearmSHA(publication) {
 		return false, errReserveRuntime
@@ -188,7 +198,10 @@ func StageSourceReserveRearm(d *compat.Deps, publication string, before []byte) 
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return false, err
 	}
-	return true, platform.WriteFileAtomicNoFollow(sourceRearmPath(d), raw, 0600)
+	if write {
+		return true, platform.WriteFileAtomicNoFollow(sourceRearmPath(d), raw, 0600)
+	}
+	return true, nil
 }
 
 func (s *svc) finishSourceRearm(receipt sourceRearmReceipt, original []byte) error {

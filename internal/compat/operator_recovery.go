@@ -39,7 +39,7 @@ func validRecoveryPlan(plan string) bool {
 	return len(plan) == 64 && nonceRe.MatchString(plan[:32]) && nonceRe.MatchString(plan[32:])
 }
 func supportedOperatorRecovery(action string) bool {
-	return action == ReserveModeAction || action == ReserveSelectAction || action == ReserveSwitchAction
+	return action == ReserveModeAction || action == ReserveSelectAction || action == ReserveSwitchAction || action == SourceRefreshAction
 }
 
 // AdmitOperatorRecovery records a continuation, never an action to be queued.
@@ -192,7 +192,7 @@ func (c *Coordinator) ContinueOperatorRecovery(ctx context.Context, action, plan
 // stopped maintenance operator supplies an exact, read-only native proof and
 // finishes the corresponding transaction before calling this method.
 func (c *Coordinator) ConfirmOperatorRollback(ctx context.Context, action, plan, nonce string) error {
-	if ctx.Err() != nil || !supportedOperatorRecovery(action) || !validRecoveryPlan(plan) || !nonceRe.MatchString(nonce) ||
+	if ctx.Err() != nil || action == SourceRefreshAction || !supportedOperatorRecovery(action) || !validRecoveryPlan(plan) || !nonceRe.MatchString(nonce) ||
 		c.d.DaemonGuard == nil || !c.d.DaemonGuard.Owns(c.d.Root.DaemonLock()) {
 		return &QueueError{"RECOVERY_BLOCKED"}
 	}

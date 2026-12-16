@@ -1,6 +1,7 @@
 package compat
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"sync"
@@ -11,16 +12,17 @@ import (
 )
 
 type OperatorRecoveryHooks struct {
-	Plan   func() (map[string]any, error)
-	Start  func(string, string) (map[string]any, error)
-	Status func(string) (map[string]any, error)
+	Plan                    func() (map[string]any, error)
+	Start                   func(string, string) (map[string]any, error)
+	Status                  func(string) (map[string]any, error)
+	SourceRefreshDiagnostic func(context.Context) map[string]any
 }
 
 var operatorRecoveryDeps atomic.Pointer[Deps]
 var operatorRecoveryAPIOnce sync.Once
 
 // Dedicated authenticated CGIs are reachable before normal areas can start.
-// They never submit mode/select/switch to the normal action queue.
+// They never resubmit the original operation to the normal action queue.
 func InstallOperatorRecoveryAPI(d *Deps) {
 	operatorRecoveryDeps.Store(d)
 	operatorRecoveryAPIOnce.Do(func() {
