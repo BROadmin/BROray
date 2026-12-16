@@ -5,6 +5,8 @@
 
 [Как выбрать VPN-клиент](https://docs.brovibe.cloud/broray/compare/) · [Проверенные модели и сценарии](https://docs.brovibe.cloud/broray/reference/#verified-models)
 
+По данным мониторинга, 41 чистая установка и 33 обновления BROray зарегистрированы на 17 моделях Keenetic и Netcraze. [Данные по моделям](docs/requirements.md#install-monitoring).
+
 
 **Текущий выпуск — BROray 3.5.12 в Stable.** [Манифест Stable](https://api.brovibe.cloud/releases/broray/channels/stable/manifest.json) · [Руководство по выпуску](docs/RELEASE-3.5.12.md) · [Релиз на GitHub](https://github.com/BROadmin/BROray/releases/tag/v3.5.12)
 
