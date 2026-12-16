@@ -58,7 +58,7 @@ type OwnedVersion struct {
 // same-version reinstalls and failed attempts. PreviousTarget remains the
 // rollback target of the individual operation.
 func (j *Journal) previousReleaseForActive(active string) *OwnedVersion {
-	if j == nil || j.SchemaVersion != 1 || j.OperationID == "" || !priorJournalMatchesCurrent(j, active) {
+	if j == nil || j.SchemaVersion != 1 || !priorJournalMatchesCurrent(j, active) {
 		return nil
 	}
 	previous := j.PreviousRelease
@@ -70,8 +70,13 @@ func (j *Journal) previousReleaseForActive(active string) *OwnedVersion {
 		previous = &OwnedVersion{Version: j.From, SHA256: j.PreviousSHA256}
 		legacySwitch = true // Older successful switches did not store OwnedVersions.
 	}
+	if j.OperationID == "" && !legacySwitch {
+		return nil
+	}
+	// An older direct switch may lack an operation ID. In that case the
+	// committed switch and a unique matching ownership record must both agree.
 	if previous == nil || previous.Version == active || !validOwnedVersion(*previous) ||
-		!j.matchesOwnedRelease(*previous, legacySwitch) {
+		!j.matchesOwnedRelease(*previous, legacySwitch && j.OperationID != "") {
 		return nil
 	}
 	return previous

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BROadmin/broray/internal/compat"
 	"github.com/BROadmin/broray/internal/control"
 	"github.com/BROadmin/broray/internal/platform"
 	"github.com/BROadmin/broray/internal/update"
@@ -46,6 +47,9 @@ type ApplyOptions struct {
 }
 
 func (o *ApplyOptions) defaults() {
+	if o.OperationID == "" {
+		o.OperationID = compat.OperationID()
+	}
 	if o.Progress == nil {
 		o.Progress = update.NewEmitter(io.Discard, "installer")
 	}

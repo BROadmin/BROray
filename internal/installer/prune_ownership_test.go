@@ -7,8 +7,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/BROadmin/broray/internal/compat"
 	"github.com/BROadmin/broray/internal/platform"
 	"github.com/BROadmin/broray/internal/update"
 )
@@ -191,6 +193,51 @@ func TestOwnedVersionProofSurvivesReinstallAndRecovery(t *testing.T) {
 	persisted.OwnedVersions = append(persisted.OwnedVersions, OwnedVersion{Version: a, SHA256: bBeforeHash})
 	if persisted.PreviousReleaseForCleanup() != nil || persisted.previousReleaseForActive(b) != nil {
 		t.Fatal("conflicting ownership records authorized cleanup or propagation")
+	}
+}
+
+func TestPreviousReleaseSurvivesLegacyDirectSwitch(t *testing.T) {
+	previous := OwnedVersion{Version: "3.5.12", SHA256: strings.Repeat("a", 64)}
+	journal := Journal{SchemaVersion: 1, Operation: "update", Mode: "switch", State: JCommitted,
+		From: previous.Version, To: "3.5.13", PreviousTarget: filepath.Join("versions", previous.Version),
+		NewTarget: filepath.Join("versions", "3.5.13"), PreviousSHA256: previous.SHA256,
+		OwnedVersions: []OwnedVersion{previous}}
+	if got := journal.previousReleaseForActive("3.5.13"); got == nil || *got != previous {
+		t.Fatalf("lost previous release after direct switch: %+v", got)
+	}
+	for _, change := range []struct {
+		name string
+		edit func(*Journal)
+	}{
+		{"missing ownership", func(j *Journal) { j.OwnedVersions = nil }},
+		{"different binary", func(j *Journal) { j.PreviousSHA256 = strings.Repeat("b", 64) }},
+		{"duplicate ownership", func(j *Journal) { j.OwnedVersions = []OwnedVersion{previous, previous} }},
+		{"interrupted switch", func(j *Journal) { j.State = JSwitching }},
+		{"unbound target", func(j *Journal) { j.NewTarget = "versions/3.5.14" }},
+		{"unidentified replacement", func(j *Journal) {
+			j.Mode, j.From, j.PreviousTarget, j.PreviousRelease = "replace", j.To, j.NewTarget, &previous
+		}},
+	} {
+		t.Run(change.name, func(t *testing.T) {
+			candidate := journal
+			change.edit(&candidate)
+			if candidate.previousReleaseForActive("3.5.13") != nil {
+				t.Fatal("accepted ambiguous previous release")
+			}
+		})
+	}
+}
+
+func TestDirectInstallerDefaultsOperationID(t *testing.T) {
+	var direct ApplyOptions
+	direct.defaults()
+	if !compat.ValidOperationID(direct.OperationID) {
+		t.Fatalf("direct installer has no valid journal operation ID: %q", direct.OperationID)
+	}
+	id := direct.OperationID
+	direct.defaults()
+	if direct.OperationID != id {
+		t.Fatal("changed an already assigned operation ID")
 	}
 }
 
