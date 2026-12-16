@@ -239,7 +239,13 @@ func parseNativeDocument(text, id string, source map[string]any) (Record, *Parse
 	if len(inputs.Inputs) != 1 {
 		return nil, die("для ручного JSON-импорта нужен один сервер; список добавьте как подписку")
 	}
-	input := inputs.Inputs[0]
+	return parseXrayImportInput(inputs.Inputs[0], id, source)
+}
+
+func parseXrayImportInput(input xrayimport.Input, id string, source map[string]any) (Record, *ParseError) {
+	if input.BalancedProfile != nil {
+		return parseBalancedProfile(input.BalancedProfile, id, source)
+	}
 	if input.Rejected {
 		return nil, nativeError(orStr(input.RejectionField, "outbound"))
 	}

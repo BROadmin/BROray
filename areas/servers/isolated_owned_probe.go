@@ -29,12 +29,18 @@ func (s *svc) probeIsolatedOwned(ctx context.Context, id, fingerprint string, ba
 }
 
 func (s *svc) probeIsolatedOwnedEndpoint(ctx context.Context, id, fingerprint string, base []byte, started time.Time, valid func() bool,
+	useOrdinary bool, probe func(context.Context, reserve.ProbeTarget, netip.AddrPort) reserve.ProbeOutcome) (reserve.Sample, error) {
+	authorized := func() bool { return valid != nil && s.reserveRuntimeFence(ctx) && valid() }
+	return s.runIsolatedOwnedProbe(ctx, id, fingerprint, base, started, authorized, s.prepareNativeConfig, useOrdinary, probe)
+}
+
+func (s *svc) runIsolatedOwnedProbe(ctx context.Context, id, fingerprint string, base []byte, started time.Time, valid func() bool, prepare func([]byte) error,
 	useOrdinary bool, probe func(context.Context, reserve.ProbeTarget, netip.AddrPort) reserve.ProbeOutcome) (sample reserve.Sample, resultErr error) {
 	unknown := func() reserve.Sample {
 		return reserve.Sample{ServerID: id, Fingerprint: fingerprint, Verdict: "unknown", StartedAt: started, FinishedAt: time.Now()}
 	}
 	sample = unknown()
-	if valid == nil || probe == nil || !ValidID(id) || fingerprint != compat.SHA256Hex(base) || !s.reserveRuntimeFence(ctx) || !valid() {
+	if valid == nil || probe == nil || !ValidID(id) || fingerprint != compat.SHA256Hex(base) || ctx.Err() != nil || !valid() {
 		return sample, errReserveRuntime
 	}
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
@@ -88,7 +94,7 @@ func (s *svc) probeIsolatedOwnedEndpoint(ctx context.Context, id, fingerprint st
 		dirs[filepath.Join(root.Dir, dir)] = f
 	}
 	workValid := func() bool {
-		if !reserveProbeDirectoryMatches(s.d.Root.Tmp(), parent) {
+		if ctx.Err() != nil || !reserveProbeDirectoryMatches(s.d.Root.Tmp(), parent) {
 			return false
 		}
 		for path, f := range dirs {
@@ -116,7 +122,7 @@ func (s *svc) probeIsolatedOwnedEndpoint(ctx context.Context, id, fingerprint st
 	if err != nil || !workValid() {
 		return unknown(), errReserveRuntime
 	}
-	if err := s.prepareNativeConfig(data); err != nil {
+	if prepare != nil && prepare(data) != nil {
 		return unknown(), errReserveRuntime
 	}
 	if err := platform.WriteNewRegularAtNoFollow(dirs[root.Config()], "config.json", data, 0600); err != nil {

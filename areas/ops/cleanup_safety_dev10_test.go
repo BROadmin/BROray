@@ -117,7 +117,7 @@ func TestCleanupDev10DirectoryDoesNotFollowChild(t *testing.T) {
 	foreign := t.TempDir()
 	marker := filepath.Join(foreign, "keep")
 	writeFile(t, marker, []byte("foreign"), 0)
-	target := filepath.Join(a.d.Root.Dir, "data/routes/tmp/owned-old")
+	target := filepath.Join(a.d.Root.Dir, "data/routes/tmp/user-previews/owned-old")
 	writeFile(t, filepath.Join(target, "owned"), []byte("remove"), 0)
 	if err := os.Symlink(foreign, filepath.Join(target, "foreign-link")); err != nil {
 		t.Fatal(err)

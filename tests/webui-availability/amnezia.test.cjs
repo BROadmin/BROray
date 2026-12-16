@@ -27,13 +27,13 @@ test('stored AWG has explicit status and disabled connect/check while details re
   const render=loadCards();
   const card=render({id:'awg',name:'AWG',protocol:'amneziawg',quality:{status:'unsupported',freshness:'not-applicable'},connectionSupport:{supported:false,message:'Конфигурация AmneziaWG сохранена. Подключение пока не поддерживается BROray.'}});
   const nodes=all(card);
-  for(const label of ['Подключить','Проверить'])assert.equal(nodes.find(n=>n.tag==='button'&&n.textContent===label)?.disabled,true,label);
-  assert.equal(nodes.find(n=>n.tag==='button'&&n.textContent==='Подробнее')?.disabled,false);
+  for(const action of ['activate','check'])assert.equal(nodes.find(n=>n.getAttribute('data-card-control')===action)?.disabled,true,action);
+  assert.equal(nodes.find(n=>n.getAttribute('data-card-control')==='details')?.disabled,false);
   assert.ok(nodes.some(n=>n.textContent.includes('Подключение пока не поддерживается')));
 });
 test('existing supported servers retain working actions',()=>{
   const nodes=all(loadCards()({id:'normal',name:'Normal',protocol:'vless',quality:{}}));
-  for(const label of ['Подключить','Проверить','Подробнее'])assert.equal(nodes.find(n=>n.tag==='button'&&n.textContent===label)?.disabled,false,label);
+  for(const action of ['activate','check','details'])assert.equal(nodes.find(n=>n.getAttribute('data-card-control')===action)?.disabled,false,action);
 });
 
 test('cloud quality distinguishes tunnel latency and establishment from ICMP ping',()=>{
@@ -48,12 +48,12 @@ test('a core upgrade requirement differs from a stored-only unsupported protocol
  const nodes=all(loadCards()({id:'drive',name:'Drive',protocol:'vless',transport:'xdrive',quality:{},connectionSupport:{supported:false,mode:'requires-core',minimumCore:'26.11.9',message:'Обновите Xray до 26.11.9',notice:'XDRIVE: версии клиента и сервера должны совпадать'}}));
  assert.ok(nodes.some(n=>n.textContent==='Обновите Xray'));
  assert.ok(nodes.some(n=>n.textContent.includes('версии клиента и сервера')));
- assert.equal(nodes.find(n=>n.tag==='button'&&n.textContent==='Подключить')?.disabled,true);
+ assert.equal(nodes.find(n=>n.getAttribute('data-card-control')==='activate')?.disabled,true);
 });
 test('HTTP card keeps TCP-only capability visible without disabling connection',()=>{
   const nodes=all(loadCards()({id:'http',name:'Proxy',protocol:'http',quality:{},connectionSupport:{supported:true,udp:false,message:'Только TCP'}}));
   assert.ok(nodes.some(n=>n.textContent.includes('Только TCP')));
-  assert.equal(nodes.find(n=>n.tag==='button'&&n.textContent==='Подключить')?.disabled,false);
+  assert.equal(nodes.find(n=>n.getAttribute('data-card-control')==='activate')?.disabled,false);
 });
 test('AWG is absent from preferred automatic-switch choices',()=>{
   const select={innerHTML:'',children:[],appendChild(n){this.children.push(n);}};

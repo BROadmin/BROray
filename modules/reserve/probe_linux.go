@@ -74,10 +74,17 @@ func validProbeConfig(data []byte, endpoint netip.AddrPort) bool {
 	if api, _ := cfg["api"].(map[string]any); api["tag"] == hotControlTag {
 		return validHotProbeConfig(cfg, endpoint)
 	}
+	if accounts := healthProbeAccounts(cfg); len(accounts) > 0 {
+		return validConfigWithProbeRules(cfg, endpoint, len(accounts)+1)
+	}
 	return validSingleProbeConfig(cfg, endpoint)
 }
 
 func validSingleProbeConfig(cfg map[string]any, endpoint netip.AddrPort) bool {
+	return validConfigWithProbeRules(cfg, endpoint, 2)
+}
+
+func validConfigWithProbeRules(cfg map[string]any, endpoint netip.AddrPort, ownRules int) bool {
 	original, err := json.Marshal(cfg)
 	if err != nil {
 		return false
@@ -95,10 +102,10 @@ func validSingleProbeConfig(cfg map[string]any, endpoint netip.AddrPort) bool {
 		return false
 	}
 	rules, ok := routing["rules"].([]any)
-	if !ok || len(rules) < 2 {
+	if !ok || len(rules) < ownRules {
 		return false
 	}
-	cfg["inbounds"], cfg["outbounds"], routing["rules"] = ins[:len(ins)-1], outs[:len(outs)-1], rules[2:]
+	cfg["inbounds"], cfg["outbounds"], routing["rules"] = ins[:len(ins)-1], outs[:len(outs)-1], rules[ownRules:]
 	base, err := json.Marshal(cfg)
 	if err != nil {
 		return false
@@ -154,13 +161,56 @@ func probeWithRoots(ctx context.Context, target ProbeTarget, roots *x509.CertPoo
 	if err != nil {
 		return
 	}
-	proxy := &url.URL{Scheme: "socks5h", Host: target.Endpoint.String()}
+	data, err := probeConfigBytes(target)
+	if err != nil {
+		return
+	}
+	accounts := healthProbeAccounts(decodeHotConfig(data))
+	run := func(account probeAccount) controlRun {
+		return runProbeControls(ctx, target.Endpoint, account, roots)
+	}
+	verdict, controls := "unhealthy", []health.ControlObservation(nil)
+	if len(accounts) == 0 {
+		observation := run(probeAccount{})
+		controls = observation.controls
+		if observation.healthy {
+			verdict = "healthy"
+		}
+	} else {
+		verdict, controls = runProfileControls(ctx, accounts, run)
+	}
+	result.Controls = controls
+	if ctx.Err() != nil {
+		result.ErrorCode = "RESERVE_PROBE_CANCELLED"
+		return
+	}
+	after, err := probeProof(target)
+	if err != nil || after != before {
+		result.ErrorCode = "RESERVE_PROBE_CONTEXT_CHANGED"
+		return
+	}
+	result.Identity, result.Verdict = before, verdict
+	switch verdict {
+	case "healthy":
+		result.ErrorCode = ""
+	case "unhealthy":
+		result.ErrorCode = "RESERVE_CONTROL_FAILED"
+	default:
+		result.ErrorCode = "RESERVE_CONTROL_PARTIAL"
+	}
+	return
+}
+
+func runProbeControls(ctx context.Context, endpoint netip.AddrPort, account probeAccount, roots *x509.CertPool) (result controlRun) {
+	proxy := &url.URL{Scheme: "socks5h", Host: endpoint.String()}
+	if account.user != "" {
+		proxy.User = url.UserPassword(account.user, account.password)
+	}
 	transport := &http.Transport{Proxy: http.ProxyURL(proxy), DialContext: (&net.Dialer{Timeout: 6 * time.Second}).DialContext,
 		TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots}, TLSHandshakeTimeout: 8 * time.Second,
 		ResponseHeaderTimeout: 8 * time.Second, DisableKeepAlives: true}
 	defer transport.CloseIdleConnections()
 	client := &http.Client{Transport: transport, Timeout: DefaultPolicy().URLTimeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	healthy := false
 	for _, target := range health.ActiveControls() {
 		if ctx.Err() != nil {
 			break
@@ -171,30 +221,16 @@ func probeWithRoots(ctx context.Context, target ProbeTarget, roots *x509.CertPoo
 		}
 		response, err := client.Do(req)
 		if err != nil {
-			result.Controls = append(result.Controls, target.Observe(0, err))
+			result.controls = append(result.controls, target.Observe(0, err))
 			continue
 		}
 		// Only 204 qualifies. Do not spend the fallback deadline draining a rejected response.
 		closeErr := response.Body.Close()
-		result.Controls = append(result.Controls, target.Observe(response.StatusCode, closeErr))
+		result.controls = append(result.controls, target.Observe(response.StatusCode, closeErr))
 		if response.StatusCode == http.StatusNoContent && closeErr == nil {
-			healthy = true
+			result.healthy = true
 			break
 		}
-	}
-	if ctx.Err() != nil {
-		result.ErrorCode = "RESERVE_PROBE_CANCELLED"
-		return
-	}
-	after, err := probeProof(target)
-	if err != nil || after != before {
-		result.ErrorCode = "RESERVE_PROBE_CONTEXT_CHANGED"
-		return
-	}
-	result.Identity = before
-	result.Verdict, result.ErrorCode = "unhealthy", "RESERVE_CONTROL_FAILED"
-	if healthy {
-		result.Verdict, result.ErrorCode = "healthy", ""
 	}
 	return
 }

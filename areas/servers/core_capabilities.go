@@ -14,6 +14,9 @@ import (
 // Ordinary features use a minimum; managed DPI requires the exact tested
 // version in CheckCoreSupport. Old profiles retain their existing policy.
 func RequiredCore(rec Record) string {
+	if rec["protocol"] == BalancedProfileProtocol {
+		return balancedProfileCore
+	}
 	if _, present := rec["dpi"]; present {
 		return dpiRequiredCoreVersion
 	}
@@ -69,6 +72,12 @@ func coreVersion(v string) ([3]int, bool) {
 
 // CheckCoreSupport never echoes input credentials or raw version output.
 func CheckCoreSupport(rec Record, installed string) error {
+	if rec["protocol"] == BalancedProfileProtocol {
+		if strings.TrimPrefix(installed, "v") != balancedProfileCore {
+			return cgi.E(400, "XRAY_PROFILE_CORE_UNVERIFIED", "Для этого профиля проверен Xray "+balancedProfileCore+". Выберите эту версию ядра перед подключением.")
+		}
+		return nil
+	}
 	if _, present := rec["dpi"]; present {
 		if err := validateDPIRecord(rec); err != nil {
 			return cgi.E(400, "XRAY_DPI_PROFILE_INVALID", "Состояние DPI не подтверждено. Проверьте профиль сервера.")
@@ -147,7 +156,7 @@ func (s *svc) supportViewChecker(ctx context.Context) func(Record) map[string]an
 			if err := check(rec); err != nil {
 				view["supported"], view["mode"], view["code"] = false, "requires-core", "XRAY_CORE_UNSUPPORTED"
 				view["message"] = "Конфигурация сохранена. Для подключения обновите Xray до " + minimum + " или новее."
-				if ae, ok := err.(*cgi.APIError); ok && (ae.Code == "XRAY_CORE_VERSION_UNKNOWN" || ae.Code == "XRAY_DPI_CORE_UNVERIFIED" || ae.Code == "XRAY_DPI_PROFILE_INVALID") {
+				if ae, ok := err.(*cgi.APIError); ok && (ae.Code == "XRAY_CORE_VERSION_UNKNOWN" || ae.Code == "XRAY_DPI_CORE_UNVERIFIED" || ae.Code == "XRAY_DPI_PROFILE_INVALID" || ae.Code == "XRAY_PROFILE_CORE_UNVERIFIED") {
 					view["mode"], view["code"], view["message"] = "core-unverified", ae.Code, ae.Message
 				}
 			}

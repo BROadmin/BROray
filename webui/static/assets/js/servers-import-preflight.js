@@ -15,6 +15,10 @@
         valid: false,
         readyValue: null,
         items: [],
+        importModes: Object.create(null),
+        importModeOptions: Object.create(null),
+        observers: Object.create(null),
+        observerOptions: Object.create(null),
         message: "",
         messageType: "neutral"
     };
@@ -761,7 +765,7 @@
             hint.textContent =
                 "Поддерживаются VLESS, VMess, Trojan, " +
                 "Hysteria2, Shadowsocks, SOCKS/HTTP и WireGuard. AmneziaWG (vpn://) можно сохранить без подключения. " +
-                "Xray JSON, Clash YAML/JSON с одним сервером, массив с одним сервером и Base64 принимаются как один документ. Можно загрузить файл .json, .yaml, .yml, .txt, .conf или .ini. XDRIVE и MASQUE импортируются из JSON. Несколько ссылок можно вставить по одной на строку; полный профиль с несколькими серверами добавьте как подписку. DNS, маршрутизацией и группами управляет BROray.";
+                "Xray JSON с roundRobin, random, leastPing или leastLoad сохраняется как один профиль. Для leastPing и leastLoad нужен наблюдатель. Обычный JSON и Clash YAML/JSON принимаются с одним сервером. Можно загрузить файл .json, .yaml, .yml, .txt, .conf или .ini. Несколько ссылок вставляйте по одной на строку.";
 
             var fieldContainer =
                 field.closest
@@ -821,29 +825,75 @@
         return true;
     }
 
+    function observerKey(item) {
+        return JSON.stringify([item.raw, item.importMode || "", item.importItem || 0]);
+    }
+
+    function requestImportPreview(item) {
+        var body = {uri:item.raw, preview:true};
+        if (item.importMode) body.importMode = item.importMode;
+        if (item.importItem) body.importItem = item.importItem;
+        if (item.observer) body.observer = item.observer;
+        return request(IMPORT_URL, {method:"POST", body:body}).then(unwrap);
+    }
+
     function previewItems(items) {
         var inserted = Object.create(null);
+        function settle(item, data) {
+            if (data && typeof data.error === "string") {
+                item.error = data.error;
+            } else if (data && Array.isArray(data.observerChoices) && !item.observer) {
+                item.observerChoices = data.observerChoices;
+                state.observerOptions[observerKey(item)] = data.observerChoices;
+            } else {
+                if (!data || typeof data.canonical !== "string" ||
+                    !/^[0-9a-f]{64}$/.test(data.canonical)) {
+                    throw new Error("Роутер не подтвердил разбор конфигурации.");
+                }
+                Object.keys(data).forEach(function (key) { item[key] = data[key]; });
+                if (inserted[item.canonical]) {
+                    item.duplicate = "Эта конфигурация повторяется во вставленном списке.";
+                }
+                inserted[item.canonical] = true;
+            }
+        }
         return items.reduce(function (previous, item) {
-            return previous.then(function () {
-                return request(IMPORT_URL, {
-                    method:"POST", body:{uri:item.raw, preview:true}
-                }).then(function (data) {
-                    data = unwrap(data);
-                    if (!data || typeof data.canonical !== "string" ||
-                        !/^[0-9a-f]{64}$/.test(data.canonical)) {
-                        throw new Error("Роутер не подтвердил разбор конфигурации.");
+            return previous.then(async function (output) {
+                item.importMode = state.importModes[item.raw];
+                item.importModeChoices = state.importModeOptions[item.raw];
+                item.observer = state.observers[observerKey(item)];
+                item.observerChoices = state.observerOptions[observerKey(item)];
+                try {
+                    var data = await requestImportPreview(item);
+                    if (data && !item.importMode && Array.isArray(data.importModeChoices)) {
+                        item.importModeChoices = data.importModeChoices;
+                        state.importModeOptions[item.raw] = data.importModeChoices;
+                    } else if (data && item.importMode && Array.isArray(data.items) && data.items.length) {
+                        for (var index = 0; index < data.items.length; index++) {
+                            var row = data.items[index];
+                            var child = {raw:item.raw, line:row.importItem, importItem:row.importItem,
+                                importMode:item.importMode, importState:"ready"};
+                            if (index === 0) child.importModeChoices = item.importModeChoices;
+                            if (Array.isArray(row.observerChoices)) {
+                                child.observerChoices = row.observerChoices;
+                                child.observer = state.observers[observerKey(child)];
+                                if (child.observer) row = await requestImportPreview(child);
+                            }
+                            settle(child, row);
+                            output.push(child);
+                        }
+                        return output;
+                    } else {
+                        settle(item, data);
                     }
-                    Object.keys(data).forEach(function (key) { item[key] = data[key]; });
-                    if (inserted[item.canonical]) {
-                        item.duplicate = "Эта конфигурация повторяется во вставленном списке.";
-                    }
-                    inserted[item.canonical] = true;
-                }).catch(function (error) {
+                } catch (error) {
                     if (error.status === 401) throw error;
                     item.error = errorMessage(error);
-                });
+                }
+                output.push(item);
+                return output;
             });
-        }, Promise.resolve());
+        }, Promise.resolve([]));
     }
 
     function statusFor(item) {
@@ -873,6 +923,13 @@
                 className: "is-error",
                 title: "Ошибка"
             };
+        }
+
+        if (item.importModeChoices && !item.importMode) {
+            return {className:"is-checking", title:"Выберите способ импорта"};
+        }
+        if (item.observerChoices && !item.observer) {
+            return {className: "is-checking", title: "Выберите наблюдателя"};
         }
 
         if (item.duplicate) {
@@ -915,6 +972,60 @@
         );
 
         root.appendChild(detail);
+    }
+
+    function renderObserverChoice(item) {
+        var field = create("label", "server-form-note server-import-observer", "Наблюдатель Xray");
+        var select = create("select");
+        var empty = create("option", "", "Выберите наблюдателя");
+        empty.value = "";
+        select.appendChild(empty);
+        item.observerChoices.forEach(function (choice) {
+            var name = {observatory: "Обычный", burstObservatory: "Серийный"}[choice.id];
+            if (typeof name !== "string") return;
+            var probeHost = choice.probeURL ? new URL(choice.probeURL).hostname : null;
+            var details = choice.available ? [choice.subjectCount + " вых.", choice.probeInterval, probeHost] : ["Недоступен"];
+            var option = create("option", "", [name].concat(details.filter(Boolean)).join(" · "));
+            option.value = choice.id;
+            option.disabled = choice.available !== true;
+            select.appendChild(option);
+        });
+        select.value = item.observer || "";
+        select.disabled = state.busy;
+        select.addEventListener("change", function () {
+            if (state.busy || state.items.indexOf(item) < 0) return;
+            state.observers[observerKey(item)] = select.value;
+            validateInput();
+        });
+        field.appendChild(select);
+        return field;
+    }
+
+    function renderImportModeChoice(item) {
+        var block = create("div");
+        var field = create("label", "server-form-note server-import-observer", "Способ импорта");
+        block.appendChild(field);
+        var select = create("select");
+        var empty = create("option", "", "Выберите способ импорта");
+        empty.value = "";
+        select.appendChild(empty);
+        item.importModeChoices.forEach(function (choice) {
+            var option = create("option", "", choice.label);
+            option.value = choice.id;
+            select.appendChild(option);
+            if (choice.id === item.importMode && choice.warning) {
+                block.appendChild(create("p", "server-form-note", choice.warning));
+            }
+        });
+        select.value = item.importMode || "";
+        select.disabled = state.busy;
+        select.addEventListener("change", function () {
+            if (state.busy || state.items.indexOf(item) < 0) return;
+            state.importModes[item.raw] = select.value;
+            validateInput();
+        });
+        field.appendChild(select);
+        return block;
     }
 
     function renderPreview() {
@@ -1017,6 +1128,21 @@
 
             article.appendChild(top);
 
+            if (item.importModeChoices) {
+                article.appendChild(renderImportModeChoice(item));
+                if (!item.importMode) {
+                    list.appendChild(article);
+                    return;
+                }
+            }
+            if (item.observerChoices) {
+                article.appendChild(renderObserverChoice(item));
+                if (!item.observer) {
+                    list.appendChild(article);
+                    return;
+                }
+            }
+
             if (item.error || item.duplicate) {
                 article.appendChild(
                     create(
@@ -1035,7 +1161,7 @@
                 create(
                     "p",
                     "server-import-preview-endpoint",
-                    item.host + ":" + item.port
+                    item.xrayProfile ? "Единый профиль Xray" : item.host + ":" + item.port
                 )
             );
 
@@ -1080,29 +1206,17 @@
                 "server-import-preview-details"
             );
 
-            appendDetail(
-                details,
-                "Адрес",
-                item.host
-            );
-
-            appendDetail(
-                details,
-                "Порт",
-                item.port
-            );
-
-            appendDetail(
-                details,
-                "Транспорт",
-                item.transport
-            );
-
-            appendDetail(
-                details,
-                "Защита",
-                item.security
-            );
+            if (item.xrayProfile) {
+                appendDetail(details, "Стратегия", item.xrayProfile.strategy);
+                appendDetail(details, "Выходы", item.xrayProfile.outboundCount);
+                appendDetail(details, "Группы", item.xrayProfile.balancerCount);
+                appendDetail(details, "Правила", item.xrayProfile.ruleCount);
+            } else {
+                appendDetail(details, "Адрес", item.host);
+                appendDetail(details, "Порт", item.port);
+                appendDetail(details, "Транспорт", item.transport);
+                appendDetail(details, "Защита", item.security);
+            }
 
             article.appendChild(details);
 
@@ -1132,6 +1246,10 @@
         state.valid = false;
         state.readyValue = null;
         state.items = [];
+        state.importModes = Object.create(null);
+        state.importModeOptions = Object.create(null);
+        state.observers = Object.create(null);
+        state.observerOptions = Object.create(null);
         state.message = "";
         state.messageType = "neutral";
 
@@ -1229,7 +1347,8 @@
             return;
         }
 
-        previewItems(items).then(function () {
+        previewItems(items).then(function (previewed) {
+            items = state.items = previewed;
 
             var blocked =
                 items.some(function (item) {
@@ -1238,6 +1357,8 @@
                         item.duplicate
                     );
                 });
+            var choosing = items.some(function (item) { return item.observerChoices && !item.observer; });
+            var choosingMode = items.some(function (item) { return item.importModeChoices && !item.importMode; });
 
             state.busy = false;
 
@@ -1253,6 +1374,13 @@
                     "Проверить повторно",
                     false
                 );
+            } else if (choosing || choosingMode) {
+                state.valid = false;
+                state.readyValue = null;
+                state.message = choosingMode ? "Выберите способ импорта профиля Xray."
+                    : "Выберите наблюдателя Xray для каждого профиля.";
+                state.messageType = "neutral";
+                setButton("Проверить конфигурацию", true);
             } else {
                 state.valid = true;
                 state.readyValue = value;
@@ -1357,6 +1485,12 @@
         // API field names are part of the backend contract. Never derive
         // them from presentation-layer DOM attributes such as name=server-uri.
         requestBody[IMPORT_KEY] = item.raw;
+        if (item.observer) requestBody.observer = item.observer;
+        if (item.importMode) {
+            requestBody.importMode = item.importMode;
+            requestBody.importItem = item.importItem;
+            requestBody.importCanonical = item.canonical;
+        }
 
         return request(
             IMPORT_URL,

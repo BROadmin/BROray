@@ -1,3 +1,19 @@
+@font-face {
+    font-family: "BROray Country Flags";
+    src: url("../fonts/twemoji-country-flags.woff2?v=9f04f14429bb6a9f") format("woff2");
+    font-display: swap;
+    unicode-range: U+1F1E6-1F1FF;
+}
+
+#policy-country, #policy-geoip .policy-rule-heading h3 {
+    font-family: "BROray Country Flags", Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+.policy-country-flags {
+    margin-inline-start: .35em;
+    font-weight: normal;
+}
+
 .policy-page{display:flex;flex-direction:column;gap:24px;max-width:1480px}
 .policy-page h2,.policy-page h3,.policy-page p{margin:0}
 .policy-card{padding:24px;min-width:0}
@@ -21,6 +37,7 @@
 .policy-domain-actions{margin-top:auto}
 .policy-domain-actions .button,.policy-domain-secondary .button{max-width:100%;white-space:normal}
 @media(max-width:400px){.policy-domain-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.policy-domain-actions .button{min-width:0;padding-inline:6px}}
+#policy-presets .policy-domain-actions{display:flex;justify-content:flex-end}
 .policy-domain-secondary{border-top:1px solid var(--ui-divider);padding-top:10px}
 .policy-domain-dialog{width:min(740px,calc(100% - 32px));max-height:calc(100% - 32px);padding:22px;border:1px solid var(--ui-border-strong);border-radius:var(--ui-radius-lg);background:var(--ui-surface-raised);color:var(--ui-text);overflow:auto}
 .policy-domain-dialog::backdrop{background:var(--ui-surface-overlay)}
@@ -87,3 +104,10 @@
 .premium-routing h3, .premium-routing p, .premium-routing ul { margin: 0; }
 .premium-routing ul { padding-inline-start: 1.25rem; }
 .premium-routing li + li { margin-top: .35rem; }
+
+#native-update-card .policy-card-heading{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:start}
+#native-update-card .policy-card-heading h2{overflow-wrap:anywhere}
+#native-update-card .policy-card-heading .status-badge{align-self:start;max-width:126px;white-space:normal;overflow-wrap:normal}
+#native-update-card .policy-buttons{justify-content:flex-end}
+#native-update-card .policy-domain-text{white-space:pre-wrap;overflow-wrap:anywhere;max-height:14rem}
+@media(max-width:480px){#native-update-card .policy-card-heading .status-badge{max-width:105px}#native-update-card .policy-buttons .button{flex:0 1 auto}}

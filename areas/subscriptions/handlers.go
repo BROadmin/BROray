@@ -163,6 +163,12 @@ func (s *svc) create(op *compat.Operation, release compat.Release, b map[string]
 	if e := validateBody(b); e != nil {
 		return nil, false, e
 	}
+	if _, exists := b[profileObserverChoiceField]; exists {
+		return nil, false, fail("PROFILE_OBSERVER_SELECTION_STALE", "Выбор наблюдателя доступен после проверки подписки.")
+	}
+	if has(b, profileImportChoiceField) || has(b, profileImportModeField) && b[profileImportModeField] != profileImportModeReview {
+		return nil, false, fail("PROFILE_IMPORT_MODE_STALE", "Выбор способа импорта доступен после проверки подписки.")
+	}
 	textOrEmpty := func(k string) string {
 		if !truthy(b[k]) {
 			return ""
@@ -206,6 +212,9 @@ func (s *svc) create(op *compat.Operation, release compat.Release, b map[string]
 		"sendDeviceInfo": b["sendDeviceInfo"] == true, "fetchJSON": b["fetchJSON"] == true, "fetchClash": b["fetchClash"] == true, "enabled": enabled, "autoUpdateEnabled": auto, "updateIntervalMinutes": interval,
 		"lastUpdateStatus": "never", "lastUpdatedAt": nil, "lastUpdatedEpoch": nil, "lastError": nil, "serversReceived": 0,
 		"lastUpdateResult": nil, "createdAt": compat.Stamp(t), "updatedAt": compat.Stamp(t)}
+	if b[profileImportModeField] == profileImportModeReview {
+		rec[profileImportModeField] = profileImportModeReview
+	}
 	if at, _ := b[profileApplyTimeField].(string); at != "" {
 		rec[profileApplyTimeField], rec[profileApplyScheduleRevisionField] = at, compat.RandHex(16)
 	}
@@ -233,6 +242,9 @@ func (s *svc) updateSettings(id string, b map[string]any) (any, error) {
 	}
 	if e := validateBody(b); e != nil {
 		return nil, e
+	}
+	if has(b, profileImportModeField) {
+		return nil, fail("PROFILE_IMPORT_MODE_STALE", "Проверьте подписку повторно и выберите способ импорта.")
 	}
 	if !exists(s.recPath(id)) {
 		return nil, errNotFound
@@ -278,6 +290,27 @@ func (s *svc) updateSettings(id string, b map[string]any) (any, error) {
 	if e != nil {
 		return nil, e
 	}
+	var observerKey string
+	var observer observerSelection
+	var mode string
+	if raw, exists := b[profileImportChoiceField]; exists {
+		if url != old["url"] || has(b, profileObserverChoiceField) {
+			return nil, fail("PROFILE_IMPORT_MODE_STALE", "Проверьте подписку повторно и выберите способ импорта.")
+		}
+		mode, e = confirmedProfileImportMode(old, raw)
+		if e != nil {
+			return nil, e
+		}
+	}
+	if raw, exists := b[profileObserverChoiceField]; exists {
+		if url != old["url"] {
+			return nil, fail("PROFILE_OBSERVER_SELECTION_STALE", "Выбор наблюдателя относится к прежнему адресу подписки.")
+		}
+		observerKey, observer, e = confirmedObserverChoice(old, raw)
+		if e != nil {
+			return nil, e
+		}
+	}
 	if shellValue(pick("enabled")) != shellValue(old["enabled"]) {
 		if err := s.setEnabled(id, enabled); err != nil {
 			return nil, err
@@ -289,6 +322,29 @@ func (s *svc) updateSettings(id string, b map[string]any) (any, error) {
 	if u, isStr := old["url"].(string); !isStr || u != url {
 		delete(rec, "providerMetadata")
 		delete(rec, "alternateExports")
+		delete(rec, profileObserverSelectionsField)
+		if has(rec, profileImportModeField) {
+			rec[profileImportModeField] = profileImportModeReview
+		}
+		if result, ok := rec["lastUpdateResult"].(map[string]any); ok {
+			result = clone(result)
+			delete(result, "observerChoices")
+			delete(result, profileImportRevisionField)
+			rec["lastUpdateResult"] = result
+		}
+	}
+	if mode != "" {
+		rec[profileImportModeField] = mode
+		result, _ := old["lastUpdateResult"].(map[string]any)
+		result = clone(result)
+		result[profileImportRevisionField] = compat.RandHex(16)
+		if mode == profileImportModeServers {
+			delete(result, "observerChoices")
+		}
+		rec["lastUpdateResult"] = result
+	}
+	if observerKey != "" {
+		recordObserverChoice(rec, observerKey, observer)
 	}
 	rec["name"], rec["httpUserAgent"], rec["sendDeviceInfo"], rec["url"] = name, ua, sendDevice, url
 	rec["enabled"], rec["autoUpdateEnabled"], rec["updateIntervalMinutes"] = enabled, auto, interval

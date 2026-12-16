@@ -1,0 +1,546 @@
+.page-servers .servers-page {
+    gap: 14px;
+}
+
+.page-servers .servers-page-heading {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+}
+
+.page-servers .servers-page-heading h1 {
+    margin: 0;
+    font-size: clamp(24px, 3vw, 32px);
+}
+
+.page-servers .servers-live-status {
+    align-self: flex-start;
+    min-width: 0;
+    max-width: 55%;
+    text-align: right;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.page-servers .servers-overview,
+.page-servers .server-active-card {
+    gap: 12px;
+}
+
+.page-servers .server-active-card {
+    padding: 17px 18px;
+}
+
+.page-servers .server-active-top {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 12px;
+}
+
+.page-servers .server-active-copy .server-card-label {
+    margin-top: 0;
+    font-size: 13px;
+    letter-spacing: normal;
+    line-height: 1.3;
+    text-transform: none;
+}
+
+.page-servers .server-active-copy h2 {
+    font-size: clamp(18px, 2.4vw, 23px);
+}
+
+.page-servers .server-active-copy #active-server-description {
+    margin-top: 5px;
+    font-size: 13px;
+    line-height: 1.35;
+}
+
+.page-servers .server-active-overview,
+.page-servers .server-active-meta,
+.page-servers .server-active-details {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+}
+
+.page-servers .server-active-overview {
+    margin-top: 7px;
+}
+
+.page-servers .server-active-overview .server-card-tags {
+    margin: 0;
+}
+
+.page-servers .server-active-overview .server-tag {
+    min-height: 22px;
+    padding: 2px 6px;
+}
+
+.page-servers .server-active-meta {
+    border: 0;
+    overflow: visible;
+}
+
+.page-servers .server-active-details {
+    border-top: 1px solid var(--ui-divider);
+    padding-top: 10px;
+}
+
+.page-servers .server-active-details[hidden] {
+    display: none;
+}
+
+.page-servers :is(.server-active-meta, .server-active-details) .server-detail-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 6px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+
+.page-servers :is(.server-active-meta, .server-active-details) .server-detail-value {
+    margin: 0;
+    font-size: 13px;
+}
+
+.page-servers .server-active-indicators {
+    display: grid;
+    justify-items: end;
+    gap: 8px;
+}
+
+.page-servers .server-active-indicators .status-badge {
+    justify-self: end;
+    min-width: 0;
+    max-width: min(10rem, 40vw);
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.page-servers .server-active-actions,
+.page-servers .servers-list-section .servers-section-actions,
+.page-servers .server-form-actions {
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.page-servers .server-active-actions .button {
+    min-height: 38px;
+    padding: 6px 10px;
+    font-size: 13px;
+}
+
+.page-servers .servers-overview-metrics {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    gap: 12px;
+}
+
+.page-servers :is(.server-statistics, .server-automation-status) {
+    display: grid;
+    align-content: start;
+    gap: 6px;
+    min-width: 0;
+    padding: 12px 14px;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius-md);
+    background: var(--ui-surface-raised);
+}
+
+.page-servers .servers-overview-metrics h2 {
+    margin: 0;
+    font-size: 15px;
+    overflow-wrap: anywhere;
+}
+
+.page-servers :is(.server-statistics-values, .server-statistics-group) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    font-size: 13px;
+}
+
+.page-servers .server-statistics-group {
+    color: var(--ui-text-secondary);
+}
+
+.page-servers .server-statistics-group strong {
+    color: var(--ui-text);
+    font-variant-numeric: tabular-nums;
+}
+
+.page-servers .server-automation-status {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+}
+
+.page-servers .server-automation-status .status-badge {
+    justify-self: end;
+    min-width: 0;
+    max-width: min(11rem, 45vw);
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.page-servers #servers-selection-rule {
+    grid-column: 1 / -1;
+    margin: 0;
+    color: var(--ui-text-secondary);
+    font-size: 13px;
+}
+
+.page-servers .servers-import-section > .servers-section-heading {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px 12px;
+}
+
+.page-servers .servers-import-section > .servers-section-heading > .button {
+    justify-self: end;
+    max-width: 100%;
+}
+
+.page-servers .servers-disclosure-summary > .status-badge {
+    align-self: start;
+    justify-self: end;
+}
+
+.page-servers .server-bulk-actions {
+    margin-top: 12px;
+}
+
+.page-servers .server-bulk-actions .button {
+    width: auto;
+    max-width: 100%;
+    flex: 0 1 auto;
+}
+
+#servers-list .server-card {
+    gap: 12px;
+    padding: 14px 16px;
+}
+
+#servers-list .server-card-header {
+    gap: 10px 16px;
+}
+
+#servers-list .server-card-identity {
+    display: block;
+}
+
+#servers-list .server-card-title-row {
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: flex-start;
+    gap: 8px;
+}
+
+#servers-list .server-card-title {
+    align-self: center;
+    font-size: 16px;
+}
+
+#servers-list .server-node-number {
+    flex: none;
+    min-width: 1.8rem;
+    padding: 2px 6px;
+    background: var(--ui-surface-muted);
+    border: 1px solid var(--ui-divider);
+    border-radius: 6px;
+    color: var(--ui-text-secondary);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    text-align: center;
+}
+
+#servers-list .server-card-overview {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px 10px;
+    margin-top: 6px;
+}
+
+#servers-list .server-card-tags {
+    gap: 5px;
+}
+
+#servers-list .server-tag {
+    min-height: 22px;
+    border-radius: 5px;
+    padding: 2px 6px;
+}
+
+#servers-list .server-card-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px 10px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+}
+
+#servers-list .server-card-metrics .server-detail-item {
+    border-radius: 0;
+}
+
+#servers-list :is(.server-card-metrics, .server-details-metrics) .server-detail-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 6px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    overflow-wrap: anywhere;
+}
+
+#servers-list .server-card-controls {
+    display: grid;
+    justify-items: end;
+    gap: 8px;
+    min-width: 0;
+}
+
+#servers-list .server-card-quality {
+    max-width: 100%;
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+#servers-list .server-card-actions {
+    justify-content: flex-end;
+    gap: 6px;
+}
+
+#servers-list .server-card-actions .button {
+    flex: 0 1 auto;
+    width: auto;
+    min-height: 38px;
+    padding: 6px 10px;
+}
+
+#servers-list .server-details-overview {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+    gap: 12px;
+    align-items: start;
+}
+
+#servers-list .server-details-source,
+#servers-list .server-details-metrics {
+    min-width: 0;
+}
+
+#servers-list .server-details-source select {
+    max-width: 100%;
+}
+
+#servers-list .server-details-source {
+    max-width: 24rem;
+}
+
+#servers-list .server-details-content,
+#servers-list .server-details-metrics {
+    display: grid;
+    gap: 6px;
+}
+
+#servers-list .server-details-content {
+    gap: 12px;
+}
+
+#servers-list .server-connection-parameters > .server-details-grid {
+    margin: 0 12px 12px;
+}
+
+#servers-list .server-details-footer:empty {
+    display: none;
+}
+
+#servers-list .server-details-status {
+    margin: 0;
+    color: var(--ui-text-secondary);
+}
+
+@media (max-width: 820px) {
+    .page-servers .servers-page {
+        gap: 18px;
+    }
+
+    .page-servers .servers-overview-metrics {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .page-servers .server-active-copy,
+    .page-servers .server-active-indicators {
+        display: contents;
+    }
+
+    .page-servers .server-active-title {
+        grid-column: 1;
+        grid-row: 1;
+    }
+
+    .page-servers .server-active-indicators .status-badge {
+        grid-column: 2;
+        grid-row: 1;
+        align-self: start;
+        justify-self: end;
+    }
+
+    .page-servers :is(#active-server-description, .server-active-overview, .server-active-actions) {
+        grid-column: 1 / -1;
+    }
+
+    .page-servers .server-active-actions .button,
+    .page-servers .servers-list-section .servers-section-actions .button,
+    .page-servers .server-form-actions .button,
+    #servers-list .server-card-actions .button,
+    #toggle-import {
+        width: auto;
+        flex: 0 1 auto;
+        min-height: 44px;
+    }
+
+    .page-servers .servers-list-section .servers-section-actions select {
+        min-height: 44px;
+    }
+
+    .page-servers .server-active-actions .button {
+        padding-inline: 8px;
+        gap: 5px;
+    }
+
+    .page-servers .server-active-actions .button:not([data-server-icon-action]) > .ui-icon {
+        display: none;
+    }
+
+    #servers-list .server-card {
+        padding: 12px;
+    }
+
+    #servers-list .server-card-header {
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 5px 8px;
+    }
+
+    #servers-list .server-card-identity,
+    #servers-list .server-card-controls {
+        display: contents;
+    }
+
+    #servers-list .server-card-quality {
+        grid-column: 2;
+        grid-row: 1;
+        justify-self: end;
+        max-width: min(9rem, 40vw);
+    }
+
+    #servers-list .server-card-title {
+        font-size: 14px;
+        line-height: 1.3;
+    }
+
+    #servers-list .server-card-address {
+        margin-top: 2px;
+        line-height: 1.35;
+    }
+
+    #servers-list .server-card-overview {
+        margin-top: 2px;
+    }
+
+    #servers-list .server-card-actions {
+        grid-column: 1 / -1;
+    }
+
+    #servers-list .server-card-actions .button {
+        gap: 5px;
+        padding-inline: 8px;
+        font-size: 13px;
+    }
+
+    #servers-list .server-card-actions .button:not([data-server-icon-action]) > .ui-icon {
+        display: none;
+    }
+
+    #servers-list .server-details-danger .button {
+        align-self: flex-end;
+    }
+}
+
+.page-servers .server-active-actions [data-server-icon-action],
+.page-servers .servers-list-section .servers-section-actions [data-server-icon-action],
+#servers-list .server-card-actions [data-server-icon-action] {
+    position: relative;
+    flex: 0 0 44px;
+    width: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+}
+
+.page-servers [data-server-icon-action][aria-expanded="true"] {
+    background: var(--ui-surface-muted);
+    border-color: currentColor;
+}
+
+.page-servers [data-server-icon-action][aria-busy="true"] > .ui-icon {
+    visibility: hidden;
+}
+
+.page-servers [data-server-icon-action][aria-busy="true"]::after {
+    position: absolute;
+    width: 16px;
+    height: 16px;
+    border: 2px solid var(--ui-spinner-track);
+    border-top-color: currentColor;
+    border-radius: 50%;
+    animation: ui-spin 720ms linear infinite;
+    content: "";
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .page-servers [data-server-icon-action][aria-busy="true"]::after {
+        animation: none;
+    }
+}
+
+@media (max-width: 640px) {
+    .page-servers .servers-import-section > .servers-section-heading {
+        grid-template-columns: auto minmax(0, 1fr);
+    }
+
+    .page-servers .servers-import-section > .servers-section-heading > .button {
+        grid-column: 2;
+    }
+
+    .page-servers .servers-disclosure-summary > .status-badge {
+        grid-column: 2;
+        grid-row: 1;
+    }
+
+    .page-servers .servers-disclosure-summary > .servers-disclosure-copy {
+        grid-column: 1 / -1;
+        grid-row: 2;
+    }
+}
+.page-servers .server-import-observer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+}
+
+.page-servers .server-import-observer select {
+    width: 100%;
+    min-width: 0;
+}

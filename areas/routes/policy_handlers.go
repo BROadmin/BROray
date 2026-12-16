@@ -18,6 +18,7 @@ import (
 )
 
 func registerPolicyHandlers() {
+	cgi.Register("/api/routes/native-domain-update.cgi", wrap(hNativeDomainUpdate), cgi.Methods(http.MethodGet, http.MethodPost), cgi.Limit(4096))
 	cgi.Register("/api/routes/premium-domain.cgi", wrap(hPremiumDomain), cgi.Methods(http.MethodGet, http.MethodPost), cgi.Limit(1024))
 	cgi.Register("/api/routes/premium-ip.cgi", wrap(hPremiumIP), cgi.Methods(http.MethodGet, http.MethodPost), cgi.Limit(1024))
 	cgi.Register("/api/routes/native-dns-draft.cgi", wrap(hNativeDNSDraft), cgi.Methods(http.MethodPost), cgi.Limit(2<<20))

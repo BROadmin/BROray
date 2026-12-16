@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru" data-build-id="WebUI-3.5.9-c5">
+<html lang="ru" data-build-id="WebUI-3.5.13">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -12,12 +12,13 @@
     <link rel="icon" type="image/png" sizes="16x16" href="/assets/images/branding/favicon-16.png?v=WebUI-3.5.9-c5">
     <link rel="apple-touch-icon" sizes="180x180" href="/assets/images/branding/apple-touch-icon.png?v=WebUI-3.5.9-c5">
     <link rel="manifest" href="/manifest.json?v=WebUI-3.5.9-c5">
-    <link rel="stylesheet" href="/assets/css/allpage.css?v=fab0922f3964d0ac">
+    <link rel="stylesheet" href="/assets/css/allpage.css?v=37165dfd5922f3b5">
     <script src="/assets/js/theme-init.js?v=WebUI-3.5.9-c5"></script>
     <link rel="stylesheet" href="/assets/css/action-feedback.css?v=WebUI-3.5.9-c5">
-<link rel="stylesheet" href="/assets/css/routing-policy.css?v=0ceffc2a7a254c37">
+<link rel="stylesheet" href="/assets/css/routing-policy.css?v=5af37419310c9f59">
+    <link rel="stylesheet" href="/assets/css/approved-layout.css?v=e230bdfb5f6d20e6">
 </head>
-<body class="app-body page-routes page-routes-domains" data-page="routes-domains" data-webui-build="WebUI-3.5.9-c5">
+<body class="app-body page-routes page-routes-domains" data-page="routes-domains" data-webui-build="WebUI-3.5.13">
     <div id="app" class="app-layout" hidden>
         <aside id="sidebar" class="sidebar" aria-label="Основная навигация">
             <div class="sidebar-header">
@@ -102,9 +103,40 @@
                 </div>
             </header>
 <main class="workspace-content policy-page"><section class="page-heading" aria-labelledby="policy-title"><div><span class="eyebrow">Маршрутизация</span><h1 id="policy-title">По доменам и IP</h1><p>Выбранные сайты и IP-адреса — через VPN BROray.</p></div><span id="policy-status" class="status-badge status-loading" role="status">Загрузка…</span></section>
-<div class="policy-feedback" role="status"><p id="policy-message">Получение сохранённых правил…</p><button id="policy-refresh" class="button button-secondary" type="button">Обновить данные</button></div><section class="ui-card policy-card" aria-labelledby="presets-title"><h2 id="presets-title">Готовые домены и IP</h2><p id="native-domain-hint" class="policy-hint">Получение доменных наборов…</p><div id="policy-presets" class="policy-two-columns"></div></section>
-<section class="ui-card policy-card" aria-labelledby="own-title"><div class="policy-card-heading"><h2 id="own-title">Свои списки</h2><div class="policy-buttons"><button id="policy-add" class="button button-primary" type="button">Добавить список</button><button id="policy-import" class="button button-secondary" type="button">Импорт</button><input id="policy-file" type="file" accept=".txt,.list,.conf,text/plain" hidden></div></div>
-<form id="policy-editor" class="policy-editor" hidden><h3 id="policy-editor-title">Новый список</h3><label for="policy-name">Название</label><input id="policy-name" maxlength="128" required autocomplete="off"><label for="policy-domains">Домены, IPv4 и IPv6</label><textarea id="policy-domains" rows="8" spellcheck="false" required placeholder="example.com&#10;1.1.1.1&#10;2606:4700:4700::1111"></textarea><p class="policy-hint">Одна запись на строку. Обычный домен включает поддомены. В смешанном списке допускается до 4096 записей.</p><p id="policy-editor-error" class="policy-error" role="alert"></p><div class="policy-buttons"><button id="policy-save" class="button button-primary" type="submit">Сохранить список</button><button id="policy-cancel" class="button button-secondary" type="button">Отмена</button></div></form>
+<div class="policy-feedback" role="status"><p id="policy-message">Получение сохранённых правил…</p><button id="policy-refresh" class="button approved-action-icon button-secondary" type="button" data-icon="refresh-clockwise" title="Обновить данные">Обновить данные</button></div>
+<section class="ui-card policy-card" aria-labelledby="native-update-title" id="native-update-card">
+    <div class="policy-card-heading">
+        <h2 id="native-update-title">Обновление готовых списков</h2>
+        <span id="native-update-state" class="status-badge status-loading">Проверяется</span>
+    </div>
+    <form id="native-update-settings" class="policy-update">
+        <label class="policy-field"><span>Проверять изменения</span>
+            <select id="native-update-interval" disabled>
+                <option value="0">По кнопке</option>
+                <option value="6">Каждые 6 часов</option>
+                <option value="12">Каждые 12 часов</option>
+                <option value="24">Раз в сутки</option>
+                <option value="168">Раз в неделю</option>
+            </select>
+        </label>
+        <label class="policy-switch">
+            <input id="native-update-auto" type="checkbox" role="switch" disabled aria-label="Автоматически применять обновления">
+            <span aria-hidden="true"></span>
+        </label>
+        <label class="policy-hint" for="native-update-auto">Применять автоматически</label>
+        <div class="policy-buttons">
+            <button id="native-update-save" type="submit" class="button button-secondary" data-icon="save" disabled>Сохранить</button>
+            <button id="native-update-check" type="button" class="button button-primary" data-icon="route-check" disabled>Проверить сейчас</button>
+        </div>
+    </form>
+    <p id="native-update-timing" class="policy-hint">Получение расписания…</p>
+    <p id="native-update-message" class="policy-hint" role="status"></p>
+    <button id="native-update-recover" type="button" class="button button-warning" data-icon="route-restore" hidden>Восстановить рабочий список</button>
+    <div id="native-update-candidates" class="policy-two-columns"></div>
+</section>
+<section class="ui-card policy-card" aria-labelledby="presets-title"><h2 id="presets-title">Готовые домены и IP</h2><p id="native-domain-hint" class="policy-hint">Получение доменных наборов…</p><div id="policy-presets" class="policy-two-columns"></div></section>
+<section class="ui-card policy-card" aria-labelledby="own-title"><div class="policy-card-heading"><h2 id="own-title">Свои списки</h2><div class="policy-buttons"><button id="policy-add" class="button approved-action-icon button-primary" type="button" data-icon="add" aria-label="Добавить список" title="Добавить список"></button><button id="policy-import" class="button approved-action-icon button-secondary" type="button" data-icon="download" title="Импорт">Импорт</button><input id="policy-file" type="file" accept=".txt,.list,.conf,text/plain" hidden></div></div>
+<form id="policy-editor" class="policy-editor" hidden><h3 id="policy-editor-title">Новый список</h3><label for="policy-name">Название</label><input id="policy-name" maxlength="128" required autocomplete="off"><label for="policy-domains">Домены, IPv4 и IPv6</label><textarea id="policy-domains" rows="8" spellcheck="false" required placeholder="example.com&#10;1.1.1.1&#10;2606:4700:4700::1111"></textarea><p class="policy-hint">Одна запись на строку. Обычный домен включает поддомены. В смешанном списке допускается до 4096 записей.</p><p id="policy-editor-error" class="policy-error" role="alert"></p><div class="policy-buttons"><button id="policy-save" class="button button-primary" type="submit" data-icon="save">Сохранить список</button><button id="policy-cancel" class="button button-secondary" type="button">Отмена</button></div></form>
 <div id="policy-own" class="policy-two-columns"></div></section>
 <dialog id="policy-domain-dialog" class="policy-domain-dialog" aria-labelledby="policy-domain-dialog-title">
     <div class="policy-domain-dialog-heading">
@@ -165,14 +197,15 @@
         </section>
     </div>
 
-    <script src="/assets/js/common.js?v=69def534b9e7b996"></script>
+    <script src="/assets/js/common.js?v=bc9731f3533f9c91"></script>
     <script src="/assets/js/action-feedback.js?v=WebUI-3.5.9-c5"></script>
-    <script src="/assets/js/icons.js?v=WebUI-3.5.9-c5"></script>
-    <script src="/assets/js/app-shell.js?v=e4d7f761b4ceb5f0"></script>
+    <script src="/assets/js/icons.js?v=WebUI-3.5.9-c5&amp;content=108d71e59c427a59"></script>
+    <script src="/assets/js/app-shell.js?v=5ecea8a268a00897"></script>
     <script src="/assets/js/theme.js?v=WebUI-3.5.9-c5"></script>
-    <script src="/assets/js/dialogs.js?v=WebUI-3.5.9-c5"></script>
+    <script src="/assets/js/dialogs.js?v=7dcbe6418fdafe70"></script>
     <script src="/assets/js/routing-policy-client.js?v=c9f6ba43b65d6591"></script>
     <script src="/assets/js/route-card.js?v=92df7ca6f443d778"></script>
-    <script src="/assets/js/routing-policy-page.js?v=74b8ada7aedab483"></script>
+    <script src="/assets/js/routing-policy-page.js?v=79ccdcb9ebfe140d"></script>
+    <script src="/assets/js/native-domain-update.js?v=fdc0b282d69e5023"></script>
 </body>
 </html>

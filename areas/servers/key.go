@@ -3,6 +3,7 @@ package servers
 import (
 	"encoding/json"
 
+	"github.com/BROadmin/broray/internal/clashimport"
 	"github.com/BROadmin/broray/internal/compat"
 	"github.com/BROadmin/broray/internal/xrayid"
 )
@@ -17,6 +18,9 @@ func lower(v any) any {
 // importKeyObject is the object of broray_server_subscription_import_key
 // (server-subscription-service.sh:66-102).
 func importKeyObject(s Record) map[string]any {
+	if s["protocol"] == BalancedProfileProtocol {
+		return map[string]any{"balancedProfile": s["balancedProfile"]}
+	}
 	if has(s, "importProfile") {
 		return unavailableProfileIdentity(s)
 	}
@@ -179,6 +183,12 @@ func RotationKey(rec Record) (string, error) {
 // a subscription server id across credential rotation.
 func ContinuityKey(rec Record) (string, error) {
 	s := normalize(rec)
+	if s["protocol"] == BalancedProfileProtocol {
+		if name := asString(get(s, "balancedProfile", "remarks")); name != "" {
+			return compat.CanonicalSHA256(map[string]any{"balancedProfileName": name})
+		}
+		return CanonicalKey(s)
+	}
 	if has(s, "importProfile") {
 		// An unmapped endpoint may have credentials which also select its
 		// destination. Keep exact private identity until that mapping is known.
@@ -214,15 +224,29 @@ func ContinuityKey(rec Record) (string, error) {
 	if s["protocol"] == "amneziawg" || s["protocol"] == "wireguard" {
 		return compat.CanonicalSHA256(map[string]any{"protocol": s["protocol"], "address": lower(s["address"]), "port": s["port"]})
 	}
+	serviceName := asString(alt(get(s, "grpc", "serviceName"), get(s, "transport", "serviceName"), ""))
+	if (s["protocol"] == "vless" || s["protocol"] == "vmess") && s["network"] == "grpc" && s["sourceFormat"] == "clash-yaml" {
+		if name, ok := clashimport.MihomoGRPCServiceName(serviceName); ok {
+			serviceName = name
+		}
+	}
+	host := alt(get(s, "transport", "host"), get(s, "grpc", "authority"), get(s, "ws", "host"), get(s, "httpupgrade", "host"), "")
+	mihomoDefaultHost := (s["protocol"] == "vless" || s["protocol"] == "vmess") &&
+		(s["network"] == "httpupgrade" || s["network"] == "ws")
+	if host == "" && mihomoDefaultHost && s["security"] == "tls" && s["sourceFormat"] == "clash-yaml" {
+		// Earlier imports omitted Mihomo's default HTTP authority. A refresh
+		// that materializes the server address still refers to the same node.
+		host = alt(s["address"], "")
+	}
 	return compat.CanonicalSHA256(map[string]any{
 		"protocol":    alt(s["protocol"], ""),
 		"address":     lower(alt(s["address"], "")),
 		"port":        alt(s["port"], json.Number("0")),
 		"network":     alt(s["network"], get(s, "transport", "type"), ""),
 		"security":    alt(s["security"], "none"),
-		"host":        alt(get(s, "transport", "host"), get(s, "grpc", "authority"), get(s, "ws", "host"), get(s, "httpupgrade", "host"), ""),
+		"host":        host,
 		"path":        alt(get(s, "xhttp", "path"), get(s, "ws", "path"), get(s, "httpupgrade", "path"), get(s, "transport", "path"), ""),
-		"serviceName": alt(get(s, "grpc", "serviceName"), get(s, "transport", "serviceName"), ""),
+		"serviceName": serviceName,
 		"mode":        alt(get(s, "xhttp", "mode"), get(s, "transport", "mode"), ""),
 	})
 }

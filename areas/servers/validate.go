@@ -1075,6 +1075,10 @@ func validate(rec Record, label string) *ParseError {
 	if err := validateDPIRecord(rec); err != nil {
 		return err
 	}
+	if rec["protocol"] == BalancedProfileProtocol || has(rec, "balancedProfile") {
+		_, err := validateBalancedProfile(rec)
+		return err
+	}
 	if has(rec, "importProfile") {
 		return validateUnavailableProfile(rec)
 	}

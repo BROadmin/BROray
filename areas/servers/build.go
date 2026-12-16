@@ -326,9 +326,22 @@ func saveHysteria2(link, id string, source map[string]any, p *parsed) (Record, *
 	if p.sni == "" {
 		return nil, die("для Hysteria2 не указан SNI")
 	}
-	fm, ok := decodeJSON(p.finalMask)
-	if !ok || !isObject(fm) {
+	fm, ok := decodeObject([]byte(p.finalMask))
+	if !ok {
 		return nil, die("Hysteria2 final mask имеет неправильный формат")
+	}
+	obfs, obfsPassword := p.obfs, p.obfsPassword
+	if p.geckoPacketSize != "" {
+		types, ok := udpTypes(fm)
+		if !ok || !maskValid(fm) || in("salamander", types...) {
+			return nil, die("неправильный или конфликтующий Hysteria2 final mask для Gecko")
+		}
+		masks, _ := fm["udp"].([]any)
+		gecko := map[string]any{"type": "salamander", "settings": map[string]any{
+			"password": obfsPassword, "packetSize": p.geckoPacketSize,
+		}}
+		fm["udp"] = append([]any{gecko}, masks...)
+		obfs, obfsPassword = "", ""
 	}
 	rec := base(link, id, source, p, port)
 	rec["auth"] = p.auth
@@ -339,7 +352,7 @@ func saveHysteria2(link, id string, source map[string]any, p *parsed) (Record, *
 		tls["pinnedPeerCertSha256"] = p.pin
 	}
 	rec["tls"] = tls
-	rec["hysteria"] = map[string]any{"version": 2, "ports": p.hy2Ports, "obfs": p.obfs, "obfsPassword": p.obfsPassword,
+	rec["hysteria"] = map[string]any{"version": 2, "ports": p.hy2Ports, "obfs": obfs, "obfsPassword": obfsPassword,
 		"upMbps": p.upMbps, "downMbps": p.downMbps, "finalMask": fm}
 	if p.hy2Timeout != "" {
 		rec["hysteria"].(map[string]any)["udpIdleTimeout"] = jqNumber(p.hy2Timeout)

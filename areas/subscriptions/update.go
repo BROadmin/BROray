@@ -86,21 +86,23 @@ func (s *svc) runParse(ctx context.Context, rec map[string]any, p *prepared, pro
 	done := make(chan result, 1)
 	id, _ := rec["id"].(string)
 	enabled := rec["enabled"] == true
+	selections, _ := readObserverSelections(rec[profileObserverSelectionsField])
+	mode, _ := rec[profileImportModeField].(string)
 	md := p.md
 	body := p.body
 	docs := p.documents
 	go func() {
 		if len(docs) > 0 {
-			st, err := stageDocuments(id, docs, md, enabled, progress)
+			st, err := stageDocumentsWithProfileChoices(id, docs, md, enabled, progress, selections, mode)
 			done <- result{st, err}
 			return
 		}
-		ex, err := extractNodes(body, md)
+		ex, err := extractNodesWithMode(body, md, mode)
 		if err != nil {
 			done <- result{nil, err}
 			return
 		}
-		st, serr := stageNodes(id, ex, enabled, progress)
+		st, serr := stageNodesWithProfileChoices(id, ex, enabled, progress, selections, "primary", mode)
 		done <- result{st, serr}
 	}()
 	timer := time.NewTimer(parseTimeout)
@@ -151,9 +153,21 @@ func (s *svc) saveFailed(id, code, message, trigger string, started time.Time, p
 			}
 		}
 	}
-	rec["lastUpdateResult"] = map[string]any{"received": received, "parsed": parsed, "accepted": accepted, "rejected": rejected, "added": 0, "updated": 0,
+	result := map[string]any{"received": received, "parsed": parsed, "accepted": accepted, "rejected": rejected, "added": 0, "updated": 0,
 		"unchanged": 0, "removed": 0, "warnings": warnings, "durationMs": (t.Unix() - started.Unix()) * 1000, "trigger": trigger,
 		"errorCode": code, "activeServerImpact": impact}
+	if code == profileObserverRequiredCode && prep.Stage != nil && len(prep.Stage.ObserverChoices) > 0 {
+		result["observerChoices"] = prep.Stage.ObserverChoices
+	}
+	offerProfileImportMode(result, prep.Stage)
+	if !has(result, profileImportRevisionField) {
+		if previous, ok := rec["lastUpdateResult"].(map[string]any); ok {
+			if revision, ok := previous[profileImportRevisionField].(string); ok {
+				result[profileImportRevisionField] = revision
+			}
+		}
+	}
+	rec["lastUpdateResult"] = result
 	setSchedule(rec, t)
 	rec["updatedAt"] = compat.Stamp(t)
 	_ = s.writeRecord(rec)
@@ -229,8 +243,9 @@ func (s *svc) update(ctx context.Context, op *compat.Operation, id, trigger stri
 	op.SetCancelability("protected")
 	op.Phase("committing")
 	_, _, _, rejected := prep.counts()
+	partialInput := rejected > 0 || prep.Stage != nil && prep.Stage.KeepPreviousOnRefresh
 	policy := "replace"
-	if rejected > 0 {
+	if partialInput {
 		policy = "retain-unmatched"
 	}
 	failCode, failMsg := "", ""
@@ -266,7 +281,7 @@ func (s *svc) update(ctx context.Context, op *compat.Operation, id, trigger stri
 	finished := now()
 	received, parsed, accepted, rejected := prep.counts()
 	status := "success"
-	if rejected > 0 || res.Ambiguous > 0 {
+	if partialInput || res.Ambiguous > 0 {
 		status = "partial"
 	}
 	warnings := []any{}
@@ -290,6 +305,7 @@ func (s *svc) update(ctx context.Context, op *compat.Operation, id, trigger stri
 		result["reserveImpact"] = res.ReserveImpact
 		result["reserveMissing"] = res.ReserveMissing
 	}
+	offerProfileImportMode(result, prep.Stage)
 	cur, _, err := s.readRecord(id)
 	if err != nil {
 		return fail("PERSISTENCE_ERROR", "Не удалось сохранить состояние подписки.")

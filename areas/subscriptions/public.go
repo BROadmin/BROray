@@ -73,6 +73,7 @@ func (s *svc) effectiveStatus(rec map[string]any) effective {
 // public is broray_subscription_public_file.
 func (s *svc) public(rec map[string]any, includeURL bool, live []srvFile) map[string]any {
 	out := clone(rec)
+	delete(out, profileObserverSelectionsField)
 	id := jqRaw(rec["id"])
 	count := 0
 	if validID(id) == nil {

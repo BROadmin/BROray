@@ -98,16 +98,24 @@ func pendingProfileDigest(s string) bool {
 const pendingSourceRevisionField = "pendingProfileSourceRevision"
 
 type pendingSourceInputs struct {
-	Fetch      fetchInput
-	Enabled    bool
-	FetchJSON  bool
-	FetchClash bool
+	Fetch                fetchInput
+	Enabled              bool
+	FetchJSON            bool
+	FetchClash           bool
+	ObserverSelectionSHA string `json:",omitempty"`
+	ProfileImportMode    string `json:",omitempty"`
 }
 
 func pendingInputsOf(record map[string]any) pendingSourceInputs {
+	var observers string
+	if choices, _ := record[profileObserverSelectionsField].(map[string]any); len(choices) > 0 {
+		observers, _ = compat.CanonicalSHA256(choices)
+	}
+	mode, _ := record[profileImportModeField].(string)
 	return pendingSourceInputs{
 		Fetch: inputOf(record), Enabled: record["enabled"] == true,
 		FetchJSON: record["fetchJSON"] == true, FetchClash: record["fetchClash"] == true,
+		ObserverSelectionSHA: observers, ProfileImportMode: mode,
 	}
 }
 

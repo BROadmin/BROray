@@ -4,7 +4,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const vm=require('node:vm');
 function load(apiRequest){
- function element(tag){return {tag,children:[],textContent:'',innerHTML:'',appendChild(n){this.children.push(n);},setAttribute(){}};}
+ function element(tag){return {tag,children:[],textContent:'',innerHTML:'',appendChild(n){this.children.push(n);},setAttribute(){},addEventListener(){}};}
  const root=element('section');
  const document={readyState:'loading',addEventListener(){},querySelector(){return null;},getElementById(id){return id==='server-import-preflight'?root:null;},createElement:element};
  const window={setTimeout(fn){fn();}};
@@ -33,6 +33,57 @@ test('native JSON stays one private input and explains the required core before 
  const text=all(ui.root).map(n=>n.textContent).join('\n');
  assert.match(text,/26\.11\.9/);assert.doesNotMatch(text,/Только сохранение|synthetic-private/);
  await ui.importNext(0);assert.equal(items[0].importState,'imported');assert.ok(calls.every(c=>c.uri===raw));
+});
+test('roundRobin stays one private profile with a credential-free preview', async () => {
+ const raw=JSON.stringify({outbounds:[{tag:'vpn-a',password:'synthetic-secret'},{tag:'vpn-b'}],routing:{balancers:[{strategy:{type:'roundRobin'}}]}});
+ const calls=[];
+ const ui=load(async (_url, options) => {
+  calls.push(options.body);
+  return {success:true,data:options.body.preview?{protocol:'xray-profile',name:'Test profile',canonical:'b'.repeat(64),
+   xrayProfile:{strategy:'roundRobin',outboundCount:2,balancerCount:1,ruleCount:3},connectionSupport:{supported:true}}:{imported:true}};
+ });
+ const items=ui.parseInput(raw);
+ assert.equal(items.length,1);
+ await ui.previewItems(items);
+ ui.state.items=items;
+ ui.renderPreview();
+ const text=all(ui.root).map(n=>n.textContent).join('\n');
+ assert.match(text,/Единый профиль Xray/);
+ assert.match(text,/Выходы\n2/);
+ assert.doesNotMatch(text,/synthetic-secret|undefined:undefined|null:null/);
+ await ui.importNext(0);
+ assert.equal(items[0].importState,'imported');
+ assert.deepEqual(calls.map(c=>c.uri),[raw,raw]);
+});
+test('balanced JSON previews both import modes and separately commits only confirmed endpoints', async () => {
+ const raw='{"outbounds":[],"routing":{"balancers":[{}]}}';
+ const calls=[];
+ const ui=load(async (_url,{body})=>{
+  calls.push(body);
+  if (!body.preview) return {imported:true};
+  if (!body.importMode) return {importModeChoices:[
+   {id:'profile',label:'Импортировать профиль с балансировкой'},
+   {id:'servers',label:'Импортировать отдельные серверы',warning:'Балансировка и правила группы не будут применяться.'}
+  ]};
+  return {items:[
+   {importItem:1,protocol:'socks',name:'First',canonical:'a'.repeat(64)},
+   {importItem:2,protocol:'socks',name:'Second',canonical:'b'.repeat(64)}
+  ]};
+ });
+ ui.state.items=await ui.previewItems(ui.parseInput(raw));
+ ui.renderPreview();
+ assert.ok(all(ui.root).some(n=>n.textContent==='Импортировать профиль с балансировкой'));
+ assert.ok(all(ui.root).some(n=>n.textContent==='Импортировать отдельные серверы'));
+ assert.equal(calls.length,1);
+ ui.state.importModes[raw]='servers';
+ ui.state.items=await ui.previewItems(ui.parseInput(raw));
+ ui.renderPreview();
+ assert.ok(all(ui.root).some(n=>n.textContent==='Балансировка и правила группы не будут применяться.'));
+ await ui.importNext(0);
+ assert.deepEqual(calls.map(c=>[c.uri,c.importMode,c.importItem,c.importCanonical]),[
+  [raw,undefined,undefined,undefined],[raw,'servers',undefined,undefined],
+  [raw,'servers',1,'a'.repeat(64)],[raw,'servers',2,'b'.repeat(64)]
+ ]);
 });
 test('Clash YAML reaches preview and save as one exact private document',async()=>{
  for(const raw of ['# synthetic export\r\nproxies:\r\n  - name: Synthetic\r\n    type: vless\r\n    server: edge.example.test\r\n    port: 443\r\n', 'name: Synthetic\ntype: tuic\nserver: edge.example.test\nport: 443\npassword: synthetic-private\n']){

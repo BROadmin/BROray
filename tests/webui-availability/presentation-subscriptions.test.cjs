@@ -33,7 +33,11 @@ function fixture(file,exports){
     window.BROrayUI=ui;
     const context={window,document,BROrayUI:ui,Map,Set,AbortController,fetch:(...a)=>context.fetcher(...a)};
     let code=fs.readFileSync(path.join(__dirname,'../../webui/static/assets/js/',file),'utf8');
-    if(file==='servers.js')code=code.replace(/    bindEvents\(\);\s*initialize\(\);\s*(?=\}\)\(\);)/,'');
+    if(file==='servers.js'){
+        code=code.replace(/    bindEvents\(\);\s*initialize\(\);\s*(?=\}\)\(\);)/,'');
+        const page=fs.readFileSync(path.join(__dirname,'../../webui/static/servers.html'),'utf8');
+        document.getElementById('servers-sort-order').value=page.match(/<select id="servers-sort-order"[^>]*>\s*<option value="([^"]+)"/)[1];
+    }
     if(file==='home.js')code=code.replace(/    initialize\(\);\s*(?=\}\)\(\);)/,'');
     code=code.replace(/\}\)\(\);\s*$/,'window.fixture={'+exports+'};})();');
     vm.runInNewContext(code,context);
@@ -70,6 +74,44 @@ test('configuration warnings appear only after opening server Details',async()=>
     const warnings=card.querySelector('.server-import-warnings');
     assert.ok(warnings,'Details must retain warnings');
     assert.match(warnings.textContent,/configuration-warning-fixture/);
+});
+
+test('connection parameters open independently before DPI, with server removal last',async()=>{
+    const h=serverFixture();
+    const dpi=h.document.createElement('div');
+    dpi.className='server-dpi';
+    h.window.BROrayDPI={create:()=>dpi};
+    let detailCalls=0;
+    h.ui.apiRequest=async()=>{
+        detailCalls++;
+        return {id:'b',address:'server.example.test',port:443,importWarnings:['fixture warning']};
+    };
+    h.f.renderServers(h.f.state.summary.servers);
+    const card=h.document.getElementById('servers-list').children[0];
+    const toggle=card.querySelector('.server-details-toggle');
+    assert.equal(card.querySelector('.server-connection-parameters'),null);
+    toggle.dispatch('click');await tick();
+
+    const sections=card.querySelector('.server-details').children;
+    const parameters=card.querySelector('.server-connection-parameters');
+    const warnings=card.querySelector('.server-import-warnings');
+    assert.equal(sections[0],card.querySelector('.server-details-source'));
+    assert.equal(sections[1],card.querySelector('.server-details-content'));
+    assert.equal(sections[2].querySelector('.server-dpi'),dpi);
+    assert.equal(sections[3].querySelector('.server-details-danger').querySelector('button').disabled,true);
+    assert.equal(parameters.tagName,'DETAILS');
+    assert.equal(parameters.children[0].textContent,'Параметры подключения');
+    assert.equal(parameters.hasAttribute('open'),false);
+    assert.match(parameters.querySelector('.server-details-grid').textContent,/server\.example\.test/);
+    assert.equal(warnings.hasAttribute('open'),false);
+
+    parameters.setAttribute('open','');
+    toggle.dispatch('click');
+    toggle.dispatch('click');
+    assert.equal(card.querySelector('.server-connection-parameters'),parameters);
+    assert.equal(parameters.hasAttribute('open'),true);
+    assert.equal(warnings.hasAttribute('open'),false);
+    assert.equal(detailCalls,1);
 });
 test('one card per group defaults to active and keeps explicit source across render',()=>{
     const h=serverFixture();h.f.renderServers(h.f.state.summary.servers);
@@ -114,23 +156,58 @@ test('sort and quality refresh reuse cards, open details, and a focused control'
     assert.match(first.querySelector('.server-card-metrics').textContent,/11 мс/);
     assert.equal(first.querySelector('.server-details-toggle'),toggle);
 });
-test('a late Details response stays with its original profile',async()=>{
+test('switching a source keeps Details open and ignores the previous profile response',async()=>{
     const h=serverFixture();
     const rows=h.f.state.summary.servers;
     h.f.renderServers(rows);
     const card=h.document.getElementById('servers-list').children[0];
-    let finish;
-    h.ui.apiRequest=()=>new Promise(resolve=>{finish=resolve;});
+    const pending=new Map();
+    h.ui.apiRequest=url=>new Promise(resolve=>{pending.set(url.split('=')[1],resolve);});
     card.querySelector('.server-details-toggle').dispatch('click');
     const select=card.querySelector('select');
     select.value='a';
     select.dispatch('change');
-    finish({id:'b',importWarnings:['old profile warning']});
+    pending.get('b')({id:'b',importWarnings:['old profile warning']});
     await tick();
     assert.equal(h.document.getElementById('servers-list').children[0],card);
     assert.equal(card.getAttribute('data-server-id'),'a');
-    assert.equal(card.querySelector('.server-details-toggle').getAttribute('aria-expanded'),'false');
+    assert.equal(card.querySelector('.server-details-toggle').getAttribute('aria-expanded'),'true');
+    assert.equal(h.document.activeElement,card.querySelector('select'));
     assert.doesNotMatch(card.textContent,/old profile warning/);
+    pending.get('a')({id:'a',importWarnings:['new profile warning']});
+    await tick();
+    assert.match(card.textContent,/new profile warning/);
+});
+
+test('the compact card shows connection essentials and puts source, DPI and check history in Details',async()=>{
+    const h=serverFixture();
+    const rows=h.f.state.summary.servers;
+    rows[1].nodeIndex=2;
+    rows[1].quality.lastCheckedAt='2026-12-10T14:00:00Z';
+    const dpi=h.document.createElement('div');
+    dpi.className='server-dpi';
+    h.window.BROrayDPI={create:()=>dpi};
+    h.f.renderServers(rows);
+    const card=h.document.getElementById('servers-list').children[0];
+    const header=card.querySelector('.server-card-header');
+    const details=card.querySelector('.server-details');
+    assert.equal(card.querySelector('.server-node-number')?.textContent,'2');
+    assert.match(header.textContent,/12 мс/);
+    assert.match(header.textContent,/Проверить/);
+    assert.equal(header.querySelector('select'),null);
+    assert.equal(header.querySelector('.server-dpi'),null);
+    assert.equal(header.querySelectorAll('.status-badge').length,1);
+    assert.equal(header.querySelector('.server-tag-active'),null);
+    assert.doesNotMatch(header.textContent,/Последняя проверка/);
+    assert.equal(details.hidden,true);
+    assert.ok(details.querySelector('select'));
+    assert.equal(details.querySelector('.server-dpi'),dpi);
+    assert.match(details.textContent,/Последняя проверка/);
+    h.ui.apiRequest=async()=>({id:'b'});
+    card.querySelector('.server-details-toggle').dispatch('click');
+    await tick();
+    assert.equal(details.hidden,false);
+    assert.equal(details.querySelector('.server-dpi'),dpi);
 });
 test('a queued check from the previous active profile cannot disable the new active control',()=>{
     const h=fixture('servers.js','renderSummary,checkServer');
@@ -146,7 +223,7 @@ test('a queued check from the previous active profile cannot disable the new act
     previousCheck({state:'queued'});
     assert.equal(active.getAttribute('data-server-id'),'a');
     assert.equal(active.disabled,false);
-    assert.equal(active.textContent,'Проверить');
+    assert.equal(active.textContent,'Проверить активный сервер');
 });
 test('a server badge changes from its confirmed result to checking and back to fresh readback',async()=>{
     const h=serverFixture();
@@ -189,8 +266,13 @@ test('server source labels identify formats and distinguish repeated captions',(
 test('selected variant owns Check Connect Details and Delete actions',async()=>{
     const h=serverFixture();h.f.renderServers(h.f.state.summary.servers);let card=h.document.getElementById('servers-list').children[0];
     const select=card.querySelector('select');assert.ok(select);select.value='a';select.dispatch('change');card=h.document.getElementById('servers-list').children[0];
-    card.querySelectorAll('button').find(n=>n.textContent==='Проверить').dispatch('click');
-    card.querySelectorAll('button').find(n=>n.textContent==='Подключить').dispatch('click');await tick();
+    const check=card.querySelector('[data-check-server]');
+    const connect=card.querySelectorAll('button').find(n=>n.getAttribute('data-card-control')==='activate');
+    assert.equal(check.getAttribute('data-icon'),'stopwatch');
+    assert.equal(connect.getAttribute('data-icon'),'power');
+    assert.equal(connect.querySelector('.server-action-label').textContent,'Подключить сервер');
+    check.dispatch('click');
+    connect.dispatch('click');await tick();
     h.ui.apiRequest=async(url,options)=>{h.calls.push({url,options});if(url.includes('details'))return {id:'a'};return {servers:h.f.state.summary.servers};};
     card.querySelector('.server-details-toggle').dispatch('click');await tick();
     card.querySelectorAll('button').find(n=>n.textContent==='Удалить сервер').dispatch('click');await tick();
@@ -209,6 +291,78 @@ test('active summary remains exact while queued check follows inspected source a
     let listener;h.ui.followQueued=async(url,id,cb)=>{h.calls.push({url,id});listener=cb;cb({state:'queued'});};h.ui.hasQueuedRequest=(url,id)=>id==='a';
     h.f.renderServers(rows);const button=list.children[0].querySelectorAll('button').find(n=>n.dataset.checkServer==='a');assert.equal(button.disabled,true);assert.match(button.textContent,/queued/);
     assert.ok(h.calls.every(c=>c.id==='a'));assert.equal(typeof listener,'function');
+    const label=button.querySelector('.server-action-label');
+    assert.equal(label.textContent,'queued');
+    assert.equal(button.getAttribute('title'),'queued');
+    assert.equal(button.getAttribute('aria-busy'),'true');
+    listener({state:'completed'});
+    assert.equal(button.querySelector('.server-action-label'),label);
+    assert.equal(label.textContent,'Проверить сервер');
+    assert.equal(button.getAttribute('title'),'Проверить сервер');
+    assert.equal(button.getAttribute('aria-busy'),null);
+});
+
+test('overview keeps statistics, automation status and import in separate cards',()=>{
+    const page=fs.readFileSync(path.join(__dirname,'../../webui/static/servers.html'),'utf8');
+    const stats=page.match(/<article class="server-statistics ui-card"[\s\S]*?<\/article>/)?.[0]||'';
+    const automation=page.match(/<article class="server-automation-status ui-card"[\s\S]*?<\/article>/)?.[0]||'';
+    assert.match(stats,/Статистика по серверам/);
+    for (const id of ['servers-total','servers-variants','servers-available','servers-unavailable'])
+        assert.ok(stats.includes('id="'+id+'"'),id);
+    assert.match(automation,/Статус автоматики/);
+    assert.match(automation,/id="servers-auto-switch"/);
+    assert.match(automation,/id="servers-selection-rule"/);
+    assert.match(page,/<button id="check-active-server" class="button button-primary" data-server-icon-action data-icon="stopwatch"/);
+    assert.match(page,/<button id="check-all-servers"[^>]+data-icon="stopwatch"[^>]*>\s*Проверить все\s*<\/button>/);
+    assert.match(page,/<details id="server-quality-refresh-section"[^>]*>\s*<summary[^>]*>\s*<span[^>]+data-icon="stopwatch"/);
+    assert.match(page,/<button id="toggle-import"[^>]+data-icon="add"[^>]*>\s*Добавить сервер\s*<\/button>/);
+    assert.match(page,/<button id="toggle-active-server-details"[^>]+data-icon="info"/);
+    assert.match(page,/<button id="refresh-servers"[^>]+data-icon="refresh-clockwise"/);
+    assert.match(page,/<div class="servers-section-actions server-bulk-actions">\s*<button id="delete-inactive-servers"/);
+    const importSection=page.split('id="servers-import-title"')[0].split('aria-labelledby="servers-import-title"')[1];
+    assert.match(importSection,/data-icon="add"/);
+});
+
+test('overview details and active check keep the selected server and accurate live counts',()=>{
+    const h=fixture('servers.js','bindEvents,renderSummary');
+    const rows=[row('a'),row('b',true),{...row('other'),displayGroupId:'other'}];
+    rows[1].quality={...rows[1].quality,jitter:1,rating:'excellent',measurementSource:'scheduled',lastCheckedAt:'2026-12-10T14:13:55Z'};
+    const get=id=>h.document.getElementById(id);
+    const toggle=get('toggle-active-server-details');
+    const details=get('active-server-details');
+    details.hidden=true;
+    h.f.bindEvents();
+    h.f.renderSummary({servers:rows,activeServer:rows[1],total:3,available:1,unavailable:2,autoSwitch:{enabled:true,selectionRuleLabel:'Лучшее качество'}});
+    assert.equal(get('servers-total').textContent,'2');
+    assert.equal(get('servers-variants').textContent,'3');
+    assert.equal(get('servers-auto-switch').textContent,'Автовыбор включён');
+    assert.equal(get('servers-selection-rule').textContent,'Лучшее качество');
+    assert.match(get('active-server-meta').textContent,/12 мс.*Отличное/);
+    assert.doesNotMatch(get('active-server-meta').textContent,/Последняя проверка|Источник проверки/);
+    assert.match(details.textContent,/Автоматическая проверка/);
+    const [activeCard,otherCard]=get('servers-list').children;
+    const activePower=activeCard.querySelectorAll('button').find(button=>button.getAttribute('data-card-control')==='activate');
+    const otherPower=otherCard.querySelectorAll('button').find(button=>button.getAttribute('data-card-control')==='activate');
+    assert.ok(activePower,'active row retains a power button');
+    assert.equal(activePower.getAttribute('data-icon'),'power');
+    assert.equal(activePower.disabled,true);
+    assert.equal(activePower.querySelector('.server-action-label').textContent,'Сервер уже выбран');
+    const callsBeforeDisabledClick=h.calls.length;
+    activePower.dispatch('click');
+    assert.equal(h.calls.length,callsBeforeDisabledClick);
+    assert.equal(otherPower.disabled,false);
+    assert.match(activeCard.querySelector('[data-check-server]').className,/button-primary/);
+    assert.equal(activeCard.querySelector('[data-check-server]').disabled,false);
+    assert.match(otherCard.querySelector('[data-check-server]').className,/button-secondary/);
+    toggle.dispatch('click');
+    assert.equal(details.hidden,false);
+    assert.equal(toggle.getAttribute('aria-expanded'),'true');
+    h.f.renderSummary({servers:[],total:0});
+    assert.equal(details.hidden,true);
+    assert.equal(toggle.disabled,true);
+    assert.equal(toggle.getAttribute('aria-expanded'),'false');
+    assert.equal(get('servers-variants').textContent,'0');
+    assert.equal(get('servers-auto-switch').textContent,'Автовыбор выключен');
 });
 
 test('pending probes scan the list once and retain dedicated active and selected variant buttons',()=>{
@@ -248,7 +402,7 @@ test('pending probes scan the list once and retain dedicated active and selected
     assert.equal(scans,1,'redraw should build one button index');
 });
 
-test('four server sort options keep stable ties, original rows and the active identity',()=>{
+test('server sort options keep stable ties, original rows and the active identity',()=>{
     const h=fixture('servers.js','bindEvents,renderSummary');
     const server=(id,name,status,freshness,ping,active=false)=>({...row(id,active,'manual'),displayGroupId:id,name,quality:{status,freshness,ping}});
     const rows=[
@@ -271,7 +425,7 @@ test('four server sort options keep stable ties, original rows and the active id
         ['name',['fast','tie','down','old','unsupported','unknown','active']],
         ['availability',['old','fast','tie','active','unknown','down','unsupported']],
         ['latency',['fast','tie','active','old','unknown','down','unsupported']],
-        ['current',rows.map(item=>item.id)]
+        ['node',rows.map(item=>item.id)]
     ]){
         select.value=mode;
         select.dispatch('change');
@@ -283,10 +437,71 @@ test('four server sort options keep stable ties, original rows and the active id
     assert.equal(JSON.stringify(rows),initial,'sorting must not affect server data, existing group or reserve priority');
     const page=fs.readFileSync(path.join(__dirname,'../../webui/static/servers.html'),'utf8');
     const control=page.match(/<select id="servers-sort-order"[^>]*>([\s\S]*?)<\/select>/)?.[1]||'';
-    assert.deepEqual([...control.matchAll(/<option value="([^"]+)"/g)].map(match=>match[1]),['current','name','availability','latency']);
+    assert.deepEqual([...control.matchAll(/<option value="([^"]+)"/g)].map(match=>match[1]),['node','name','availability','latency']);
+});
+
+test('default sorting compares node numbers within each subscription and anchors merged cards',async()=>{
+    const h=serverFixture();
+    const subscription=(id,group,subscriptionId,nodeIndex,active=false)=>({...row(id,active),displayGroupId:group,subscriptionId,nodeIndex});
+    const rows=[
+        {...row('manual-one',false,'manual'),displayGroupId:'manual-one'},
+        subscription('east-ten','east-ten','east',10),
+        subscription('west-one','west-one','west',1),
+        subscription('east-two','merged','east',2,true),
+        subscription('west-fifty','merged','west',50),
+        subscription('east-legacy','east-legacy','east',null),
+        subscription('west-two','west-two','west',2),
+        subscription('east-one','east-one','east',1),
+        subscription('east-two-later','east-two-later','east',2),
+        {...row('manual-two',false,'manual'),displayGroupId:'manual-two',nodeIndex:3}
+    ];
+    const original=JSON.stringify(rows);
+    const list=h.document.getElementById('servers-list');
+    const order=()=>list.children.map(card=>card.getAttribute('data-display-group-id'));
+    const expected=['east-one','merged','east-two-later','east-ten','west-one','west-two','manual-one','east-legacy','manual-two'];
+    h.f.state.summary={servers:rows};
+    h.f.renderServers(rows);
+    assert.deepEqual(order(),expected);
+    const merged=list.children[1];
+    assert.equal(merged.querySelector('.server-node-number')?.textContent,'2');
+    merged.querySelector('.server-details-toggle').dispatch('click');
+    await tick();
+    const select=merged.querySelector('select');
+    select.value='west-fifty';
+    select.dispatch('change');
+    await tick();
+    assert.deepEqual(order(),expected);
+    assert.equal(list.children[1],merged);
+    assert.equal(merged.querySelector('.server-node-number')?.textContent,'2');
+    assert.equal(merged.getAttribute('data-server-id'),'west-fifty');
+    assert.equal(JSON.stringify(rows),original);
 });
 
 const metadata=(count=3,revision='1',id='A')=>({id,name:id,enabled:true,serversCount:count,lastUpdateStatus:'success',lastUpdatedAt:revision,updatedAt:revision,lastUpdateResult:{accepted:count},updateOperation:{id:'op-'+revision}});
+test('compact subscriptions expose inline icon actions and honest outcome summaries',()=>{
+    const h=fixture('subscriptions.js','state,renderSubscriptions');
+    const full={received:18,accepted:18,rejected:0};
+    h.f.state.subscriptions=[
+        {...metadata(18,'1','full'),lastUpdateResult:full},
+        {...metadata(18,'1','warning'),lastUpdateResult:{...full,warnings:['Check this']}},
+        {...metadata(7,'1','partial'),lastUpdateStatus:'partial',lastUpdateResult:{received:7,accepted:5,rejected:2,retained:2}},
+        {...metadata(2,'1','failed'),lastUpdateStatus:'error',lastError:'<fetch failed>',lastUpdateResult:{received:2,accepted:0,rejected:2,errorCode:'HTTP_ERROR'}}
+    ];
+    h.f.renderSubscriptions();
+    const html=h.document.getElementById('subscriptions-list').innerHTML;
+    const cards=[...html.matchAll(/<article\b[^>]*data-id="([^"]+)"[^>]*>([\s\S]*?)<\/article>/g)];
+    assert.equal(cards.length,4);
+    for (const [,id,card] of cards) {
+        const row=card.match(/<div class="subscription-card-actions subscription-card-primary-actions">([\s\S]*?)<\/div>/)?.[1];
+        assert.ok(row,id);
+        assert.deepEqual([...row.matchAll(/data-action="([^"]+)"/g)].map(entry=>entry[1]),['refresh','servers','settings','info']);
+        for(const icon of ['refresh-clockwise','servers','cog','info']) assert.ok(row.includes('data-icon="'+icon+'"'),icon);
+    }
+    assert.equal((html.match(/Принято 18 из 18 серверов без ошибок/g)||[]).length,1);
+    assert.match(cards[2][2],/Отклонено узлов: 2.*Сохранено прежних: 2/);
+    assert.match(cards[3][2],/&lt;fetch failed&gt;/);
+    assert.match(cards[3][2],/HTTP_ERROR/);
+});
 const nodes=(names)=>({items:names.map(name=>({name,enabled:true,network:name.includes('XDRIVE')?'xdrive':'xhttp'})),total:names.length});
 const response=body=>({status:200,ok:true,json:async()=>({success:true,data:body})});
 function subscriptionFixture(){
@@ -295,15 +510,50 @@ function subscriptionFixture(){
     h.context.fetcher=async(url)=>{if(url.includes('/list.'))return response(h.catalog);if(url.includes('/summary.'))return response({});if(url.includes('/servers.')){h.gets++;return response(h.nodes);}if(url.includes('/delete.')){h.catalog=[];return response({});}throw Error(url);};
     return h;
 }
+test('a delayed or unavailable subscription summary never hides a successful catalog', async () => {
+    const h = subscriptionFixture();
+    const fetchCatalog = h.context.fetcher;
+    let finishSummary;
+    h.context.fetcher = (url) => url.includes('/summary.')
+        ? new Promise((resolve) => { finishSummary = resolve; })
+        : fetchCatalog(url);
+
+    let catalogCompleted = false;
+    const load = h.f.loadAll(false).then(() => { catalogCompleted = true; });
+    await tick();
+    const list = h.document.getElementById('subscriptions-list');
+    const status = h.document.getElementById('subscriptions-last-status');
+    const card = /class="subscription-card/;
+    const whileSummaryIsPending = list.innerHTML;
+    const completedBeforeSummary = catalogCompleted;
+    finishSummary({status: 503, ok: false, json: async () => ({success: false})});
+    await load;
+    await tick();
+    assert.match(whileSummaryIsPending, card);
+    assert.equal(completedBeforeSummary, true, 'the foreground action must not wait for the summary');
+    assert.match(list.innerHTML, card);
+    assert.equal(status.textContent, 'Сводка недоступна');
+
+    h.context.fetcher = (url) => url.includes('/summary.')
+        ? response({total: 1, enabled: 1, serversReceived: 3, lastUpdateStatus: 'success'})
+        : fetchCatalog(url);
+    await h.f.loadAll(true);
+    await tick();
+    assert.match(list.innerHTML, card);
+    assert.equal(h.document.getElementById('subscriptions-total').textContent, '1');
+    assert.notEqual(status.textContent, 'Сводка недоступна');
+});
 test('opened subscription refreshes 3 to 4 XDRIVE and same-count replacement without collapse or repeated reads',async()=>{
     const h=subscriptionFixture();await h.f.loadAll(true);
     const list=h.document.getElementById('subscriptions-list');
-    assert.match(list.innerHTML,/data-action="refresh"[^>]*><span class="button-label">Обновить<\/span>/);
-    assert.match(list.innerHTML,/data-action="servers"[^>]*><span class="button-label">Серверы<\/span>/);
+    assert.match(list.innerHTML,/data-action="refresh"[^>]*><span class="button-label visually-hidden">Обновить подписку<\/span>/);
+    assert.match(list.innerHTML,/data-action="servers"[^>]*aria-expanded="false"[^>]*><span class="button-label visually-hidden">Серверы подписки<\/span>/);
     await h.f.toggleServers('A');assert.equal(h.gets,1);
-    assert.match(list.innerHTML,/data-action="servers"[^>]*><span class="button-label">Скрыть серверы<\/span>/);
+    assert.match(list.innerHTML,/data-action="servers"[^>]*aria-expanded="true"/);
+    h.f.state.openPanels.set('A','info');
     h.nodes=nodes(['NL','FIN','PL','NL XDRIVE GOOGLE']);h.catalog=[metadata(4,'2')];await h.f.loadAll(true);await tick();
     assert.match(h.f.renderNodes('A'),/NL XDRIVE GOOGLE/);assert.equal(h.f.state.openServersId,'A');assert.equal(h.gets,2);
+    assert.match(list.innerHTML,/data-action="info"[^>]*aria-expanded="true"/);
     h.nodes=nodes(['NL','FIN','PL','replacement']);h.catalog=[metadata(4,'3')];await h.f.loadAll(true);await tick();assert.match(h.f.renderNodes('A'),/replacement/);assert.equal(h.gets,3);
     await h.f.loadAll(true);await h.f.loadAll(true);await tick();assert.equal(h.gets,3,'unchanged metadata must not refetch nodes');
 });
@@ -384,6 +634,55 @@ test('provider details have a bordered disclosure before update warnings',()=>{
  assert.ok(html.indexOf('Сведения провайдера')<html.indexOf('Предупреждения обновления'));
  const css=fs.readFileSync(path.join(__dirname,'../../webui/static/assets/css/allpage.css'),'utf8');
  assert.match(css,/\.subscription-provider-card\s*\{[^}]*border:\s*1px solid/);
+});
+test('subscription observer chooser sends the explicit option and revision',async()=>{
+ const h=fixture('subscriptions.js','renderObserverRequests,saveObserverChoice');
+ const profileKey='a'.repeat(64), revision='b'.repeat(64);
+ const item={id:'fixture',lastUpdateResult:{errorCode:'PROFILE_OBSERVER_SELECTION_REQUIRED',observerChoices:[{
+  profileKey,name:'<Private title>',options:[{id:'observatory',available:false},{id:'burstObservatory',available:true,revision,subjectCount:2,probeInterval:'10s',probeURL:'https://cp.cloudflare.com/generate_204'}]
+ }]}};
+ const html=h.f.renderObserverRequests(item,false);
+ assert.match(html,/&lt;Private title&gt;/);
+ assert.match(html,/Серийный · 2 вых\. · 10s · cp\.cloudflare\.com/);
+ assert.match(html,/<option value="" disabled>Обычный · Недоступен/);
+ assert.match(html,/data-action="save-observer" data-icon="save"/);
+ const row=h.document.createElement('div'),select=h.document.createElement('select'),button=h.document.createElement('button');
+ row.setAttribute('data-observer-profile',profileKey);row.append(select,button);
+ const sent=[];
+ h.context.fetcher=async (url, opts)=>{
+  if(opts.method==='POST')sent.push({url,body:JSON.parse(opts.body)});
+  return new Response(JSON.stringify({success:true,data:{subscriptions:[]}}),{status:200,headers:{'Content-Type':'application/json'}});
+ };
+ h.f.saveObserverChoice(item,button);
+ assert.deepEqual(sent,[]);
+ select.value='burstObservatory:'+revision;
+ h.f.saveObserverChoice(item,button);
+ await tick();
+ assert.deepEqual(sent,[{url:'/api/subscriptions/update.cgi?id=fixture',body:{profileObserverChoice:{profileKey,observer:'burstObservatory',revision}}}]);
+});
+test('subscription mode choice is revision-bound and leaves refresh separate',async()=>{
+ const h=fixture('subscriptions.js','renderProfileImportChoice,saveProfileImportChoice');
+ const revision='c'.repeat(32);
+ const item={id:'fixture',profileImportMode:'review',lastUpdateResult:{profileImportRevision:revision}};
+ const html=h.f.renderProfileImportChoice(item,false);
+ assert.match(html,/Импортировать профиль с балансировкой/);
+ assert.match(html,/Импортировать отдельные серверы/);
+ assert.match(html,/балансировка и правила группы не будут применяться/);
+ assert.equal(h.f.renderProfileImportChoice({lastUpdateResult:{profileImportRevision:'stale'}},false),'');
+ const row=h.document.createElement('div'),select=h.document.createElement('select'),button=h.document.createElement('button');
+ row.setAttribute('data-profile-import-revision',revision);
+ row.append(select,button);
+ const sent=[];
+ h.context.fetcher=async (url, opts)=>{
+  if(opts.method==='POST')sent.push({url,body:JSON.parse(opts.body)});
+  return new Response(JSON.stringify({success:true,data:{subscriptions:[]}}),{status:200,headers:{'Content-Type':'application/json'}});
+ };
+ h.f.saveProfileImportChoice(item,button);
+ assert.deepEqual(sent,[]);
+ select.value='servers';
+ h.f.saveProfileImportChoice(item,button);
+ await tick();
+ assert.deepEqual(sent,[{url:'/api/subscriptions/update.cgi?id=fixture',body:{profileImportChoice:{mode:'servers',revision}}}]);
 });
 test('saved server warning stays in Details after import and reload',async()=>{
  const h=serverFixture();h.f.state.summary.servers.forEach(r=>r.importWarnings=['Synthetic warning <value>']);h.f.renderServers(h.f.state.summary.servers);

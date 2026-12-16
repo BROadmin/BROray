@@ -92,11 +92,11 @@
             }
             button.disabled = true;
             button.setAttribute("aria-busy", "true");
-            button.textContent = label || "Выполнение…";
+            setButtonLabel(button, label || "Выполнение…");
         } else {
             original = button.getAttribute("data-original-label");
             if (original) {
-                button.textContent = original;
+                setButtonLabel(button, original);
                 button.removeAttribute("data-original-label");
             }
             button.disabled = false;
@@ -105,6 +105,15 @@
 
         if (window.BROrayIcons) {
             window.BROrayIcons.scan(button);
+        }
+    }
+
+    function setButtonLabel(button, label) {
+        if (button.hasAttribute("data-server-icon-action")) {
+            button.querySelector(".server-action-label").textContent = label;
+            button.setAttribute("title", label);
+        } else {
+            button.textContent = label;
         }
     }
 
@@ -173,6 +182,16 @@
         return node;
     }
 
+    function createIconAction(classes, icon, label) {
+        var button = create("button", "button " + classes);
+        button.type = "button";
+        button.setAttribute("data-server-icon-action", "");
+        button.setAttribute("data-icon", icon);
+        button.setAttribute("title", label);
+        button.appendChild(create("span", "server-action-label visually-hidden", label));
+        return button;
+    }
+
     function appendDefinition(container, label, value) {
         var item = create("div", "server-detail-item");
         item.appendChild(create("span", "server-detail-label", label));
@@ -208,16 +227,15 @@
 
         var active = state.summary.activeServer;
         var activeCheck = element("check-active-server");
+        var activeDetails = element("active-server-details");
+        element("toggle-active-server-details").disabled = !active;
         if (activeCheck.getAttribute("data-server-id") !== (active ? active.id : null)) {
             setBusy(activeCheck, false);
-            setText(activeCheck, "Проверить");
+            setButtonLabel(activeCheck, "Проверить активный сервер");
         }
         var connectionState =
             state.summary.connectionState || "disabled";
         var running = state.summary.xrayRunning === true;
-
-        element("servers-total").textContent =
-            text(state.summary.total, "0");
 
         element("servers-available").textContent =
             text(state.summary.available, "0");
@@ -227,10 +245,10 @@
 
         var autoSwitch = state.summary.autoSwitch || {};
 
-        element("servers-auto-switch").textContent =
-            autoSwitch.enabled === true
-                ? "Включён"
-                : "Выключен";
+        var autoEnabled = autoSwitch.enabled === true;
+        var autoBadge = element("servers-auto-switch");
+        setText(autoBadge, autoEnabled ? "Автовыбор включён" : "Автовыбор выключен");
+        autoBadge.className = "status-badge " + (autoEnabled ? "status-success" : "status-neutral");
 
         element("servers-selection-rule").textContent =
             text(autoSwitch.selectionRuleLabel, autoSwitch.selectionRule === "manual" ? "Ручной выбор" : "Не задано");
@@ -268,7 +286,7 @@
                 text(active.name, active.id);
 
             element("active-server-description").textContent =
-                text(active.address) + ":" + text(active.port);
+                serverDestination(active) + " · " + sourceLabel(active);
 
             var protocols =
                 element("active-server-protocols");
@@ -298,8 +316,6 @@
                     text(active.security)
                 )
             );
-
-            element("active-server-mark").textContent = "";
 
             var meta = element("active-server-meta");
             var quality = active.quality || {};
@@ -351,19 +367,10 @@
                 ratingText
             );
 
-            appendDefinition(
-                meta,
-                "Проверено",
-                formatDate(quality.lastCheckedAt)
-            );
-
-            appendDefinition(
-                meta,
-                "Источник проверки",
-                qualitySourceLabel(quality)
-            );
-
-            appendCloudEstablishment(meta, quality);
+            activeDetails.replaceChildren();
+            appendDefinition(activeDetails, "Последняя проверка", formatDate(quality.lastCheckedAt));
+            appendDefinition(activeDetails, "Источник проверки", qualitySourceLabel(quality));
+            appendCloudEstablishment(activeDetails, quality);
 
             if (!state.queuedChecks[active.id]) activeCheck.disabled = false;
 
@@ -382,9 +389,9 @@
 
             element("active-server-protocols").textContent = "";
 
-            element("active-server-mark").textContent = "";
-
             element("active-server-meta").innerHTML = "";
+            activeDetails.replaceChildren();
+            toggleActiveDetails(false);
 
             activeCheck.disabled = true;
 
@@ -417,15 +424,41 @@
         return labels.length ? source + " · " + labels.join(" / ") : source;
     }
 
+    function serverDestination(server) {
+        if (server.xrayProfile) {
+            return "Профиль Xray · выходов: " + server.xrayProfile.outboundCount;
+        }
+        return text(server.address) + ":" + text(server.port);
+    }
+
+    function compareNodePositions(a, b) {
+        if (!a) return b ? 1 : 0;
+        if (!b) return -1;
+        return a.subscriptionOrder - b.subscriptionOrder || a.index - b.index;
+    }
+
     function displayGroups(servers) {
-        var groups = new Map();
+        var groups = new Map(), subscriptions = new Map();
         servers.forEach(function (server) {
+            if (server.sourceType === "subscription" && server.subscriptionId && !subscriptions.has(server.subscriptionId)) {
+                subscriptions.set(server.subscriptionId, subscriptions.size);
+            }
             var id = server.displayGroupId || server.id;
             if (!groups.has(id)) groups.set(id, {id: id, members: []});
             groups.get(id).members.push(server);
         });
         groups.forEach(function (group) {
             group.members.sort(function (a, b) { return a.id < b.id ? -1 : a.id > b.id ? 1 : 0; });
+            group.members.forEach(function (member) {
+                if (member.sourceType !== "subscription" || !subscriptions.has(member.subscriptionId) ||
+                    !Number.isSafeInteger(member.nodeIndex) || member.nodeIndex < 1) return;
+                var position = {
+                    subscriptionOrder: subscriptions.get(member.subscriptionId),
+                    subscription: member.subscriptionName || member.subscriptionId,
+                    index: member.nodeIndex
+                };
+                if (compareNodePositions(position, group.nodePosition) < 0) group.nodePosition = position;
+            });
             group.active = group.members.find(function (member) { return member.active; });
             var activeId = group.active ? group.active.id : null;
             var selected = group.members.find(function (member) { return member.id === state.groupSelection.get(group.id); });
@@ -438,7 +471,9 @@
     }
 
     function sortServerGroups(groups, mode) {
-        if (mode === "name") {
+        if (mode === "node") {
+            groups.sort(function (a, b) { return compareNodePositions(a.nodePosition, b.nodePosition); });
+        } else if (mode === "name") {
             groups.sort(function (a, b) {
                 return text(a.server.name, a.server.id).localeCompare(text(b.server.name, b.server.id), "ru", {
                     numeric: true, sensitivity: "base"
@@ -471,7 +506,8 @@
         var groups = displayGroups(servers);
         var sortOrder = element("servers-sort-order");
         if (sortOrder) sortServerGroups(groups, sortOrder.value);
-        setText(element("servers-total"), groups.length + " / " + servers.length);
+        setText(element("servers-total"), String(groups.length));
+        setText(element("servers-variants"), String(servers.length));
         setText(element("servers-list-description"), "Уникальных карточек: " + groups.length + " · сохранённых вариантов: " + servers.length);
 
         if (!groups.length) {
@@ -498,7 +534,8 @@
             var server = group.server;
             var key = JSON.stringify([
                 server.id, server.name, server.address, server.port, server.protocol, server.transport, server.security,
-                server.serverDescription,
+                server.serverDescription, server.xrayProfile,
+                group.nodePosition && [group.nodePosition.index, group.nodePosition.subscription],
                 server.active, server.connectionSupport && [server.connectionSupport.supported, server.connectionSupport.message, server.connectionSupport.notice],
                 group.active && [group.active.id, sourceLabel(group.active)],
                 group.members.map(function (member) { return [member.id, sourceLabel(member), member.active]; })
@@ -506,23 +543,21 @@
             var previous = state.serverCards.get(group.id);
             var card = previous && previous.node;
             if (!previous || previous.key !== key) {
-                var sameProfile = card && card.getAttribute("data-server-id") === server.id;
-                var toggle = sameProfile && card.querySelector(".server-details-toggle");
-                var expanded = toggle && (toggle.getAttribute("aria-expanded") === "true" || toggle.getAttribute("aria-busy") === "true");
+                var toggle = card && card.querySelector(".server-details-toggle");
+                var expanded = toggle && toggle.getAttribute("aria-expanded") === "true";
                 card = renderServerCard(server, group, card);
                 state.checkButtons = null;
                 if (expanded) toggleDetails(server, card, card.querySelector(".server-details-toggle"));
             } else {
-                updateServerMetrics(card.querySelector(".server-card-metrics"), server.quality);
-                updateServerQuality(card.querySelector(".server-card-quality"), card.querySelector(".server-tag-quality"), server);
+                updateServerMetrics(card.querySelector(".server-card-metrics"), card.querySelector(".server-details-metrics"), server.quality);
+                updateServerQuality(card.querySelector(".server-card-quality"), server);
             }
             nextCards.set(group.id, {key:key,node:card});
             if (card !== cursor) list.insertBefore(card, cursor);
             cursor = card.nextElementSibling;
             var details = card.querySelector(".server-details-toggle");
             if (details.getAttribute("aria-expanded") === "true" && !state.details[server.id] && !state.detailsPending[server.id]) {
-                details.setAttribute("aria-expanded", "false");
-                toggleDetails(server, card, details);
+                loadServerDetails(server, card, details);
             }
         });
         while (cursor) {
@@ -565,18 +600,25 @@
         if (node.textContent !== value) node.textContent = value;
     }
 
-    function updateServerMetrics(root, quality) {
+    function updateServerMetrics(root, detailsRoot, quality) {
         var ping = quality && quality.ping;
         var jitter = quality && quality.jitter;
-        var values = [
+        updateMetricDefinitions(root, [
             [qualityLatencyLabel(quality), ping != null ? ping + " мс" : "—"],
-            ["Джиттер", jitter != null ? jitter + " мс" : "—"],
+            ["Джиттер", jitter != null ? jitter + " мс" : "—"]
+        ]);
+        var detailed = [
             ["Последняя проверка", formatDate(quality && quality.lastCheckedAt)],
-            ["Источник проверки", qualitySourceLabel(quality)]
+            ["Источник проверки", qualitySourceLabel(quality)],
+            ["Доступность", qualityLabel(quality)]
         ];
         if (quality && quality.measurementMethod === "https-proxy-warm") {
-            values.push(["Установление туннеля", quality.establishmentMs != null ? quality.establishmentMs + " мс" : "Нет данных"]);
+            detailed.push(["Установление туннеля", quality.establishmentMs != null ? quality.establishmentMs + " мс" : "Нет данных"]);
         }
+        updateMetricDefinitions(detailsRoot, detailed);
+    }
+
+    function updateMetricDefinitions(root, values) {
         values.forEach(function (pair, i) {
             var item = root.children[i];
             if (!item) appendDefinition(root, pair[0], pair[1]);
@@ -588,11 +630,10 @@
         while (root.children.length > values.length) root.removeChild(root.children[values.length]);
     }
 
-    function updateServerQuality(badge, tag, server) {
+    function updateServerQuality(badge, server) {
         var label = qualityLabel(server.quality), color = qualityClass(server.quality);
         var support = server.connectionSupport;
         if (server.active) {
-            setText(tag, label);
             label = connectionLabel(state.summary.connectionState || "disabled", state.summary.activeConnection);
             color = connectionTone(state.summary.connectionState || "disabled");
         } else if (support && support.supported === false) {
@@ -626,26 +667,37 @@
             "server-card-title",
             text(server.name, server.id)
         );
+        var overview = create("div", "server-card-overview");
+        var controls = create("div", "server-card-controls");
         var quality = create("span", "server-card-quality");
         var tags = create("div", "server-card-tags");
         var metrics = create("div", "server-card-metrics");
         var actions = create("div", "server-card-actions");
         var detailsRoot = create("div", "server-details");
+        var detailsOverview = create("div", "server-details-overview");
+        var detailsSource = create("div", "server-details-source");
+        var detailsMetrics = create("div", "server-details-metrics");
+        var detailsContent = create("div", "server-details-content");
+        var detailsFooter = create("div", "server-details-footer");
         var checkButton;
         var activateButton;
         var toggleButton;
-        var qualityTag;
 
         card.setAttribute("data-server-id", server.id);
         card.setAttribute("data-display-group-id", group.id);
 
+        if (group.nodePosition) {
+            var number = create("span", "server-node-number", String(group.nodePosition.index));
+            number.title = "Узел № " + group.nodePosition.index + " · " + group.nodePosition.subscription;
+            titleRow.appendChild(number);
+        }
         titleRow.appendChild(title);
         identity.append(
             titleRow,
             create(
                 "p",
                 "server-card-address",
-                text(server.address) + ":" + text(server.port)
+                serverDestination(server) + " · " + sourceLabel(server)
             )
         );
 
@@ -654,11 +706,6 @@
             create("span", "server-tag", text(server.transport)),
             create("span", "server-tag", text(server.security))
         );
-        if (server.active) {
-            tags.appendChild(create("span", "server-tag server-tag-active", "Активен"));
-            qualityTag = create("span", "server-tag server-tag-quality");
-            tags.appendChild(qualityTag);
-        }
 		if (server.connectionSupport && server.connectionSupport.message) {
 			identity.appendChild(create("p", "server-card-address", server.connectionSupport.message));
 		}
@@ -687,62 +734,56 @@
                 if (replacement) replacement.focus();
             });
             sourceControl.append(label, select);
-            identity.appendChild(sourceControl);
-        } else {
-            identity.appendChild(create("p", "server-card-address", "Источник: " + sourceLabel(server)));
+            detailsSource.appendChild(sourceControl);
         }
         if (group.active) {
-            identity.appendChild(create("p", "server-card-address", "Активный источник: " + sourceLabel(group.active)));
+            detailsSource.appendChild(create("p", "server-card-address", "Активный источник: " + sourceLabel(group.active)));
         }
-        identity.appendChild(tags);
-        header.append(identity, quality);
-        card.appendChild(header);
+        if (dpi) detailsOverview.appendChild(dpi);
+        else if (window.BROrayDPI) detailsOverview.appendChild(window.BROrayDPI.create(server));
+        detailsOverview.appendChild(detailsMetrics);
+        updateServerMetrics(metrics, detailsMetrics, server.quality);
+        updateServerQuality(quality, server);
+        overview.append(tags, metrics);
+        identity.appendChild(overview);
 
-        updateServerMetrics(metrics, server.quality);
-        updateServerQuality(quality, qualityTag, server);
-        card.appendChild(metrics);
-        if (dpi) card.appendChild(dpi);
-        else if (window.BROrayDPI) card.appendChild(window.BROrayDPI.create(server));
-
-        checkButton = create("button", "button button-secondary", "Проверить");
-        checkButton.type = "button";
+        checkButton = createIconAction(server.active ? "button-primary" : "button-secondary", "stopwatch", "Проверить сервер");
 		checkButton.disabled = Boolean(unsupported);
         checkButton.dataset.checkServer=server.id;
         checkButton.setAttribute("data-card-control", "check");
-        checkButton.setAttribute("data-icon", "speed");
         checkButton.addEventListener("click", function () {
             checkServer(server.id, checkButton);
         });
-        actions.appendChild(checkButton);
-
+        activateButton = createIconAction(
+            server.active ? "button-secondary" : "button-primary",
+            "power",
+            server.active ? "Сервер уже выбран" : "Подключить сервер"
+        );
+        activateButton.setAttribute("data-card-control", "activate");
+        activateButton.disabled = Boolean(server.active || unsupported);
         if (!server.active) {
-            activateButton = create("button", "button button-primary", "Подключить");
-            activateButton.type = "button";
-            activateButton.setAttribute("data-card-control", "activate");
-			activateButton.disabled = Boolean(unsupported);
-            activateButton.setAttribute("data-icon", "connection");
             activateButton.addEventListener("click", function () {
                 activateServer(server, activateButton);
             });
-            actions.appendChild(activateButton);
         }
+        actions.append(activateButton, checkButton);
 
-        toggleButton = create(
-            "button",
-            "button button-secondary server-details-toggle",
-            "Подробнее"
-        );
-        toggleButton.type = "button";
+        toggleButton = createIconAction("button-secondary server-details-toggle", "info", "Сведения о сервере");
         toggleButton.setAttribute("data-card-control", "details");
-        toggleButton.setAttribute("data-icon", "chevron");
         toggleButton.setAttribute("aria-expanded", "false");
+        detailsRoot.id = "server-details-" + group.id;
+        toggleButton.setAttribute("aria-controls", detailsRoot.id);
         toggleButton.addEventListener("click", function () {
             toggleDetails(server, card, toggleButton);
         });
         actions.appendChild(toggleButton);
-        card.appendChild(actions);
+        controls.append(quality, actions);
+        header.append(identity, controls);
+        card.appendChild(header);
 
         detailsRoot.hidden = true;
+        if (detailsSource.children.length) detailsRoot.appendChild(detailsSource);
+        detailsRoot.append(detailsContent, detailsOverview, detailsFooter);
         card.appendChild(detailsRoot);
         return card;
     }
@@ -750,31 +791,29 @@
     function toggleDetails(server, card, button) {
         var detailsRoot = card.querySelector(".server-details");
         var expanded = button.getAttribute("aria-expanded") === "true";
-
+        detailsRoot.hidden = expanded;
         if (expanded) {
-            detailsRoot.hidden = true;
             card.classList.remove("is-expanded");
-            button.setAttribute("aria-expanded", "false");
-            button.textContent = "Подробнее";
-            if (window.BROrayIcons) {
-                window.BROrayIcons.scan(button);
-            }
-            return;
-        }
-
-        if (state.details[server.id]) {
-            renderDetails(detailsRoot, state.details[server.id], server);
-            detailsRoot.hidden = false;
+        } else {
             card.classList.add("is-expanded");
-            button.setAttribute("aria-expanded", "true");
-            button.textContent = "Скрыть";
-            if (window.BROrayIcons) {
-                window.BROrayIcons.scan(button);
+        }
+        button.setAttribute("aria-expanded", String(!expanded));
+        if (!expanded) loadServerDetails(server, card, button);
+    }
+
+    function loadServerDetails(server, card, button) {
+        var content = card.querySelector(".server-details-content");
+        var footer = card.querySelector(".server-details-footer");
+        if (state.details[server.id]) {
+            if (!content.querySelector(".server-connection-parameters")) {
+                renderDetails(content, footer, state.details[server.id], server);
             }
             return;
         }
 
-        setBusy(button, true, "Загрузка…");
+        if (content.getAttribute("aria-busy") === "true") return;
+        content.setAttribute("aria-busy", "true");
+        content.replaceChildren(create("p", "server-details-status", "Загружаем технические сведения…"));
         if (!state.detailsPending[server.id]) {
             state.detailsPending[server.id] = request(
                 "/api/servers/details.cgi?id=" + encodeURIComponent(server.id),
@@ -790,15 +829,8 @@
             if (!document.documentElement.contains(card) || !card.contains(button)) {
                 return;
             }
-            renderDetails(detailsRoot, details, server);
-            detailsRoot.hidden = false;
-            card.classList.add("is-expanded");
-            setBusy(button, false);
-            button.setAttribute("aria-expanded", "true");
-            button.textContent = "Скрыть";
-            if (window.BROrayIcons) {
-                window.BROrayIcons.scan(button);
-            }
+            content.removeAttribute("aria-busy");
+            renderDetails(content, footer, details, server);
         }).catch(function (error) {
             if (state.detailsPending[server.id] === pending) {
                 delete state.detailsPending[server.id];
@@ -806,7 +838,8 @@
             if (!document.documentElement.contains(card) || !card.contains(button)) {
                 return;
             }
-            setBusy(button, false);
+            content.removeAttribute("aria-busy");
+            content.replaceChildren(create("p", "server-details-status", "Сведения недоступны. Откройте блок повторно."));
             handleError(error);
         });
     }
@@ -821,8 +854,9 @@
         root.appendChild(disclosure);
     }
 
-    function renderDetails(root, details, server) {
+    function renderDetails(root, footer, details, server) {
         var heading;
+        var parameters;
         var grid;
         var errorBox;
         var danger;
@@ -842,10 +876,30 @@
         root.appendChild(heading);
         appendImportWarnings(root, details.importWarnings);
 
+        parameters = create("details", "server-connection-parameters");
+        parameters.appendChild(create("summary", "", "Параметры подключения"));
         grid = create("div", "server-details-grid");
         appendDefinition(grid, "ID", details.id);
-        appendDefinition(grid, "Адрес", details.address);
-        appendDefinition(grid, "Порт", details.port);
+        if (details.xrayProfile) {
+            appendDefinition(grid, "Выходы", details.xrayProfile.outboundCount);
+            appendDefinition(grid, "Группы", details.xrayProfile.balancerCount);
+            appendDefinition(grid, "Правила", details.xrayProfile.ruleCount);
+            var observer = details.xrayProfile.observer;
+            appendDefinition(grid, "Проверка выходов", observer === "observatory" ? "Обычная" :
+                observer === "burstObservatory" ? "Сериями" : "Без наблюдателя");
+            if (Array.isArray(details.xrayProfile.groups)) {
+                details.xrayProfile.groups.forEach(function (group) {
+                    var fallback = group.fallback === "vpn" ? "резервный VPN-выход" :
+                        group.fallback === "blocked" ? "резерв блокирует трафик" : "резерв не задан";
+                    appendDefinition(grid, "Группа " + group.number,
+                        group.strategy + " · кандидатов " + group.candidateCount +
+                        " · с наблюдением " + group.observedCount + " · " + fallback);
+                });
+            }
+        } else {
+            appendDefinition(grid, "Адрес", details.address);
+            appendDefinition(grid, "Порт", details.port);
+        }
         appendDefinition(grid, "Протокол", details.protocol);
         appendDefinition(
             grid,
@@ -879,13 +933,11 @@
                 ? details.grpc.serviceName
                 : details.transport && details.transport.serviceName
         );
-        appendDefinition(grid, "Последняя проверка", formatDate(details.quality && details.quality.lastCheckedAt));
-        appendDefinition(grid, "Источник проверки", qualitySourceLabel(details.quality));
         appendDefinition(grid, "Метод проверки", qualityMethodLabel(details.quality));
-        appendCloudEstablishment(grid, details.quality);
         appendDefinition(grid, "Успешных проверок", details.quality && details.quality.successfulChecks);
         appendDefinition(grid, "Неудачных проверок", details.quality && details.quality.failedChecks);
-        root.appendChild(grid);
+        parameters.appendChild(grid);
+        root.appendChild(parameters);
 
         if (details.quality && details.quality.error) {
             errorBox = create("div", "server-detail-error", details.quality.error);
@@ -914,7 +966,7 @@
             });
         }
         danger.append(dangerCopy, deleteButton);
-        root.appendChild(danger);
+        footer.replaceChildren(danger);
     }
 
     function loadSummary(showToast) {
@@ -952,7 +1004,7 @@
             var card = row.closest(".server-card");
             var server = (state.summary && state.summary.servers || []).find(function (item) { return item.id === serverId; });
             if (card && server) {
-                updateServerQuality(card.querySelector(".server-card-quality"), card.querySelector(".server-tag-quality"), server);
+                updateServerQuality(card.querySelector(".server-card-quality"), server);
             }
         }
         setBusy(button, true, "Проверка…");
@@ -971,7 +1023,7 @@
             var active=element("check-active-server");
             if (active && active.getAttribute("data-server-id") === serverId) buttons.add(active);
             buttons.forEach(function (item) {
-                setBusy(item,false);item.textContent=pending ? BROrayUI.queueLabel(result) : "Проверить";item.disabled=pending;
+                setBusy(item, pending, pending ? BROrayUI.queueLabel(result) : undefined);
             });
             if (!pending) {
                 delete state.queuedChecks[serverId];
@@ -1030,7 +1082,7 @@
     function deactivateServers(button) {
         showConfirm(
             "Отключить серверы",
-            "Xray будет остановлен, а активное подключение отключено. Сохранённые серверы останутся.",
+            "Xray будет остановлен, а активное подключение отключено. Сохранённые серверы и подписки останутся.",
             "Отключить",
             true
         ).then(function (confirmed) {
@@ -1198,6 +1250,13 @@
         BROrayUI.toast(message, "error");
     }
 
+    function toggleActiveDetails(open) {
+        var button = element("toggle-active-server-details");
+        element("active-server-details").hidden = !open;
+        if (button.getAttribute("aria-expanded") === String(open)) return;
+        button.setAttribute("aria-expanded", String(open));
+    }
+
     function bindEvents() {
         var deleteOthers = element("delete-inactive-servers");
         if (deleteOthers) deleteOthers.addEventListener("click", function () { deleteOtherServers(this); });
@@ -1228,6 +1287,9 @@
                 }
             });
         }
+        element("toggle-active-server-details").addEventListener("click", function () {
+            toggleActiveDetails(this.getAttribute("aria-expanded") !== "true");
+        });
         if (deactivate) {
             deactivate.addEventListener("click", function () {
                 deactivateServers(this);

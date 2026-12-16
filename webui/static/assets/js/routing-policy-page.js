@@ -50,9 +50,15 @@
         select.value = action || "deny"; select.disabled = blocked();
         select.addEventListener("change", function () { var value = select.value; run(function () { return change(value); }); }); return select;
     }
-    function cardRule(id, name, enabled, onToggle) {
+    function cardRule(id, name, enabled, onToggle, flags) {
         var row = node("article", "policy-rule"), heading = node("div", "policy-rule-heading");
-        heading.append(node("h3", "", name), switchControl(id, name, enabled, onToggle)); row.append(heading); return row;
+        var title = node("h3", "", name);
+        if (flags) {
+            var flag = node("span", "policy-country-flags", flags);
+            flag.setAttribute("aria-hidden", "true");
+            title.append(flag);
+        }
+        heading.append(title, switchControl(id, name, enabled, onToggle)); row.append(heading); return row;
     }
     async function ensurePreset(preset, action) {
         var existing = rule(preset.id);
@@ -136,18 +142,20 @@
         }
         if (orphaned) row.append(node("p", "policy-hint", "Исходный список отсутствует."));
         var actions = node("div", "policy-domain-actions");
-        var details = node("button", "button button-secondary policy-domain-details", "Подробнее");
+        var details = node("button", "button button-secondary approved-action-icon policy-domain-details", "Подробнее");
         details.type = "button"; details.id = "native-preview-" + item.id;
+        details.title = "Подробнее"; details.setAttribute("data-icon", "info");
         details.setAttribute("aria-haspopup", "dialog");
         details.addEventListener("click", function () { openNativeDialog(item, null, details.id); });
         var action = nativeAction(item, current);
         var look = action === "enable" ? " button-primary" : action === "recover" ? " button-warning" : " button-secondary";
         var apply = node("button", "button" + look, nativeCaption(action, current));
         apply.type = "button"; apply.id = "native-apply-" + item.id;
+        apply.setAttribute("data-icon", action === "recover" ? "route-restore" : "power");
         apply.setAttribute("aria-haspopup", "dialog");
         apply.disabled = nativeBlocked() || phase === "unknown";
         apply.addEventListener("click", function () { openNativeDialog(item, action, apply.id); });
-        actions.append(details, apply);
+        actions.append(apply);
         if (current && current.phase === "creating") {
             var cancel = node("button", "button button-secondary", nativeCaption("cancel", current));
             cancel.type = "button"; cancel.id = "native-cancel-" + item.id;
@@ -156,6 +164,7 @@
             cancel.addEventListener("click", function () { openNativeDialog(item, "cancel", cancel.id); });
             actions.append(cancel);
         }
+        actions.append(details);
         row.append(actions);
         return row;
     }
@@ -406,7 +415,12 @@
         root.replaceChildren();
         if (!shown.length) root.append(node("p", "policy-empty", kind === "geoip" ? "Добавьте страну назначения. Новое правило останется выключенным." : "Добавьте категорию. Новое правило останется выключенным."));
         shown.forEach(function (r) {
-            var row = cardRule(r.id, r.name, r.enabled, function (enabled) { return client.change({operation: "enabled", id: r.id, enabled: enabled}); });
+            var flags = "";
+            if (kind === "geoip" && Array.isArray(r.countryCodes)) {
+                var countryFlags = r.countryCodes.map(countryFlag).filter(function (flag) { return flag && !r.name.includes(flag); });
+                flags = Array.from(new Set(countryFlags)).join(" ");
+            }
+            var row = cardRule(r.id, r.name, r.enabled, function (enabled) { return client.change({operation: "enabled", id: r.id, enabled: enabled}); }, flags);
             tags(row, [kind === "geoip" ? "GeoIP" : "GeoSite", actionLabel(r.action)]);
             var controls = node("div", "policy-rule-controls");
             controls.append(actionControl(r.id, r.name, r.action, function (action) { return client.change({operation: "action", id: r.id, action: action}); }), removeButton(r)); row.append(controls); root.append(row);
@@ -531,11 +545,24 @@
         });
         window.addEventListener("beforeunload", function (event) { if (editorDirty) { event.preventDefault(); event.returnValue = ""; } });
     }
+    // ISO 3166 codes; source availability is checked when the selected file is fetched.
+    var countryCodes = new Set("AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW".split(" "));
+    function countryFlag(code) {
+        if (typeof code !== "string" || !/^[A-Za-z]{2}$/.test(code)) return "";
+        var upper = code.toUpperCase();
+        if (!countryCodes.has(upper)) return "";
+        return String.fromCodePoint(0x1f1e6 + upper.charCodeAt(0) - 65, 0x1f1e6 + upper.charCodeAt(1) - 65);
+    }
     function bindBlocking() {
-        // ISO 3166 codes; source availability is checked when the selected file is fetched.
-        var codes = "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW".split(" ");
         var names = typeof Intl.DisplayNames === "function" ? new Intl.DisplayNames(["ru"], {type: "region"}) : null;
-        codes.map(function (code) { return {code: code.toLowerCase(), name: names ? names.of(code) : code}; }).sort(function (a, b) { return a.name.localeCompare(b.name, "ru"); }).forEach(function (c) { var option = node("option", "", c.name); option.value = c.code; byId("policy-country").append(option); });
+        var picker = byId("policy-country");
+        Array.from(countryCodes, function (code) { return {code: code, name: names ? names.of(code) : code}; })
+            .sort(function (a, b) { return a.name.localeCompare(b.name, "ru"); }).forEach(function (country) {
+                var option = node("option", "", country.name);
+                option.value = country.code.toLowerCase();
+                option.label = country.name + " " + countryFlag(country.code);
+                picker.append(option);
+            });
         function add(kind, selectID) {
             var select = byId(selectID), tag = select.value; if (!tag) { select.focus(); return; }
             var id = kind + "-" + tag, name = select.selectedOptions[0].textContent;

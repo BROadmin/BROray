@@ -1,14 +1,13 @@
 (function () {
     "use strict";
     var snapshot = null, busy = false, timer = null, refreshing = false, fingerprint = "", historyLimit = 10, renderStale = false;
-    var types = {subscription_update:"Обновление подписок",server_operation:"Работа с серверами",auto_switch:"Автовыбор сервера",xray_maintenance:"Обслуживание Xray",dns_operation:"DNS-over-TLS",router_operation:"Настройка роутера",route_operation:"Маршруты"};
+    var types = {subscription_update:"Обновление подписок",server_operation:"Работа с серверами",auto_switch:"Автовыбор сервера",xray_maintenance:"Обслуживание Xray",dns_operation:"DNS-over-TLS",router_operation:"Настройка роутера",route_operation:"Маршруты",updater_maintenance:"Обновление BROray"};
     var sources = {USER:"Вручную",SCHEDULER:"По расписанию",SUBSCRIPTION_AUTO:"Автообновление подписок",SERVER_CHECK_AUTO:"Автопроверка серверов",AUTO_SWITCH:"Автовыбор",RESERVE_MONITOR:"Проверка резервирования",SOURCE_RESERVE_REARM:"Восстановление резервирования после обновления подписки",UPDATER:"Обновление BROray",SYSTEM_RECOVERY:"Восстановление"};
     var phases = {starting:"Подготовка",working:"Выполняется",checking:"Проверка",fetching:"Загрузка",parsing:"Обработка",committing:"Сохранение изменений",switching:"Переключение",waiting:"Ожидание",recovering:"Восстановление",finished:"Завершено"};
-    var messages = {started:"Операция запущена",lock_acquired:"Ресурсы зарезервированы",lock_conflict:"Действие отложено: выполняется другая операция",phase_changed:"Этап операции изменился",owner_transferred:"Операция передана фоновому исполнителю",cancel_requested:"Запрошена остановка",completed:"Операция завершена",failed:"Операция завершилась с ошибкой",aborted:"Операция прервана",recovered:"Незавершённая операция восстановлена",ambiguous_owner:"Владелец операции не подтверждён",heartbeat_problem:"Нет свежего сообщения о ходе операции",term:"Управляемому процессу отправлен сигнал завершения",kill:"Управляемый процесс принудительно завершён"};
     function byId(id) { return document.getElementById(id); }
     function node(tag, text, className) { var el = document.createElement(tag); if (text !== undefined) el.textContent = text; if (className) el.className = className; return el; }
     function text(id, value) { byId(id).textContent = value; }
-    function date(value, timeOnly) { var d = new Date(value); return !value || isNaN(d.getTime()) ? "—" : timeOnly ? d.toLocaleTimeString("ru-RU") : d.toLocaleString("ru-RU"); }
+    function date(value) { var d = new Date(value); return !value || isNaN(d.getTime()) ? "—" : d.toLocaleString("ru-RU"); }
     function badge(id, label, kind) { var el = byId(id); el.textContent = label; el.className = "status-badge status-" + kind; }
     function historyRows(data, queue) {
         var latest = new Map(), result = [], seen = new Set();
@@ -129,20 +128,6 @@
         catch (error) { if (error.data && Array.isArray(error.data.operations)) snapshot=error.data; render(snapshot,true); }
         finally { refreshing=false; }
     }
-    async function journal() {
-        try {
-            var data=await request("events");
-            if (!Array.isArray(data.events)) throw new Error("Invalid snapshot");
-            byId("bg-journal-badge").hidden = data.complete === true;
-            if (data.complete !== true) badge("bg-journal-badge","Журнал неполный","warning");
-            byId("bg-events").replaceChildren();
-            data.events.slice(-20).reverse().forEach(function (event) { var li=node("li");li.append(node("time",date(event.timestamp,true)),node("span",messages[event.event] || "Событие не распознано"));byId("bg-events").append(li); });
-            if (!data.events.length) byId("bg-events").appendChild(node("li","Событий пока нет."));
-        } catch (error) {
-            badge("bg-journal-badge","Не удалось обновить журнал","warning");
-            byId("bg-journal-badge").hidden = false;
-        }
-    }
     async function mutate(endpoint, payload) {
         if (busy) return; busy=true; render(snapshot,false); text("bg-feedback","Выполняется запрос…");
         try {
@@ -176,7 +161,7 @@
                 return;
             }
             text("bg-feedback",endpoint === "recover" ? (!error.data || (!detail && error.data.errorCode !== "RECOVERY_BLOCKED") ? "Ответ на запрос восстановления не получен. Обновите состояние, чтобы проверить результат." : (error.data && error.data.automationPaused === true ? "Автоматика на паузе. " : "")+"Блокировка сохранена. "+(detail || "Восстановление не подтверждено.")+" Скачайте диагностический отчёт.") : error.status === 409 ? "Операция перешла на защищённый этап или занята другой задачей. Обновите состояние." : "Запрос не подтверждён. Обновите состояние перед повторным действием.");
-        } finally { busy=false; await refresh(); await journal(); }
+        } finally { busy=false; await refresh(); }
     }
     async function report(copy) {
         text("bg-report-feedback","Подготовка отчёта…");
@@ -200,21 +185,12 @@
             historyLimit+=10; render(snapshot,renderStale);
             if (byId("bg-history-more").hidden) byId("bg-history-summary").focus();
         });
-        var journalToggle = byId("bg-journal-toggle"), panel = byId("bg-journal");
-        function setJournalExpanded(expanded) {
-            panel.hidden = !expanded;
-            journalToggle.setAttribute("aria-expanded",String(expanded));
-            journalToggle.textContent = expanded ? "Скрыть журнал" : "Показать журнал";
-        }
-        journalToggle.addEventListener("click",function () { setJournalExpanded(panel.hidden); });
-        if (document.location && document.location.hash === "#bg-journal-title") setJournalExpanded(true);
-        byId("bg-journal-refresh").addEventListener("click",journal);
         byId("bg-stop-all").addEventListener("click",function () { mutate("stop-background",{pauseAutomation:true}); });
         byId("bg-resume").addEventListener("click",function () { mutate("automation",{paused:false}); });
         byId("bg-recover").addEventListener("click",function () { mutate("recover",{}); });
         byId("bg-copy").addEventListener("click",function () { report(true); });
         byId("bg-download").addEventListener("click",function () { report(false); });
-        document.addEventListener("visibilitychange",schedule);refresh();journal();schedule();
+        document.addEventListener("visibilitychange",schedule);refresh();schedule();
     }
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded",init,{once:true});else init();
 })();

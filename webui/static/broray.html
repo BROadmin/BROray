@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru" data-build-id="WebUI-3.5.9-c5">
+<html lang="ru" data-build-id="WebUI-3.5.13">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -12,12 +12,13 @@
     <link rel="icon" type="image/png" sizes="16x16" href="/assets/images/branding/favicon-16.png?v=WebUI-3.5.9-c5">
     <link rel="apple-touch-icon" sizes="180x180" href="/assets/images/branding/apple-touch-icon.png?v=WebUI-3.5.9-c5">
     <link rel="manifest" href="/manifest.json?v=WebUI-3.5.9-c5">
-    <link rel="stylesheet" href="/assets/css/allpage.css?v=fab0922f3964d0ac">
+    <link rel="stylesheet" href="/assets/css/allpage.css?v=37165dfd5922f3b5">
     <link rel="stylesheet" href="/assets/css/setup-wizard.css?v=5adddbfa5f81cac3">
-    <link rel="stylesheet" href="/assets/css/background-operations.css?v=WebUI-3.5.9-c5-journal">
+    <link rel="stylesheet" href="/assets/css/background-operations.css?v=874940fc53d0040b">
+    <link rel="stylesheet" href="/assets/css/approved-layout.css?v=e230bdfb5f6d20e6">
     <script src="/assets/js/theme-init.js?v=WebUI-3.5.9-c5"></script>
 </head>
-<body class="app-body page-broray" data-page="broray" data-webui-build="WebUI-3.5.9-c5">
+<body class="app-body page-broray" data-page="broray" data-webui-build="WebUI-3.5.13">
     <div id="app" class="app-layout" hidden>
         <aside id="sidebar" class="sidebar" aria-label="Основная навигация">
             <div class="sidebar-header">
@@ -106,7 +107,7 @@
         <div>
             <span class="eyebrow">Версия, компоненты и обслуживание</span>
             <h1 id="broray-page-title">BROray</h1>
-            <p>Состояние установки, состав системы, обновление и переустановка компактного слота приложения, безопасное удаление.</p>
+            <p>Версия, обновление и обслуживание.</p>
         </div>
         <span id="installation-status" class="status-badge status-loading" data-icon="status">Проверка…</span>
     </section>
@@ -164,13 +165,13 @@
             </div>
         </div>
         <div class="broray-update-actions" aria-label="Обновление BROray">
-            <button id="check-update" class="button button-secondary" data-icon="search" type="button">
+            <button id="check-update" class="button button-secondary" data-icon="route-check" type="button">
                 <span class="button-label">Проверить обновление</span>
             </button>
-            <button id="install-update" class="button button-primary" data-icon="update" type="button" disabled>
+            <button id="install-update" class="button button-primary" data-icon="download" type="button" disabled>
                 <span class="button-label">Установить обновление</span>
             </button>
-            <button id="reinstall-current" class="button button-secondary" data-icon="restore" type="button" disabled>
+            <button id="reinstall-current" class="button button-secondary" data-icon="route-restore" type="button" disabled>
                 <span class="button-label">Переустановить текущую версию</span>
             </button>
         </div>
@@ -180,8 +181,9 @@
             <a id="broray-update-space-cleanup" href="#broray-cleanup-title" hidden>Перейти к безопасной очистке</a>
         </div>
         <p class="section-note broray-reinstall-note">Переустановка заново развернёт текущий компактный слот приложения BROray через постоянный updater-v5, сохранив настройки, подписки, серверы, маршруты и DNS-over-TLS. Пакет OPKG при этом не переустанавливается.</p>
+        <details class="approved-fold"><summary>Автообновление</summary>
         <form id="broray-update-schedule" class="broray-update-schedule" aria-labelledby="update-schedule-title">
-            <h3 id="update-schedule-title">Автообновление</h3>
+            <h3 class="approved-visually-hidden" id="update-schedule-title">Автообновление</h3>
             <label class="field">
                 <span class="field-label">Режим</span>
                 <select id="schedule-mode" aria-describedby="schedule-mode-hint" disabled>
@@ -204,10 +206,12 @@
                 <p class="section-note">При установке VPN и WebUI могут быть кратковременно недоступны.</p>
             </div>
             <p class="section-note" id="schedule-message" role="status" aria-live="polite" hidden></p>
-            <button id="schedule-save" class="button button-secondary" type="submit" disabled>Сохранить настройки</button>
+            <button id="schedule-save" class="button button-secondary" type="submit" disabled data-icon="save">Сохранить настройки</button>
         </form>
+        </details>
     </section>
 
+    <div class="approved-service-grid">
     <section class="card broray-cleanup-card" aria-labelledby="broray-cleanup-title">
         <div class="section-heading">
             <div>
@@ -217,6 +221,7 @@
             <span id="cleanup-state" class="status-badge status-unknown">Не проверено</span>
         </div>
         <p class="section-note">BROray проверяет старые служебные файлы, версии и копии перед импортом. Одинаковые файлы GeoIP и GeoSite объединяются с сохранением истории отката.</p>
+        <details class="approved-fold"><summary>Категории очистки</summary>
         <div class="broray-cleanup-options" aria-label="Категории очистки">
             <label class="broray-cleanup-option">
                 <input id="cleanup-temp" type="checkbox" checked>
@@ -224,23 +229,24 @@
             </label>
             <label class="broray-cleanup-option">
                 <input id="cleanup-backups" type="checkbox" checked>
-                <span><strong>Старые резервные копии</strong><small>Последние три копии каждого управляемого типа сохраняются</small></span>
+                <span><strong>Старые резервные копии</strong><small>Неиспользуемые копии BROray. Нужные для восстановления сохраняются</small></span>
             </label>
             <label class="broray-cleanup-option">
                 <input id="cleanup-route-backups" type="checkbox" checked>
-                <span><strong>Копии отката маршрутов</strong><small>Сохраняются три последних набора каждого типа</small></span>
+                <span><strong>Копии отката маршрутов</strong><small>Старые наборы, которые больше не нужны для действующих маршрутов или отката</small></span>
             </label>
             <label class="broray-cleanup-option">
                 <input id="cleanup-logs" type="checkbox" checked>
-                <span><strong>Старые журналы</strong><small>Только архивы и ротации старше семи дней</small></span>
+                <span><strong>Старые журналы</strong><small>Архивы и ротации. Действующие журналы сохраняются</small></span>
             </label>
             <label class="broray-cleanup-option">
                 <input id="cleanup-previous-version" type="checkbox">
-                <span><strong>Удалить предыдущую версию BROray</strong><small>В предпросмотре покажем версию и размер её файлов</small></span>
+                <span><strong>Удалить предыдущую версию BROray</strong><small>Откат на эту версию станет недоступен. Версия и размер будут в предпросмотре</small></span>
             </label>
         </div>
+        </details>
         <div class="broray-cleanup-actions">
-            <button id="cleanup-plan" class="button button-secondary" data-icon="search" type="button">
+            <button id="cleanup-plan" class="button button-secondary" data-icon="route-check" type="button">
                 <span class="button-label">Проверить очистку</span>
             </button>
             <button id="cleanup-run" class="button button-primary" data-icon="delete" type="button" disabled>
@@ -255,6 +261,8 @@
             </dl>
             <p class="section-note" id="cleanup-previous-summary" hidden></p>
             <p class="section-note" id="cleanup-version-volume" hidden></p>
+            <ul id="cleanup-categories" class="broray-cleanup-protected" hidden></ul>
+            <ul id="cleanup-protected" class="broray-cleanup-protected" hidden></ul>
             <details class="broray-cleanup-details">
                 <summary data-icon="logs">Что будет очищено</summary>
                 <ul id="cleanup-candidates" class="broray-cleanup-candidates"></ul>
@@ -272,8 +280,8 @@
         </div>
         <p class="section-note">В копию входят серверы и их настройки DPI, подписки, активный сервер, резервирование и автовыбор, проверка качества, DNS-over-TLS, IP-маршруты, доменные правила и блокировки, выбранные геоданные и настройка их ежедневного обновления. Квитанции Keenetic, журналы, сеансы, кэши и исполняемый файл Xray в копию не входят.</p>
         <div class="broray-backup-grid">
-            <div class="broray-backup-panel" aria-labelledby="backup-export-title">
-                <h3 id="backup-export-title">Скачать копию</h3>
+            <details class="broray-backup-panel approved-fold">
+                <summary id="backup-export-title">Скачать копию</summary>
                 <label class="field">
                     <span class="field-label">Пароль для шифрования</span>
                     <input id="backup-password" type="password" autocomplete="new-password" maxlength="256" spellcheck="false">
@@ -287,13 +295,13 @@
                     <span><strong>Без шифрования</strong><small>Ссылки серверов, ключи и адреса подписок будут записаны в файл открытым текстом.</small></span>
                 </label>
                 <div class="broray-cleanup-actions">
-                    <button id="backup-export" class="button button-secondary" data-icon="backup" type="button">
+                    <button id="backup-export" class="button button-secondary" data-icon="download" type="button">
                         <span class="button-label">Скачать резервную копию</span>
                     </button>
                 </div>
-            </div>
-            <div class="broray-backup-panel" aria-labelledby="backup-import-title">
-                <h3 id="backup-import-title">Восстановить</h3>
+            </details>
+            <details class="broray-backup-panel approved-fold">
+                <summary id="backup-import-title">Восстановить</summary>
                 <label class="field">
                     <span class="field-label">Файл резервной копии</span>
                     <input id="backup-file" type="file" accept=".json,application/json">
@@ -303,11 +311,11 @@
                     <input id="backup-import-password" type="password" autocomplete="off" maxlength="256" spellcheck="false">
                 </label>
                 <div class="broray-cleanup-actions">
-                    <button id="backup-preview" class="button button-secondary" data-icon="restore" type="button">
+                    <button id="backup-preview" class="button button-secondary" data-icon="route-check" type="button">
                         <span class="button-label">Восстановить из файла</span>
                     </button>
                 </div>
-            </div>
+            </details>
         </div>
         <div id="backup-result" class="broray-cleanup-result" hidden aria-live="polite">
             <p id="backup-result-title" class="broray-backup-result-title"></p>
@@ -323,7 +331,7 @@
             </details>
             <ul id="backup-followups" class="broray-backup-followups" hidden></ul>
             <div class="broray-cleanup-actions">
-                <button id="backup-apply" class="button button-primary" data-icon="restore" type="button" hidden>
+                <button id="backup-apply" class="button button-primary" data-icon="route-restore" type="button" hidden>
                     <span class="button-label">Применить восстановление</span>
                 </button>
                 <button id="backup-cancel" class="button button-secondary" type="button" hidden>
@@ -333,19 +341,22 @@
         </div>
         <div id="backup-undo-row" class="broray-backup-undo" hidden>
             <p id="backup-undo-text" class="section-note"></p>
-            <button id="backup-undo" class="button button-secondary" data-icon="restore" type="button">
+            <button id="backup-undo" class="button button-secondary" data-icon="route-restore" type="button">
                 <span class="button-label">Отменить последнее восстановление</span>
             </button>
         </div>
     </section>
+    </div>
 
     <!-- BROray information cards: components, capabilities, protocols, project r2 -->
+    <section aria-labelledby="broray-information-title">
+    <h2 class="broray-information-title" id="broray-information-title">О BROray и поддержка</h2>
     <div class="broray-information-grid">
         <section class="card broray-components-card" aria-labelledby="components-title">
             <div class="section-heading">
                 <div>
                     <span class="eyebrow">Состав установки</span>
-                    <h2 id="components-title">Компоненты</h2>
+                    <h3 id="components-title">Компоненты</h3>
                 </div>
             </div>
             <div id="component-list" class="broray-component-list" aria-live="polite"></div>
@@ -355,7 +366,7 @@
             <div class="section-heading">
                 <div>
                     <span class="eyebrow">Возможности</span>
-                    <h2 id="capabilities-title">Что умеет BROray</h2>
+                    <h3 id="capabilities-title">Что умеет BROray</h3>
                 </div>
             </div>
             <ul id="capability-list" class="broray-capability-list"></ul>
@@ -365,7 +376,7 @@
             <div class="section-heading">
                 <div>
                     <span class="eyebrow">Импорт конфигураций</span>
-                    <h2 id="protocols-title">Протоколы</h2>
+                    <h3 id="protocols-title">Протоколы</h3>
                 </div>
             </div>
             <div id="protocol-list" class="broray-protocol-grid" aria-live="polite"></div>
@@ -376,7 +387,7 @@
             <div class="section-heading">
                 <div>
                     <span class="eyebrow">Проект</span>
-                    <h2 id="project-title">Ссылки и поддержка</h2>
+                    <h3 id="project-title">Ссылки и поддержка</h3>
                 </div>
             </div>
             <div class="broray-project-links">
@@ -419,7 +430,9 @@
         </section>
     </div>
 
-    <section class="card bg-card" aria-labelledby="bg-title">
+    </section>
+
+    <section class="card bg-card" id="bg-journal-title" aria-labelledby="bg-title">
         <div class="section-heading"><div><span class="eyebrow">Управление</span><h2 id="bg-title">Фоновые операции</h2></div><span id="bg-badge" class="status-badge status-loading">Загрузка</span></div>
         <p id="bg-summary" role="status" aria-live="polite">Чтение состояния операций…</p>
         <div id="bg-list"></div>
@@ -429,31 +442,21 @@
             <button id="bg-history-more" class="button button-secondary" type="button" hidden>Показать ещё</button>
         </details>
         <div class="bg-actions">
-            <button id="bg-recover" class="button button-warning" type="button" hidden>Аварийное восстановление</button>
+            <button id="bg-recover" class="button button-warning" type="button" hidden data-icon="route-restore">Аварийное восстановление</button>
             <a id="bg-recovery-restart" class="button button-secondary" href="/recovery.html" hidden>Восстановление с перезапуском</a>
-            <button id="bg-refresh" class="button button-secondary" type="button">Обновить состояние</button>
+            <button id="bg-refresh" class="button button-secondary approved-action-icon" type="button" data-icon="refresh-clockwise" aria-label="Обновить состояние" title="Обновить состояние"></button>
+            <button id="bg-copy" class="button button-secondary" type="button" data-icon="copy">Копировать отчёт</button>
+            <button id="bg-download" class="button button-secondary" type="button" data-icon="download">Скачать отчёт</button>
         </div>
         <p id="bg-feedback" class="section-note" role="status" aria-live="polite"></p>
+        <p id="bg-report-feedback" class="section-note" role="status" aria-live="polite"></p>
+        <textarea id="bg-report-copy" aria-label="Диагностика для копирования" readonly hidden></textarea>
     </section>
     <section class="card bg-card" aria-labelledby="bg-automation-title">
-        <div class="section-heading"><div><span class="eyebrow">Автоматика</span><h2 id="bg-automation-title">Остановка фоновой работы</h2></div><span id="bg-automation-badge" class="status-badge status-unknown">Состояние неизвестно</span></div>
-        <p class="section-note">Остановка управляющих фоновых задач BROray с паузой новых автоматических запусков. Настройки расписаний сохранятся.</p>
-        <div class="bg-actions"><button id="bg-stop-all" class="button button-warning" type="button">Остановить фоновые операции</button><button id="bg-resume" class="button button-secondary" type="button" hidden>Возобновить автоматику</button></div>
+        <div class="section-heading"><div><h2 id="bg-automation-title">Фоновая автоматика</h2></div><span id="bg-automation-badge" class="status-badge status-unknown">Состояние неизвестно</span></div>
+        <p class="section-note">Остановка ставит автоматические запуски на паузу. Настройки расписаний сохраняются.</p>
+        <div class="bg-actions"><button id="bg-stop-all" class="button button-warning" type="button" data-icon="power">Остановить фоновые операции</button><button id="bg-resume" class="button button-secondary" type="button" hidden data-icon="power">Возобновить автоматику</button></div>
     </section>
-    <section class="card bg-card" aria-labelledby="bg-journal-title">
-        <div class="section-heading bg-journal-heading">
-            <div><span class="eyebrow">Диагностика</span><h2 id="bg-journal-title">Журнал BROray</h2></div>
-            <span id="bg-journal-badge" class="status-badge status-warning" role="status" hidden></span>
-            <button id="bg-journal-toggle" class="button button-secondary" type="button" aria-controls="bg-journal" aria-expanded="false">Показать журнал</button>
-        </div>
-        <div id="bg-journal" hidden>
-            <ul id="bg-events" class="bg-events" aria-live="polite"></ul>
-            <div class="bg-actions"><button id="bg-journal-refresh" class="button button-secondary" type="button">Обновить журнал</button><button id="bg-copy" class="button button-secondary" type="button">Скопировать диагностику</button><button id="bg-download" class="button button-secondary" type="button">Скачать диагностический отчёт</button></div>
-            <p id="bg-report-feedback" class="section-note" role="status" aria-live="polite"></p>
-            <textarea id="bg-report-copy" aria-label="Диагностика для копирования" readonly hidden></textarea>
-        </div>
-    </section>
-
     <section class="card broray-operation-card" aria-labelledby="operation-title">
         <div class="section-heading broray-operation-heading">
             <div>
@@ -472,7 +475,7 @@
         <p id="operation-error" class="broray-operation-error" role="alert" hidden></p>
 
         <div class="broray-operation-actions">
-            <button id="restore-backup" class="button button-secondary" data-icon="restore" type="button" disabled aria-disabled="true" title="Завершение прерванного обновления доступно при незавершённом журнале.">
+            <button id="restore-backup" class="button button-secondary" data-icon="route-restore" type="button" disabled aria-disabled="true" title="Завершение прерванного обновления доступно при незавершённом журнале.">
                 <span class="button-label">Восстановление недоступно</span>
             </button>
         </div>
@@ -491,6 +494,7 @@
             </div>
         </div>
         <p id="uninstall-access-note" class="section-note" role="status" hidden></p>
+        <details class="approved-fold"><summary>Параметры удаления BROray</summary>
         <div class="broray-danger-grid">
             <article class="broray-danger-option">
                 <div>
@@ -511,6 +515,7 @@
                 </button>
             </article>
         </div>
+        </details>
     </section>
 
     <div id="page-error" class="page-error" role="alert" hidden></div>
@@ -565,12 +570,12 @@
         </section>
     </div>
 
-    <script src="/assets/js/common.js?v=69def534b9e7b996"></script>
-    <script src="/assets/js/icons.js?v=WebUI-3.5.9-c5"></script>
-    <script src="/assets/js/app-shell.js?v=e4d7f761b4ceb5f0"></script>
+    <script src="/assets/js/common.js?v=bc9731f3533f9c91"></script>
+    <script src="/assets/js/icons.js?v=WebUI-3.5.9-c5&amp;content=108d71e59c427a59"></script>
+    <script src="/assets/js/app-shell.js?v=5ecea8a268a00897"></script>
     <script src="/assets/js/theme.js?v=WebUI-3.5.9-c5"></script>
-    <script src="/assets/js/dialogs.js?v=WebUI-3.5.9-c5"></script>
-    <script src="/assets/js/broray.js?v=7380c07f3d95790a"></script>
-    <script src="/assets/js/background-operations.js?v=b6e2a441befe76c"></script>
+    <script src="/assets/js/dialogs.js?v=7dcbe6418fdafe70"></script>
+    <script src="/assets/js/broray.js?v=a4589247967d3141"></script>
+    <script src="/assets/js/background-operations.js?v=0cb4fd2d5522e6d4"></script>
 </body>
 </html>

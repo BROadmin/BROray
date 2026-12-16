@@ -46,6 +46,25 @@ func TestBlockGrammar(t *testing.T) {
 	}
 }
 
+func TestStatusReportsKeeneticComponents(t *testing.T) {
+	h := newHarness(t)
+	for _, tc := range []struct {
+		raw, proxy, domain string
+	}{
+		{raw: `{"ndw":{"components":"base,proxy,ndns"}}`, proxy: "present", domain: "present"},
+		{raw: `{"ndw":{"components":"base,proxy,cloudcontrol"}}`, proxy: "present", domain: "missing"},
+		{raw: `{"ndw":{"components":"base,ndns"}}`, proxy: "missing", domain: "present"},
+		{raw: `{"ndw":{"components":"base,base"}}`, proxy: "unknown", domain: "unknown"},
+	} {
+		h.r.rci = map[string]string{"show/version": tc.raw}
+		resp := h.call("GET", "/api/keenetic/status.cgi?force=1")
+		components, ok := resp.Data["components"].(map[string]any)
+		if !resp.Success || !ok || components["proxyClient"] != tc.proxy || components["keenDNS"] != tc.domain {
+			t.Fatalf("inventory %s: %v", tc.raw, resp.Data)
+		}
+	}
+}
+
 func TestStatusMissingAndNotReady(t *testing.T) {
 	h := newHarness(t)
 	r := h.call("GET", "/api/keenetic/status.cgi?force=1")

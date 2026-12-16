@@ -273,7 +273,7 @@ func TestAutoSettings(t *testing.T) {
 	if !r.Success || r.Data["enabled"] != true || r.Data["settingsValid"] != true || r.Data["intervalSeconds"].(float64) != 300 {
 		t.Fatalf("%+v", r)
 	}
-	if r.Data["paused"] != false || len(r.Data["savedIds"].([]any)) != 3 {
+	if r.Data["paused"] != false || len(r.Data["savedIds"].([]any)) != 0 {
 		t.Fatalf("view %v", r.Data)
 	}
 }
@@ -286,8 +286,15 @@ func TestAutoCheckQueue(t *testing.T) {
 	if _, err := h.s.ensureFiles(); err != nil {
 		t.Fatal(err)
 	}
+	if h.s.autoDue() {
+		t.Fatal("uninstalled catalog defaults scheduled a probe")
+	}
+	if err := h.installSingleForAuto(); err != nil {
+		t.Fatal(err)
+	}
+	h.now = h.now.Add(time.Duration(autoInterval+1) * time.Second)
 	if !h.s.autoDue() {
-		t.Fatal("must be due without tests")
+		t.Fatal("installed endpoint must be due after the probe interval")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -297,7 +304,7 @@ func TestAutoCheckQueue(t *testing.T) {
 	for time.Now().Before(deadline) {
 		st, _ := readMap(h.s.statePath())
 		if ac, ok := st["autoCheck"].(map[string]any); ok && ac["status"] == "success" {
-			if len(st["tests"].([]any)) != 3 {
+			if len(st["tests"].([]any)) != 1 {
 				t.Fatalf("tests %v", st["tests"])
 			}
 			if h.s.autoDue() {

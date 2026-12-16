@@ -179,7 +179,7 @@ func TestClashEquivalent357HY2Settings(t *testing.T) {
 		const prefix = "streamSettings.finalmask.quicParams."
 		clashEquivalent357Run(t, p, map[string]any{
 			"streamSettings.tlsSettings.serverName": "edge.example.test",
-			prefix + "brutalUp":                     "8 Mbps", prefix + "brutalDown": "16 Mbps", prefix + "bbrProfile": "standard",
+			prefix + "brutalUp":                     "8000000 bps", prefix + "brutalDown": "16000000 bps", prefix + "bbrProfile": "standard",
 			prefix + "initStreamReceiveWindow": 65536, prefix + "maxStreamReceiveWindow": 131072,
 			prefix + "initConnectionReceiveWindow": 262144, prefix + "maxConnectionReceiveWindow": 524288,
 		}, func(p map[string]any) { p["max-stream-receive-window"] = 196608 }, "synthetic-secret-357")
@@ -205,6 +205,86 @@ func TestClashEquivalent357HY2Settings(t *testing.T) {
 			"streamSettings.finalmask.udp.0.settings.remotePorts": "443,8443-8444", "streamSettings.finalmask.udp.0.settings.interval": "5-10",
 		}, func(p map[string]any) { p["hop-interval"] = "6-10" })
 	})
+}
+
+func TestMihomoHY2DecimalBandwidth(t *testing.T) {
+	for _, spec := range []struct{ input, want string }{
+		{"12", "12000000 bps"}, {"+12", "12000000 bps"}, {"-12", "0"},
+		{"12 Mbps", "12000000 bps"}, {"12 MBps", "96000000 bps"},
+		{"600 Kbps", "600000 bps"}, {"75 KBps", "600000 bps"},
+		{"1 Gbps", "1000000000 bps"}, {"1 Tbps", "1000000000000 bps"},
+		{"3 bps", "0"}, {"524288 bps", "524288 bps"}, {"524295 bps", "524288 bps"},
+		{"65536 Bps", "524288 bps"},
+		{"", "0"}, {"12 mbps", "0"}, {"1.5 Mbps", "0"},
+		{"72057594037927936 bps", "72057594037927936 bps"},
+	} {
+		t.Run(spec.input, func(t *testing.T) {
+			node := clashEquivalent357HY2()
+			node["up"], node["down"] = spec.input, spec.input
+			clashMapped357Roundtrip(t, node, map[string]any{
+				"streamSettings.finalmask.quicParams.brutalUp":   spec.want,
+				"streamSettings.finalmask.quicParams.brutalDown": spec.want,
+			})
+		})
+	}
+}
+
+func TestMihomoHY2UnrepresentableBandwidthRemainsUnavailable(t *testing.T) {
+	for _, example := range []struct{ field, value string }{
+		{"up", "72057594037927944 bps"}, {"up", "18446744073709551615 Kbps"},
+		{"up", "2305843009213693952 Bps"}, {"up", "524287 bps"},
+		{"down", "65535 Bps"}, {"up", "11 bps"},
+	} {
+		t.Run(example.field+"/"+example.value, func(t *testing.T) {
+			node := clashEquivalent357HY2()
+			node["up"], node["down"] = "12 Mbps", "12 Mbps"
+			node[example.field] = example.value
+			record, _ := clashFull357Record(t, node)
+			original, exists := clashMapped357At(record, "importProfile.node."+example.field)
+			if record["network"] != "unavailable" || !exists || original != example.value {
+				t.Fatal("the unsupported source rate was not preserved")
+			}
+			if outbound, err := servers.Outbound(record); err == nil || outbound != nil {
+				t.Fatal("an unsupported bandwidth acquired a runnable outbound")
+			}
+			raw, err := servers.Marshal(record)
+			if err != nil {
+				t.Fatal(err)
+			}
+			restored, err := servers.DecodeBackupRecord(raw, record["id"].(string))
+			if err != nil || !jsonEqual(restored, record) {
+				t.Fatalf("the unavailable source changed on restore: %v", err)
+			}
+		})
+	}
+}
+
+func TestMihomoHY2LegacyBandwidthBackup(t *testing.T) {
+	node := clashEquivalent357HY2()
+	node["up"], node["down"] = "12 Mbps", "16 Mbps"
+	record, _ := clashFull357Record(t, node)
+	quic, found := clashMapped357At(record, "hysteria.finalMask.quicParams")
+	options, ok := quic.(map[string]any)
+	if !found || !ok {
+		t.Fatal("expected a stored Hysteria2 QUIC configuration")
+	}
+	options["brutalUp"], options["brutalDown"] = "12 Mbps", "16 Mbps"
+	raw, err := servers.Marshal(record)
+	if err != nil {
+		t.Fatal(err)
+	}
+	restored, err := servers.DecodeBackupRecord(raw, record["id"].(string))
+	if err != nil {
+		t.Fatal(err)
+	}
+	outbound, err := servers.Outbound(restored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rate, found := clashMapped357At(outbound, "streamSettings.finalmask.quicParams")
+	if !found || !jsonEqual(rate, options) {
+		t.Fatal("the historical rate values changed on restore")
+	}
 }
 
 func TestClashEquivalent357MASQUEBasicWARP(t *testing.T) {

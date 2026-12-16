@@ -403,27 +403,35 @@ func bounded(v any, fallback, lo, hi int64) int64 {
 }
 
 // freshHealth returns the newest current sample among candidates
-// (same server, context, method, ≤120 s old, healthy|unhealthy).
+// (same server, context, method, ≤120 s old). A current inconclusive graph
+// measurement supersedes older confirmed traffic results.
 func freshHealth(now int64, active, context string, samples ...any) map[string]any {
 	var best map[string]any
-	bestEpoch, bestHealthy := -1.0, -1
+	bestEpoch, bestRank := -1.0, -1
 	for _, x := range samples {
 		h, ok := x.(map[string]any)
 		if !ok {
 			continue
 		}
 		ep, ok := num(h["checkedEpoch"])
+		profileUnknown := h["scope"] == "routing-profile" && h["status"] == "unknown"
 		if !ok || h["serverId"] != active || h["context"] != context || h["method"] != "current-socks-https" ||
-			ep > float64(now) || float64(now)-ep > 120 || !(h["status"] == "healthy" || h["status"] == "unhealthy") {
+			ep > float64(now) || float64(now)-ep > 120 || !(h["status"] == "healthy" || h["status"] == "unhealthy" || profileUnknown) {
 			continue
 		}
-		healthy := 0
+		rank := 0
 		if h["status"] == "healthy" {
-			healthy = 1
+			rank = 1
 		}
-		if ep > bestEpoch || (ep == bestEpoch && healthy > bestHealthy) {
-			best, bestEpoch, bestHealthy = h, ep, healthy
+		if profileUnknown {
+			rank = 2
 		}
+		if ep > bestEpoch || (ep == bestEpoch && rank > bestRank) {
+			best, bestEpoch, bestRank = h, ep, rank
+		}
+	}
+	if best["status"] == "unknown" {
+		return nil
 	}
 	return best
 }
@@ -851,7 +859,7 @@ func (s *svc) failoverProbe(t *compat.Task) error {
 	if err != nil {
 		return changed(t)
 	}
-	cfg, err := XrayConfig(rec, s.genSettings(t.Ctx), RecordPath(s.d, id))
+	cfg, err := GenerateConfig(t.Ctx, s.d, rec)
 	if err != nil {
 		return stepError(t, "SERVER_PREPARE_FAILED", "Конфигурация резервного сервера не сформирована.")
 	}
@@ -950,6 +958,9 @@ func (s *svc) failoverActivate(t *compat.Task) error {
 	}
 	if err := s.requireRuntimeSupport(ctx, rec); err != nil {
 		return err
+	}
+	if cfg, err := GenerateConfig(ctx, s.d, rec); err != nil || compat.SHA256Hex(cfg) != f.Prepared["newSha256"] {
+		return changed(t)
 	}
 	switched := false
 	if err := s.d.Svc.ApplyXrayConfig(ctx, f.NewBytes); err == nil {

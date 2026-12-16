@@ -70,7 +70,26 @@ func TestCleanupOwnedVersionsAndImportCopies(t *testing.T) {
 	if err := os.WriteFile(a.backupDir(corrupt, backupCopyRoot, "data", "test.json"), []byte("corrupt"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	plan := call(t, "POST", "/api/broray/cleanup-plan.cgi", cleanupTempOnly, brorayHdr)
+	if err := os.MkdirAll(filepath.Join(root.Dir, "data"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root.Dir, "data", "test.json"), []byte("{\"new\":true}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	manifest, ok := a.readCopy(newest)
+	if !ok {
+		t.Fatal("missing fixture rollback")
+	}
+	live, err := compat.BackupDigest(root.Dir, "data/test.json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest.Paths[0].SHA256 = live
+	if err := compat.WriteJSON(a.backupDir(newest, "manifest.json"), manifest); err != nil {
+		t.Fatal(err)
+	}
+	plan := call(t, "POST", "/api/broray/cleanup-plan.cgi",
+		"{\"temp\":false,\"backups\":true,\"routeBackups\":false,\"logs\":false}", brorayHdr)
 	if plan.Code != 200 || data(plan)["candidateCount"] != float64(2) ||
 		!strings.Contains(plan.Raw, oldCopy) || !strings.Contains(plan.Raw, "versions/"+obsolete.Version) {
 		t.Fatalf("incorrect cleanup plan: %s", plan.Raw)
@@ -109,5 +128,42 @@ func TestCleanupOwnedVersionsAndImportCopies(t *testing.T) {
 			strings.Contains(replacePlan.Raw, "versions/"+fallback.Version) {
 			t.Fatalf("legacy reinstall journal offered a version without a verified previous slot: %s", replacePlan.Raw)
 		}
+	}
+}
+
+func TestCleanupProtectsPendingUpdateAndUnclassifiedFiles(t *testing.T) {
+	a := testArea(t)
+	root := a.d.Root
+	archive := filepath.Join(root.Dir, "data", "backup", "user-before-20261211-120000.tar.gz")
+	unrelated := filepath.Join(root.Dir, "tmp", "unclassified.part")
+	writeFile(t, archive, []byte("rollback"), 0)
+	writeFile(t, unrelated, []byte("foreign"), 48*time.Hour)
+
+	options := "{\"temp\":true,\"backups\":true,\"routeBackups\":false,\"logs\":false}"
+	before := call(t, "POST", "/api/broray/cleanup-plan.cgi", options, brorayHdr)
+	if before.Code != 200 || data(before)["candidateCount"] != float64(1) ||
+		strings.Contains(before.Raw, "unclassified.part") {
+		t.Fatalf("unexpected selection: %s", before.Raw)
+	}
+	if err := os.MkdirAll(filepath.Dir(root.UpdateJournal()), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := compat.WriteJSON(root.UpdateJournal(), installer.Journal{
+		SchemaVersion: 1, OperationID: "pending-update", Mode: "switch", State: installer.JPrepared,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	token := data(before)["token"].(string)
+	run := call(t, "POST", "/api/broray/cleanup.cgi", "{\"token\":\""+token+"\"}", brorayHdr)
+	if run.Code != 409 || errCode(run) != "CLEANUP_PLAN_CHANGED" {
+		t.Fatalf("pending update must invalidate preceding plan: %s", run.Raw)
+	}
+	during := call(t, "POST", "/api/broray/cleanup-plan.cgi", options, brorayHdr)
+	if during.Code != 200 || data(during)["candidateCount"] != float64(0) || len(data(during)["protected"].([]any)) < 2 {
+		t.Fatalf("pending update copy not protected: %s", during.Raw)
+	}
+	if _, err := os.Stat(archive); err != nil {
+		t.Fatalf("protected copy missing: %v", err)
 	}
 }

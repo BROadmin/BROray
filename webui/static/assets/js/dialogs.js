@@ -19,6 +19,7 @@
     var cancelButton = document.getElementById("confirm-cancel");
     var acceptButton = document.getElementById("confirm-accept");
     var app = document.getElementById("app");
+    var supportRoot = document.getElementById("support-root");
     var pendingResolve = null;
     var returnFocus = null;
     var open = false;
@@ -32,22 +33,6 @@
             !inputError || !cancelButton || !acceptButton;
     }
 
-    function focusableElements() {
-        if (!root) {
-            return [];
-        }
-
-        return Array.prototype.filter.call(
-            root.querySelectorAll(
-                'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-            ),
-            function (element) {
-                return !element.hidden &&
-                    !element.classList.contains("modal-backdrop");
-            }
-        );
-    }
-
     function cancelValue() {
         return mode === "prompt" ? null : false;
     }
@@ -57,9 +42,8 @@
             return;
         }
 
-        if ("inert" in app) {
-            app.inert = Boolean(value);
-        }
+        app.inert = value || Boolean(supportRoot && !supportRoot.hidden);
+        if (supportRoot) supportRoot.inert = value;
 
         if (value) {
             app.setAttribute("aria-hidden", "true");
@@ -91,7 +75,7 @@
         root.removeAttribute("data-mode");
         root.classList.remove("is-locked");
         acceptButton.removeAttribute("data-icon");
-        document.body.classList.remove("modal-open");
+        if (!supportRoot || supportRoot.hidden) document.body.classList.remove("modal-open");
         setApplicationInert(false);
 
         resolve = pendingResolve;
@@ -233,6 +217,8 @@
             if (mode === "prompt" || mode === "phrase") {
                 input.focus();
                 input.select();
+            } else if (mode === "confirm" && variant === "danger") {
+                cancelButton.focus();
             } else {
                 acceptButton.focus();
             }
@@ -305,10 +291,6 @@
     }
 
     function onKeyDown(event) {
-        var items;
-        var first;
-        var last;
-
         if (!open) {
             return;
         }
@@ -329,26 +311,7 @@
             return;
         }
 
-        if (event.key !== "Tab") {
-            return;
-        }
-
-        items = focusableElements();
-        if (!items.length) {
-            event.preventDefault();
-            return;
-        }
-
-        first = items[0];
-        last = items[items.length - 1];
-
-        if (event.shiftKey && document.activeElement === first) {
-            event.preventDefault();
-            last.focus();
-        } else if (!event.shiftKey && document.activeElement === last) {
-            event.preventDefault();
-            first.focus();
-        }
+        window.BROrayUI.trapDialogTab(event, dialog);
     }
 
     cancelButton.addEventListener("click", function () {
@@ -357,6 +320,8 @@
 
     acceptButton.addEventListener("click", accept);
 
+    backdrop.tabIndex = -1;
+    backdrop.setAttribute("aria-hidden", "true");
     backdrop.addEventListener("click", function () {
         if (!locked) {
             finish(cancelValue());

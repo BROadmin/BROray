@@ -70,6 +70,9 @@ func TestSourceOwnerServiceReconcilesState(t *testing.T) {
 			} else if err := os.WriteFile(autoSwitchFile(f.e.d), policy, 0600); err != nil {
 				t.Fatal(err)
 			}
+			if kind != "absent-auto" && kind != "bad-auto" {
+				*description = "BROray - auto"
+			}
 			state := []byte(`{"schemaVersion":3,"activeHealth":{"serverId":"old","status":"healthy"},"lastProxyContext":"stale","consecutiveFailures":5,"withdrawal":{"pending":true},"preserve":"history"}`)
 			foreign := filepath.Join(t.TempDir(), "foreign-state")
 			if err := os.WriteFile(foreign, []byte("foreign-owned"), 0600); err != nil {
@@ -126,7 +129,11 @@ func TestSourceOwnerServiceReconcilesState(t *testing.T) {
 			}
 			f.e.d.Svc.KeeneticPreviewOrdinaryDescription = func(name string) (string, error) { return "BROray - " + name, nil }
 			f.e.d.Svc.KeeneticSyncOwnedDescription = func(context.Context) error {
-				*description = "BROray - B"
+				if kind == "absent-auto" {
+					*description = "BROray - B"
+				} else {
+					*description = "BROray - auto"
+				}
 				if kind == "foreign-state-after" {
 					if err := os.Remove(stateFile(f.e.d)); err != nil {
 						return err

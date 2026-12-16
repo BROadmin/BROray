@@ -274,9 +274,14 @@ func (s *svc) deleteServer(id string) (any, error) {
 
 // ---------- import (preview: import.cgi:26-69, commit: broray_server_import_job) ----------
 
-func (s *svc) preview(uri string) (map[string]any, error) {
-	rec, err := ParseLink(uri, "manual-preview", nil)
+func (s *svc) preview(uri, observer string) (map[string]any, error) {
+	rec, err := parseManualImport(uri, "manual-preview", observer)
 	if err != nil {
+		if observer == "" {
+			if choices := manualObserverChoices(uri); choices != nil {
+				return map[string]any{"observerChoices": choices}, nil
+			}
+		}
 		msg := ""
 		if pe, ok := err.(*ParseError); ok {
 			lines := pe.Lines
@@ -287,12 +292,14 @@ func (s *svc) preview(uri string) (map[string]any, error) {
 		}
 		return nil, cgi.E(400, "SERVER_PREVIEW_FAILED", orStr(msg, "Конфигурация не прошла проверку."))
 	}
-	key, err := CanonicalKey(rec)
+	return s.importPreview(rec, s.supportViewChecker(s.d.Ctx))
+}
+
+func (s *svc) duplicateImportRecord(key string) (Record, error) {
+	ids, err := RecordIDs(s.d)
 	if err != nil {
-		return nil, cgi.E(400, "SERVER_PREVIEW_FAILED", "Конфигурация не прошла проверку.")
+		return nil, cgi.E(400, "SERVER_PREVIEW_FAILED", "Не удалось проверить сохранённые серверы.")
 	}
-	var duplicate any
-	ids, _ := RecordIDs(s.d)
 	for _, id := range ids {
 		st, err := os.Lstat(RecordPath(s.d, id))
 		if err != nil || !st.Mode().IsRegular() {
@@ -303,36 +310,60 @@ func (s *svc) preview(uri string) (map[string]any, error) {
 			return nil, cgi.E(400, "SERVER_PREVIEW_FAILED", "Конфигурация не прошла проверку.")
 		}
 		if k, err := CanonicalKey(old); err == nil && k == key {
-			duplicate = "Такая конфигурация уже сохранена: " + jqRaw(alt(old["name"], old["id"])) + "."
-			break
+			return old, nil
 		}
 	}
-	return map[string]any{"protocol": rec["protocol"], "name": rec["name"], "host": rec["address"], "port": rec["port"],
-		"transport": rec["network"], "security": rec["security"], "canonical": key, "duplicate": duplicate, "connectionSupport": s.supportViewChecker(s.d.Ctx)(rec), "importWarnings": rec["importWarnings"]}, nil
+	return nil, nil
 }
 
-func (s *svc) importCommit(uri string) (any, error) {
+func (s *svc) importPreview(rec Record, support func(Record) map[string]any) (map[string]any, error) {
+	key, err := CanonicalKey(rec)
+	if err != nil {
+		return nil, cgi.E(400, "SERVER_PREVIEW_FAILED", "Конфигурация не прошла проверку.")
+	}
+	var duplicate any
+	old, err := s.duplicateImportRecord(key)
+	if err != nil {
+		return nil, err
+	}
+	if old != nil {
+		duplicate = "Такая конфигурация уже сохранена: " + jqRaw(alt(old["name"], old["id"])) + "."
+	}
+	view := map[string]any{"protocol": rec["protocol"], "name": rec["name"], "host": rec["address"], "port": rec["port"],
+		"transport": rec["network"], "security": rec["security"], "canonical": key, "duplicate": duplicate, "importWarnings": rec["importWarnings"]}
+	view["connectionSupport"] = support(rec)
+	if summary := balancedProfileDetails(rec); summary != nil {
+		view["xrayProfile"] = summary
+	}
+	return view, nil
+}
+
+func (s *svc) importCommit(uri, observer string) (any, error) {
 	return s.job("import", "USER", func(ctx context.Context, op *compat.Operation) (any, error) {
 		op.Phase("parsing")
 		id, err := NewManualID(s.d)
 		if err != nil {
 			return nil, opFailed(err.(*ParseError).Text())
 		}
-		rec, err := ParseLink(uri, id, nil)
+		rec, err := parseManualImport(uri, id, observer)
 		if err != nil {
 			return nil, opFailed(err.(*ParseError).Text())
 		}
 		if _, err := os.Lstat(RecordPath(s.d, id)); !os.IsNotExist(err) {
 			return nil, opFailed("")
 		}
-		op.SetCancelability("protected")
-		op.Phase("committing")
-		if err := WriteRecord(s.d, rec); err != nil {
-			return nil, cgi.E(503, "OPERATION_UNRESOLVED", "Завершение операции ещё не подтверждено. Блокировка сохранена.")
-		}
-		s.logf("SERVER_IMPORT=OK SERVER=%s", id)
-		return map[string]any{"imported": true, "id": id}, nil
+		return s.writeManualImport(rec, id, op)
 	})
+}
+
+func (s *svc) writeManualImport(rec Record, id string, op *compat.Operation) (any, error) {
+	op.SetCancelability("protected")
+	op.Phase("committing")
+	if err := WriteRecord(s.d, rec); err != nil {
+		return nil, cgi.E(503, "OPERATION_UNRESOLVED", "Завершение операции ещё не подтверждено. Блокировка сохранена.")
+	}
+	s.logf("SERVER_IMPORT=OK SERVER=%s", id)
+	return map[string]any{"imported": true, "id": id}, nil
 }
 
 // directCheck is the non-queue check.cgi branch (broray_server_check manual).

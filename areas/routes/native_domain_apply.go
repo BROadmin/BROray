@@ -236,6 +236,9 @@ func hNativeDomainApply(e *engine, c *cgi.Req) (result any, resultErr error) {
 	}
 	defer release()
 	ctx = compat.WithFence(ctx)
+	if e.nativeUpdateRecoveryPending() {
+		return nil, cgi.E(409, "DOMAIN_UPDATE_RECOVERY_REQUIRED", "Сначала восстановите прерванное обновление готового списка.")
+	}
 	if isPremium {
 		if _, err := os.Lstat(e.p(premium.pending)); !errors.Is(err, os.ErrNotExist) {
 			return nil, cgi.E(409, "PREMIUM_RECOVERY_REQUIRED", "Сначала восстановите список через раздел Premium.")

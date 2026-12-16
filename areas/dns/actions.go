@@ -443,9 +443,18 @@ func (s *service) runTest(ctx context.Context, req map[string]any) (map[string]a
 	if _, err := s.ensureFiles(); err != nil {
 		return nil, err
 	}
-	ids, err := validateSelection(req, true)
-	if err != nil {
-		return nil, err
+	all, _ := req["all"].(bool)
+	var ids []string
+	if all {
+		for _, entry := range catalog {
+			ids = append(ids, entry.ID)
+		}
+	} else {
+		selected, err := validateSelection(req, true)
+		if err != nil {
+			return nil, err
+		}
+		ids = selected
 	}
 	tx := s.txPaths("test")
 	if err := s.arm(tx, nil, nil); err != nil {
@@ -479,7 +488,7 @@ func (s *service) runTest(ctx context.Context, req map[string]any) (map[string]a
 		fail = "config-commit"
 	}
 	updatedAt := stamp(s.now())
-	if fail == "" {
+	if fail == "" && !all {
 		cfg := f.config
 		cfg["requestedIds"], cfg["selectedIds"] = strSlice(ids), strSlice(ids)
 		cfg["migrationState"], cfg["updatedAt"] = "none", updatedAt
@@ -519,9 +528,23 @@ func (s *service) runApply(ctx context.Context, req map[string]any) (map[string]
 	if err != nil {
 		return nil, err
 	}
-	ids, err := validateRequest(req)
-	if err != nil {
-		return nil, err
+	change, _ := req["change"].(string)
+	target, _ := req["serverId"].(string)
+	single := change == "install" || change == "remove"
+	var ids []string
+	if single {
+		if _, ok := findCatalog(target); !ok {
+			return nil, dotErr("REQUEST_INVALID", "Неизвестный DNS-over-TLS сервер.", "")
+		}
+		if change == "install" {
+			ids = []string{target}
+		}
+	} else {
+		selected, err := validateRequest(req)
+		if err != nil {
+			return nil, err
+		}
+		ids = selected
 	}
 	if !testsFreshAndOK(f.state, ids, s.now().Unix()) {
 		return nil, dotErr("DOT_TEST_REQUIRED", "Сначала успешно проверьте все выбранные DNS-over-TLS серверы.", "")
@@ -558,6 +581,9 @@ func (s *service) runApply(ctx context.Context, req map[string]any) (map[string]
 		}
 	}
 	for _, rc := range f.receipts {
+		if single && (change != "remove" || rc.ID != target) {
+			continue
+		}
 		if rc.ProtoSHA != writeProtocolSHA256 || contains(ids, rc.ID) {
 			continue
 		}
@@ -568,8 +594,13 @@ func (s *service) runApply(ctx context.Context, req map[string]any) (map[string]
 			}
 		}
 		if n == 1 {
-			p.Remove = append(p.Remove, planEntry{liveRec: rc.rec(), ID: rc.ID, Receipt: true})
+			if !single || selectorCount(current.Dot, rc.Address, rc.Port) == 1 {
+				p.Remove = append(p.Remove, planEntry{liveRec: rc.rec(), ID: rc.ID, Receipt: true})
+			}
 		}
+	}
+	if change == "remove" && len(p.Remove) != 1 {
+		return nil, dotErr("DOT_SELECTOR_CONFLICT", "Удаление доступно только для однозначно подтверждённой записи BROray.", "")
 	}
 	for _, d := range desired {
 		if semCount(d.endpoint()) == 0 {
@@ -674,9 +705,19 @@ func (s *service) runApply(ctx context.Context, req map[string]any) (map[string]
 		if err != nil {
 			failure = "local-config-commit"
 		} else {
+			if single {
+				managed = mergeSingleReceipts(cfg, managed, target)
+			}
 			var eff []string
 			for _, m := range managed {
-				eff = append(eff, m.(map[string]any)["id"].(string))
+				if row, ok := m.(map[string]any); ok {
+					if id, ok := row["id"].(string); ok {
+						eff = append(eff, id)
+					}
+				}
+			}
+			if single {
+				ids = uniqueSorted(eff)
 			}
 			cfg["schemaVersion"], cfg["requestedIds"], cfg["selectedIds"] = 3, strSlice(ids), strSlice(ids)
 			cfg["effectiveIds"], cfg["migrationState"], cfg["managed"], cfg["updatedAt"] = strSlice(uniqueSorted(eff)), "none", nonNil(managed), at
@@ -724,6 +765,18 @@ func (s *service) runApply(ctx context.Context, req map[string]any) (map[string]
 		return nil, dotErr("DOT_RECOVERY_REQUIRED", "DNS-over-TLS применён, но транзакционный marker не удалось безопасно закрыть.", "")
 	}
 	return s.status(ctx)
+}
+
+// A card action changes only its own receipt and selection. Existing foreign
+// records and unrelated BROray receipts are not part of this transaction.
+func mergeSingleReceipts(cfg map[string]any, managed []any, target string) []any {
+	oldManaged, _ := cfg["managed"].([]any)
+	for _, row := range oldManaged {
+		if record, ok := row.(map[string]any); ok && record["id"] != target {
+			managed = append(managed, record)
+		}
+	}
+	return managed
 }
 
 func nonNil(a []any) []any {

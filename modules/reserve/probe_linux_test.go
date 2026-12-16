@@ -98,7 +98,12 @@ func localControlTLS(t *testing.T) *httpsFixture {
 // the offline guest can contact the public control endpoints.
 func localTLSUpstream(t *testing.T, dest string) netip.AddrPort {
 	t.Helper()
-	l, err := net.Listen("tcp4", "127.0.0.1:0")
+	return startLocalTLSUpstream(t, dest).Addr().(*net.TCPAddr).AddrPort()
+}
+
+func startLocalTLSUpstream(t *testing.T, dest string) *net.TCPListener {
+	t.Helper()
+	l, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,19 +156,11 @@ func localTLSUpstream(t *testing.T, dest string) netip.AddrPort {
 			}()
 		}
 	}()
-	return l.Addr().(*net.TCPAddr).AddrPort()
+	return l
 }
 
 func localProbeTarget(t *testing.T, upstream netip.AddrPort, network string) ProbeTarget {
 	t.Helper()
-	bin := os.Getenv("BRORAY_XRAY_BIN")
-	binary, err := os.ReadFile(bin)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if configHash(binary) != "c2d1e66a130556d32089adcf38202fcb6f9027e41fb456cc2cda9a5fabdc093a" {
-		t.Fatal("unexpected Xray fixture")
-	}
 	address := "127.0.0.1:0"
 	if network == "tcp6" {
 		address = "[::1]:0"
@@ -174,6 +171,19 @@ func localProbeTarget(t *testing.T, upstream netip.AddrPort, network string) Pro
 		t.Fatal("fixture collision; no silent retry")
 	}
 	cfg := map[string]any{"log": map[string]any{"loglevel": "none"}, "inbounds": []any{map[string]any{"tag": "socks", "listen": normal.Addr().String(), "port": normal.Port(), "protocol": "socks", "settings": map[string]any{"auth": "noauth"}}}, "outbounds": []any{map[string]any{"tag": "proxy", "protocol": "socks", "settings": map[string]any{"servers": []any{map[string]any{"address": upstream.Addr().String(), "port": upstream.Port()}}}}}}
+	return startLocalProbeTarget(t, cfg, diagnostic)
+}
+
+func startLocalProbeTarget(t *testing.T, cfg map[string]any, diagnostic netip.AddrPort) ProbeTarget {
+	t.Helper()
+	bin := os.Getenv("BRORAY_XRAY_BIN")
+	binary, err := os.ReadFile(bin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if configHash(binary) != "c2d1e66a130556d32089adcf38202fcb6f9027e41fb456cc2cda9a5fabdc093a" {
+		t.Fatal("unexpected Xray fixture")
+	}
 	raw, err := json.Marshal(cfg)
 	if err != nil {
 		t.Fatal(err)

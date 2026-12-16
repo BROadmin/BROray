@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru" data-build-id="WebUI-3.5.9-c5">
+<html lang="ru" data-build-id="WebUI-3.5.13">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -12,12 +12,13 @@
     <link rel="icon" type="image/png" sizes="16x16" href="/assets/images/branding/favicon-16.png?v=WebUI-3.5.9-c5">
     <link rel="apple-touch-icon" sizes="180x180" href="/assets/images/branding/apple-touch-icon.png?v=WebUI-3.5.9-c5">
     <link rel="manifest" href="/manifest.json?v=WebUI-3.5.9-c5">
-    <link rel="stylesheet" href="/assets/css/allpage.css?v=fab0922f3964d0ac">
+    <link rel="stylesheet" href="/assets/css/allpage.css?v=37165dfd5922f3b5">
     <link rel="stylesheet" href="/assets/css/route-card.css?v=d2ca7271e6bb019b">
     <script src="/assets/js/theme-init.js?v=WebUI-3.5.9-c5"></script>
     <link rel="stylesheet" href="/assets/css/action-feedback.css?v=WebUI-3.5.9-c5">
+    <link rel="stylesheet" href="/assets/css/approved-layout.css?v=e230bdfb5f6d20e6">
 </head>
-<body class="app-body page-routes page-routes-custom" data-page="routes-custom" data-webui-build="WebUI-3.5.9-c5">
+<body class="app-body page-routes page-routes-custom" data-page="routes-custom" data-webui-build="WebUI-3.5.13">
     <div id="app" class="app-layout" hidden>
         <aside id="sidebar" class="sidebar" aria-label="Основная навигация">
             <div class="sidebar-header">
@@ -131,7 +132,7 @@
             <h2>Загрузить BAT-файлы</h2>
             <p>Файлы разбираются только как текст. Команды из них никогда не выполняются.</p>
         </div>
-        <button id="routes-custom-upload" class="button button-primary" type="button" data-icon="backup">Загрузить BAT</button>
+        <button id="routes-custom-upload" class="button approved-action-icon button-primary" type="button" data-icon="add" title="Загрузить BAT">Загрузить BAT</button>
     </section>
 
     <div id="routes-bundles" class="routes-bundle-list routes-custom-list" aria-live="polite">
@@ -166,7 +167,7 @@
         <div class="routes-operation-float-actions">
             <button id="routes-operation-float-stop" class="button button-secondary" type="button" data-icon="stop">Остановить операцию</button>
             <button id="routes-operation-float-resume" class="button button-primary" type="button" data-icon="restore" hidden>Продолжить</button>
-            <button id="routes-operation-float-recover" class="button button-primary" type="button" data-icon="restore" hidden>Восстановить маршруты</button>
+            <button id="routes-operation-float-recover" class="button button-primary" type="button" data-icon="route-restore" hidden>Восстановить маршруты</button>
         </div>
     </section>
     <aside id="routes-operation-compact" class="routes-operation-compact" hidden>
@@ -230,14 +231,14 @@
         </section>
     </div>
 
-    <script src="/assets/js/common.js?v=69def534b9e7b996"></script>
+    <script src="/assets/js/common.js?v=bc9731f3533f9c91"></script>
     <script src="/assets/js/action-feedback.js?v=WebUI-3.5.9-c5"></script>
-    <script src="/assets/js/icons.js?v=WebUI-3.5.9-c5"></script>
-    <script src="/assets/js/app-shell.js?v=e4d7f761b4ceb5f0"></script>
+    <script src="/assets/js/icons.js?v=WebUI-3.5.9-c5&amp;content=108d71e59c427a59"></script>
+    <script src="/assets/js/app-shell.js?v=5ecea8a268a00897"></script>
     <script src="/assets/js/theme.js?v=WebUI-3.5.9-c5"></script>
-    <script src="/assets/js/dialogs.js?v=WebUI-3.5.9-c5"></script>
+    <script src="/assets/js/dialogs.js?v=7dcbe6418fdafe70"></script>
     <script src="/assets/js/routes-operation.js?v=19cc65d15e401436"></script>
     <script src="/assets/js/route-card.js?v=92df7ca6f443d778"></script>
-    <script src="/assets/js/routes-custom-page.js?v=6f06369c6c40b2f7"></script>
+    <script src="/assets/js/routes-custom-page.js?v=994be87295d75d82"></script>
 </body>
 </html>

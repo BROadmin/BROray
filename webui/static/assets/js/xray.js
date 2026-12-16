@@ -347,10 +347,12 @@
     function renderSelectedRelease() {
         var row = selectedRelease();
         var details = byId("xray-selected-release-note");
+        var checks = compatibilityChecks(row);
         details.hidden = !row;
         details.textContent = row ? "Xray " + row.version + ": " + (releaseWarnings(row) ||
-            "Совместима с BROray по выполненным проверкам. Известных ограничений в проверенных конфигурациях нет.") +
-            (compatibilityChecks(row) ? " " + compatibilityChecks(row) : "") : "";
+            "Совместима с BROray по выполненным проверкам.") : "";
+        byId("xray-selected-release-checks").hidden = !checks;
+        byId("xray-selected-release-checks-note").textContent = checks;
         applyControlState();
     }
 
@@ -442,8 +444,10 @@
         var updateCheck = byId("xray-update-check");
         var diagnostics = byId("xray-diagnostics");
         var updateParts;
-        var updateEnabled = !catalogLoading && installable(selectedRelease());
+        var selected = selectedRelease();
+        var updateEnabled = !catalogLoading && installable(selected);
         var installed = releaseCatalog.find(function (row) { return row.installed; });
+        if (reinstall) reinstall.hidden = Boolean(selected && selected.installed);
         byId("xray-version-select").disabled = controlsLocked || catalogLoading || !releaseCatalog.length;
         byId("xray-show-prereleases").disabled = controlsLocked || catalogLoading || !releaseCatalog.length;
 
@@ -478,8 +482,8 @@
             update.classList.toggle("button-secondary", !updateEnabled);
             updateParts = ensureButtonParts(update);
             if (updateParts && !update.classList.contains("is-loading")) {
-                updateParts.label.textContent = selectedRelease()
-                    ? (selectedRelease().installed ? "Переустановить " : "Установить ") + selectedRelease().version
+                updateParts.label.textContent = selected
+                    ? (selected.installed ? "Переустановить " : "Установить ") + selected.version
                     : "Установить выбранную версию";
             }
         }

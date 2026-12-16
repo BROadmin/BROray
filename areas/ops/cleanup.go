@@ -14,7 +14,9 @@ import (
 
 	"github.com/BROadmin/broray/internal/cgi"
 	"github.com/BROadmin/broray/internal/compat"
+	"github.com/BROadmin/broray/internal/installer"
 	"github.com/BROadmin/broray/internal/platform"
+	"github.com/BROadmin/broray/modules/routepolicy"
 )
 
 // Safe cleanup of BROray service files (lib/broray-cleanup.sh) in the 3.5.0
@@ -25,12 +27,8 @@ import (
 
 const cleanupTTL = 120
 
-type cleanupPattern struct {
-	category string
-	globs    []string // relative to the root
-}
-
-// Groups of the "keep newest 3, older than a day" rule (broray-cleanup.sh:228-263).
+// Known names of BROray-owned copies. A matching name is necessary, but an
+// open transaction or an unreadable recovery record still protects the copies.
 var backupGroups = [][]string{
 	{"data/backup/system-before-*.tar.gz", "data/backup/system-before-reinstall-*.tar.gz"},
 	{"data/backup/user-before-*.tar.gz", "data/backup/user-before-reinstall-*.tar.gz"},
@@ -43,8 +41,8 @@ var backupGroups = [][]string{
 var routeBackupGroup = []string{"data/routes/backup/catalog-*", "data/routes/backup/user-removed-*",
 	"data/routes/backup/rollback-*", "data/routes/backup/transaction-*"}
 
-var tempGlobs = []string{"tmp/broray-*", "tmp/routes-*", "tmp/.broray-*", "tmp/*.part", "tmp/*.download", "tmp/*.tmp.*",
-	"data/routes/tmp/*", "data/routes/transactions/*", "run/broray/*.tmp.*"}
+var tempGlobs = []string{"tmp/broray-*", "tmp/routes-*", "tmp/.broray-*",
+	"data/routes/tmp/user-previews/*", "run/broray/*.tmp.*"}
 
 var logGlobs = []string{"logs/*.gz", "logs/*.old", "logs/*.log.[0-9]*", "logs/*.log-*", "run/broray/operation.log.*", "run/broray/*.old"}
 
@@ -73,8 +71,8 @@ func cleanupAllowed(category, kind, rel string) bool {
 	}
 	switch category {
 	case "temp":
-		return match([]string{"tmp/broray-*", "tmp/routes-*", "tmp/.broray-*", "tmp/*.part", "tmp/*.download", "tmp/*.tmp.*", "run/broray/*.tmp.*"}, "file") ||
-			match([]string{"data/routes/tmp/*", "data/routes/transactions/*"}, "file", "directory")
+		return match([]string{"tmp/broray-*", "tmp/routes-*", "tmp/.broray-*", "run/broray/*.tmp.*"}, "file") ||
+			match([]string{"data/routes/tmp/user-previews/*", "data/routes/transactions/sync-*", "data/routes/transactions/delete-*"}, "file", "directory")
 	case "backups":
 		for _, g := range backupGroups {
 			if match(g, "file") {
@@ -88,7 +86,7 @@ func cleanupAllowed(category, kind, rel string) bool {
 	case "versions", "previousVersion":
 		return kind == "directory" && filepath.Dir(rel) == "versions" && cleanupVersionPattern.MatchString(filepath.Base(rel))
 	case "preImport":
-		return kind == "directory" && filepath.Dir(rel) == "data/backup" && reBackupCopyID.MatchString(filepath.Base(rel))
+		return kind == "directory" && filepath.Dir(rel) == "data/backup" && reBackupPruneCopyID.MatchString(filepath.Base(rel))
 	}
 	return false
 }
@@ -166,30 +164,81 @@ func (a *area) addAged(out *[]cleanupLine, category string, days int64, patterns
 		if err != nil || st.Mode()&os.ModeSymlink != 0 || !a.isOld(st, days) {
 			continue
 		}
-		a.candidate(out, category, p)
+		var verified []cleanupLine
+		a.candidate(&verified, category, p)
+		if len(verified) != 1 || !cleanupAllowed(category, verified[0].kind, verified[0].rel) {
+			continue
+		}
+		if verified[0].kind == "directory" && !cleanupUnmounted(p) {
+			continue
+		}
+		a.addPinnedCleanup(out, verified[0])
 	}
 }
 
-func (a *area) addPreserved(out *[]cleanupLine, category string, keep int, days int64, patterns []string) {
-	var list []string
+func (a *area) addUnused(out *[]cleanupLine, category string, patterns []string) {
 	for _, p := range a.globs(patterns) {
-		st, err := os.Lstat(p)
-		if err != nil || st.Mode()&os.ModeSymlink != 0 || !safeName(filepath.Base(p)) {
+		if !safeName(filepath.Base(p)) {
 			continue
 		}
-		list = append(list, p)
+		var verified []cleanupLine
+		a.candidate(&verified, category, p)
+		if len(verified) != 1 || !cleanupAllowed(category, verified[0].kind, verified[0].rel) {
+			continue
+		}
+		if verified[0].kind == "directory" && !cleanupUnmounted(p) {
+			continue
+		}
+		a.addPinnedCleanup(out, verified[0])
 	}
-	sort.Sort(sort.Reverse(sort.StringSlice(list)))
-	for i, p := range list {
-		if i < keep {
+}
+
+// A transaction directory can contain a recovery copy even when its timestamp is old.
+func (a *area) addFinishedRouteTransactions(out *[]cleanupLine) {
+	for _, path := range a.globs([]string{"data/routes/transactions/sync-*", "data/routes/transactions/delete-*"}) {
+		var pinned []cleanupLine
+		a.candidate(&pinned, "temp", path)
+		if len(pinned) != 1 {
 			continue
 		}
-		st, err := os.Lstat(p)
-		if err != nil || !a.isOld(st, days) {
+		record := path
+		if pinned[0].kind == "directory" {
+			if !cleanupUnmounted(path) {
+				continue
+			}
+			record = filepath.Join(path, "transaction.json")
+		}
+		raw, err := platform.ReadRegularNoFollow(record)
+		var manifest struct {
+			Operation string
+			Phase     string
+		}
+		if err != nil || json.Unmarshal(raw, &manifest) != nil ||
+			(manifest.Operation != "sync" && manifest.Operation != "delete") ||
+			!strings.HasPrefix(filepath.Base(path), manifest.Operation+"-") {
 			continue
 		}
-		a.candidate(out, category, p)
+		if manifest.Phase == "committed" || manifest.Phase == "rolled_back" {
+			a.addPinnedCleanup(out, pinned[0])
+		}
 	}
+}
+
+func (a *area) cleanupCopyProtection() (bool, bool) {
+	journal, err := installer.LoadJournal(a.d.Root)
+	if err != nil || journal != nil && (journal.SchemaVersion != 1 || !journal.Terminal()) {
+		return true, true
+	}
+	incomplete, err := a.incompleteBackupCopies()
+	if err != nil || len(incomplete) > 0 {
+		return true, true
+	}
+	_, policyErr := os.Lstat(filepath.Join(a.d.Root.Routes(), routepolicy.JournalFile))
+	routePending := !errors.Is(policyErr, os.ErrNotExist)
+	if pending := a.d.Svc.RoutesRecoveryPending; pending != nil {
+		routePending = routePending || pending()
+	}
+	return false, routePending
 }
 
 type cleanupOptions struct{ Temp, Backups, RouteBackups, Logs, PreviousVersion bool }
@@ -197,21 +246,31 @@ type cleanupOptions struct{ Temp, Backups, RouteBackups, Logs, PreviousVersion b
 // buildList is broray_cleanup_build_list: the sorted unique list text.
 func (a *area) buildList(ctx context.Context, o cleanupOptions) ([]byte, string) {
 	var lines []cleanupLine
+	protectBackups, protectRoutes := a.cleanupCopyProtection()
 	if o.Temp {
-		a.addAged(&lines, "temp", 0, tempGlobs)
-	}
-	if o.Backups {
-		for _, g := range backupGroups {
-			a.addPreserved(&lines, "backups", 3, 0, g)
+		for _, pattern := range tempGlobs {
+			// A route operation may resume from an otherwise stale directory.
+			if (protectRoutes && strings.HasPrefix(pattern, "data/routes/")) || (protectBackups && !strings.HasPrefix(pattern, "data/routes/")) {
+				continue
+			}
+			a.addAged(&lines, "temp", 0, []string{pattern})
+		}
+		if !protectRoutes {
+			a.addFinishedRouteTransactions(&lines)
 		}
 	}
-	if o.RouteBackups {
-		a.addPreserved(&lines, "routeBackups", 3, 0, routeBackupGroup)
+	if o.Backups && !protectBackups {
+		for _, g := range backupGroups {
+			a.addUnused(&lines, "backups", g)
+		}
+	}
+	if o.RouteBackups && !protectRoutes {
+		a.addUnused(&lines, "routeBackups", routeBackupGroup)
 	}
 	if o.Logs {
-		a.addAged(&lines, "logs", 6, logGlobs)
+		a.addUnused(&lines, "logs", logGlobs)
 	}
-	a.addCleanupOwned(ctx, &lines)
+	a.addCleanupOwned(ctx, &lines, o.Backups && !protectBackups)
 	var journalProof string
 	if o.PreviousVersion {
 		journalProof = a.addPreviousVersion(&lines)
@@ -318,12 +377,29 @@ func (a *area) cleanupPlanHandler(c *cgi.Req) {
 	var total int64
 	categories := map[string]any{}
 	candidates := []any{}
+	backupsProtected, routesProtected := a.cleanupCopyProtection()
+	protected := []string{"Действующие настройки, активные журналы и текущая версия BROray."}
+	if backupsProtected {
+		protected = append(protected, "Резервные копии сохранены: есть незавершённое или неподтверждённое восстановление.")
+	}
+	if routesProtected {
+		protected = append(protected, "Копии маршрутов сохранены: состояние транзакций требует проверки.")
+	}
 	counts := map[string][2]int64{}
 	for _, l := range lines {
 		total += l.size
 		v := counts[l.category]
 		counts[l.category] = [2]int64{v[0] + 1, v[1] + l.size}
-		candidates = append(candidates, map[string]any{"category": l.category, "kind": l.kind, "path": l.rel, "sizeBytes": l.size})
+		reason := "Данные не используются текущей установкой."
+		switch l.category {
+		case "backups", "routeBackups":
+			reason = "Копия не нужна выполняющейся или незавершённой операции."
+		case "previousVersion":
+			reason = "После удаления откат к предыдущей версии будет недоступен."
+		case "geodata":
+			reason = "Дубликат будет объединён с сохранением ссылок."
+		}
+		candidates = append(candidates, map[string]any{"category": l.category, "kind": l.kind, "path": l.rel, "sizeBytes": l.size, "reason": reason})
 	}
 	for k, v := range counts {
 		categories[k] = map[string]any{"count": v[0], "estimatedBytes": v[1]}
@@ -332,7 +408,7 @@ func (a *area) cleanupPlanHandler(c *cgi.Req) {
 		"expiresEpoch": now.Unix() + cleanupTTL, "ttlSeconds": cleanupTTL, "digest": compat.SHA256Hex(list),
 		"options": map[string]any{"temp": opts.Temp, "backups": opts.Backups, "routeBackups": opts.RouteBackups, "logs": opts.Logs,
 			"previousVersion": opts.PreviousVersion}, "previousVersionProof": journalProof,
-		"candidateCount": len(lines), "estimatedBytes": total, "categories": categories, "candidates": candidates}
+		"candidateCount": len(lines), "estimatedBytes": total, "categories": categories, "candidates": candidates, "protected": protected}
 	if err := platform.WriteNewRegularAtNoFollow(planDir, token+".list", list, 0600); err != nil {
 		cgi.WriteErr(c.W, cgi.E(500, "CLEANUP_PLAN_FAILED", "Не удалось сохранить план очистки."))
 		return

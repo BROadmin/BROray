@@ -87,10 +87,13 @@ func newReserveRuntimeFixtureWithCore(t *testing.T, primary, backup string, link
 		}
 	})
 	var binding reserveActiveBinding
-	deadline := time.Now().Add(5 * time.Second)
+	// The native core can spend more than five seconds starting on a
+	// contended ARM64 guest. Keep the fixture bounded and require the same
+	// ownership proof on every attempt.
+	deadline := time.Now().Add(20 * time.Second)
 	for time.Now().Before(deadline) {
 		binding, err = e.s.bindReserveRuntime(ctx, plan, nil)
-		if err == nil {
+		if err == nil || p.RuntimeSnapshot().ExitConfirmed {
 			break
 		}
 		time.Sleep(20 * time.Millisecond)

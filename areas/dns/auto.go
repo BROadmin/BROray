@@ -66,7 +66,7 @@ func autoSettingsRevision(settings map[string]any) string {
 	return revision
 }
 
-// autoIDs is broray_dot_auto_ids: the saved selection, sorted.
+// autoIDs returns catalog entries with committed installation receipts.
 func (s *service) autoIDs() ([]string, bool) {
 	if !s.pathsSafe() || !safeFile(s.configPath()) {
 		return nil, false
@@ -75,14 +75,14 @@ func (s *service) autoIDs() ([]string, bool) {
 	if err != nil || !numIs(cfg["schemaVersion"], 3) {
 		return nil, false
 	}
-	req, ok1 := cfg["requestedIds"].([]any)
-	sel, ok2 := cfg["selectedIds"].([]any)
-	if !ok1 || !ok2 || !jsonEqual(req, sel) {
-		return nil, false
-	}
-	ids, ok := stringList(req)
+	ids, ok := stringList(cfg["effectiveIds"])
 	if !ok || len(ids) > maxServers || len(uniqueSorted(ids)) != len(ids) {
 		return nil, false
+	}
+	for _, id := range ids {
+		if _, ok := findCatalog(id); !ok {
+			return nil, false
+		}
 	}
 	return sortedIDs(ids), true
 }
@@ -224,9 +224,7 @@ func (s *service) defineQueue() {
 
 var errAutoContext = errors.New("DOT_AUTO_CHECK_FAILED: Контекст автопроверки изменился.")
 
-// autoRun probes the saved selection one id at a time and publishes each
-// result into state.json (DA:162-262). It never touches Keenetic or the
-// selection.
+// autoRun probes committed entries still present on the router and records each result.
 func (s *service) autoRun(t *compat.Task) error {
 	if c, ok := s.autoContext(); !ok || c != t.Context {
 		return errAutoContext
@@ -234,6 +232,21 @@ func (s *service) autoRun(t *compat.Task) error {
 	ids, ok := s.autoIDs()
 	if !ok || len(ids) == 0 {
 		return errAutoContext
+	}
+	observed, err := s.fetchObserved(t.Ctx)
+	if err != nil || !observed.Determinate || !observed.RuntimeReconciled {
+		return errAutoContext
+	}
+	configuredIDs := ids
+	ids = make([]string, 0, len(configuredIDs))
+	for _, id := range configuredIDs {
+		entry, _ := findCatalog(id)
+		for _, live := range observed.Dot {
+			if live.clean() && sameSemantic(entry.endpoint(), live) {
+				ids = append(ids, id)
+				break
+			}
+		}
 	}
 	started := s.now().Unix()
 	checked, failed := 0, 0
@@ -278,10 +291,13 @@ func (s *service) autoRun(t *compat.Task) error {
 		if status != "running" {
 			fin = end
 		}
-		st["autoCheck"] = map[string]any{"requestId": t.RequestID, "context": t.Context, "selectedIds": strSlice(ids),
+		st["autoCheck"] = map[string]any{"requestId": t.RequestID, "context": t.Context, "selectedIds": strSlice(configuredIDs),
 			"totalCount": len(ids), "checkedCount": checked, "failedCount": failed, "lastAttemptEpoch": started, "status": status,
 			"operationId": t.Op.ID, "errorCode": errorCode, "finishedEpoch": fin}
 		return writeMap(s.statePath(), st)
+	}
+	if len(ids) == 0 {
+		return publish("skipped", nil, started, nil)
 	}
 	if err := publish("running", nil, started, nil); err != nil {
 		return err

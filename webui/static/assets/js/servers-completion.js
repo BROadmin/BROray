@@ -256,23 +256,14 @@
             return;
         }
 
-        if (
-            refresh.textContent !==
-            "Обновить данные"
-        ) {
-            refresh.textContent =
-                "Обновить данные";
+        if (!refresh.hasAttribute("data-server-icon-action")) {
+            if (refresh.textContent !== "Обновить данные") {
+                refresh.textContent = "Обновить данные";
+            }
+
+            refresh.setAttribute("title", "Перечитать сохранённые данные");
+            refresh.setAttribute("aria-label", "Обновить данные списка серверов");
         }
-
-        refresh.setAttribute(
-            "title",
-            "Перечитать сохранённые данные"
-        );
-
-        refresh.setAttribute(
-            "aria-label",
-            "Обновить данные списка серверов"
-        );
 
         panel =
             document.getElementById(

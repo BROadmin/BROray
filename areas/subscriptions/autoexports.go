@@ -459,6 +459,10 @@ func detectedFormat(ex *extracted) string {
 // provenance, never a rejected node. A partially invalid advertised document
 // aborts the complete update before sync can touch any catalog/state.
 func stageDocuments(id string, docs []sourceDocument, md *metadata, enabled bool, progress func(int, int)) (*staged, *subErr) {
+	return stageDocumentsWithProfileChoices(id, docs, md, enabled, progress, nil, "")
+}
+
+func stageDocumentsWithProfileChoices(id string, docs []sourceDocument, md *metadata, enabled bool, progress func(int, int), selections map[string]observerSelection, mode string) (*staged, *subErr) {
 	merged := &staged{}
 	seen := map[string]servers.Record{}
 	formats := []string{}
@@ -476,7 +480,7 @@ func stageDocuments(id string, docs []sourceDocument, md *metadata, enabled bool
 				dm = md
 			}
 		}
-		ex, err := extractNodes(doc.body, dm)
+		ex, err := extractNodesWithMode(doc.body, dm, mode)
 		if err != nil {
 			if doc.format != "" {
 				return merged, exportFailure(doc.format)
@@ -500,10 +504,23 @@ func stageDocuments(id string, docs []sourceDocument, md *metadata, enabled bool
 		if merged.Received+len(ex.Lines) > maxNodes {
 			return merged, errTooLarge
 		}
-		st, err := stageNodes(id, ex, enabled, progress)
+		origin := doc.format
+		if origin == "" {
+			origin = "primary"
+		}
+		st, err := stageNodesWithProfileChoices(id, ex, enabled, progress, selections, origin, mode)
+		merged.BalancedInput = merged.BalancedInput || st.BalancedInput
+		merged.KeepPreviousOnRefresh = merged.KeepPreviousOnRefresh || st.KeepPreviousOnRefresh
 		merged.Received += st.Received
 		merged.Parsed += st.Parsed
 		merged.Rejected += st.Rejected
+		if len(st.ObserverChoices) > 0 {
+			merged.ObserverChoices = st.ObserverChoices
+			return merged, err
+		}
+		if err != nil && err.Code == profileImportRequiredCode {
+			return merged, err
+		}
 		if doc.format != "" && (err != nil || st.Rejected > 0) {
 			// Unknown field names are untrusted provider text too. Preserve
 			// counts, but never publish node diagnostics from a failed export.
@@ -528,10 +545,14 @@ func stageDocuments(id string, docs []sourceDocument, md *metadata, enabled bool
 		batches = append(batches, documentRecords{format, st.Records})
 	}
 	rotations := map[string]servers.Record{}
+	seenProfiles := map[string]string{}
 	for _, batch := range batches {
 		format := batch.format
 		for _, r := range batch.records {
 			key := sourceOf(r)["importKey"].(string)
+			if issue := rememberBalancedIdentity(seenProfiles, r, key); issue != nil {
+				return merged, issue
+			}
 			rot, _ := servers.RotationKey(r)
 			old := seen[key]
 			if old == nil && !rotationMultiple[rot] {

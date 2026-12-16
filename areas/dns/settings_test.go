@@ -61,8 +61,8 @@ func TestEmptySelectionSavePreservesRouterAndAutomation(t *testing.T) {
 		t.Fatal("empty choice changed router or automation")
 	}
 	h.expectErr(h.call("POST", "/api/routes/dot-apply.cgi", map[string]any{"serverIds": []string{}}, nil), 400, "REQUEST_INVALID")
-	if h.s.autoDue() {
-		t.Fatal("empty saved selection scheduled probes")
+	if !equalStrings(mustAutoIDs(t, h.s), []string{"google-primary"}) {
+		t.Fatal("clearing an import preference disabled monitoring of the installed server")
 	}
 }
 

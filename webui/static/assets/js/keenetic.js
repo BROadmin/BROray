@@ -56,7 +56,6 @@
         webAccessDescription: "keenetic-web-access-description",
         webAccessAddress: "keenetic-web-access-address",
         webAccessLocalAddress: "keenetic-web-access-local-address",
-        webAccessMode: "keenetic-web-access-mode",
         webAccessEnable: "keenetic-web-access-enable",
         webAccessDisable: "keenetic-web-access-disable",
         webAccessOpen: "keenetic-web-access-open",
@@ -373,7 +372,25 @@
             "BROray";
     }
 
+    function renderComponent(key, value) {
+        var badge = document.getElementById("keenetic-" + key + "-component-state");
+        var hint = document.getElementById("keenetic-" + key + "-component-hint");
+        if (!badge || !hint) {
+            return;
+        }
+        var present = value === "present";
+        var missing = value === "missing";
+        badge.textContent = present ? "Установлен" : missing ? "Требуется установка" : "Не удалось проверить";
+        badge.className = "keenetic-status-badge " +
+            (present ? "status-success" : missing ? "status-warning" : "status-unknown");
+        hint.hidden = !missing;
+    }
+
     function renderStatus(data) {
+        if (data.components) {
+            renderComponent("proxy", data.components.proxyClient);
+            renderComponent("dns", data.components.keenDNS);
+        }
         var actual = data.actual || {};
         var expected = data.expected || {};
         var technical = data.technical || {};
@@ -465,19 +482,6 @@
         setButtonVisibility(data);
     }
 
-    function webAccessModeLabel(value) {
-        switch (String(value || "").toLowerCase()) {
-        case "cloud":
-            return "Через облако";
-        case "direct":
-            return "Прямой доступ";
-        case "auto":
-            return "Автоматически";
-        default:
-            return value || "—";
-        }
-    }
-
     function setWebAccessBadge(label, className) {
         var badge = element("webAccessBadge");
         if (!badge) {
@@ -538,9 +542,6 @@
         element("webAccessAddress").textContent = address || "—";
         element("webAccessLocalAddress").textContent =
             data.localAddress || "—";
-        element("webAccessMode").textContent = webAccessModeLabel(
-            data.keenDns && data.keenDns.access
-        );
 
         enableButton.hidden = data.canEnable !== true;
         disableButton.hidden = data.canDisable !== true;

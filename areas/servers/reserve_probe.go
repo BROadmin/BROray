@@ -114,7 +114,7 @@ func reserveIsolatedConfig(base []byte, ordinary, diagnostic netip.AddrPort) ([]
 		return nil, errReserveRuntime
 	}
 	cfg["log"] = privateCoreLogSettings()
-	cfg["inbounds"] = []any{map[string]any{"tag": "broray-reserve-probe", "listen": ordinary.Addr().String(), "port": ordinary.Port(), "protocol": "socks", "settings": map[string]any{"auth": "noauth", "udp": false}}}
+	cfg["inbounds"] = []any{map[string]any{"tag": reserve.IsolatedProbeInboundTag, "listen": ordinary.Addr().String(), "port": ordinary.Port(), "protocol": "socks", "settings": map[string]any{"auth": "noauth", "udp": false}}}
 	raw, err := json.Marshal(cfg)
 	if err != nil {
 		return nil, errReserveRuntime

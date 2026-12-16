@@ -19,6 +19,7 @@
     var logoutButton = document.getElementById("logout-button");
     var supportButton = document.getElementById("support-button");
     var supportRoot = document.getElementById("support-root");
+    var supportDialog = supportRoot && supportRoot.querySelector('[role="dialog"]');
     var supportBackdrop = document.getElementById("support-backdrop");
     var supportClose = document.getElementById("support-close");
     var supportPreviousFocus = null;
@@ -285,8 +286,13 @@
             backdrop.addEventListener("click", function () { closeMobileMenu(); });
         }
         document.addEventListener("keydown", function (event) {
-            if (event.key === "Escape" && supportRoot && !supportRoot.hidden) {
-                closeSupport();
+            if (supportDialog && !supportRoot.hidden && !supportRoot.inert) {
+                if (event.key === "Escape") {
+                    event.preventDefault();
+                    closeSupport();
+                } else {
+                    window.BROrayUI.trapDialogTab(event, supportDialog);
+                }
                 return;
             }
             if (!sidebar || !app.classList.contains("sidebar-is-open")) return;
@@ -309,11 +315,12 @@
     }
 
     function openSupport() {
-        if (!supportRoot) return;
+        if (!supportDialog) return;
         supportPreviousFocus = isMobile() && app && app.classList.contains("sidebar-is-open") ? mobileButton : document.activeElement;
         closeMobileMenu(false);
         supportRoot.hidden = false;
         document.body.classList.add("modal-open");
+        if (app) app.inert = true;
         if (supportClose) supportClose.focus();
     }
 
@@ -321,6 +328,7 @@
         if (!supportRoot || supportRoot.hidden) return;
         supportRoot.hidden = true;
         document.body.classList.remove("modal-open");
+        if (app) app.inert = false;
         if (supportPreviousFocus && typeof supportPreviousFocus.focus === "function") {
             supportPreviousFocus.focus();
         }
@@ -331,7 +339,11 @@
         if (!supportButton || !supportRoot || supportRoot.dataset.staticSupportBound === "true") return;
         supportRoot.dataset.staticSupportBound = "true";
         supportButton.addEventListener("click", openSupport);
-        if (supportBackdrop) supportBackdrop.addEventListener("click", closeSupport);
+        if (supportBackdrop) {
+            supportBackdrop.tabIndex = -1;
+            supportBackdrop.setAttribute("aria-hidden", "true");
+            supportBackdrop.addEventListener("click", closeSupport);
+        }
         if (supportClose) supportClose.addEventListener("click", closeSupport);
     }
 

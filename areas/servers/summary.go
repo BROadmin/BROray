@@ -51,8 +51,9 @@ func (s *svc) cachedActiveHealth(id string) map[string]any {
 		}
 		ep, ok := num(h["checkedEpoch"])
 		wanOutage := h["status"] == "unknown" && h["errorCode"] == wanUnavailable
+		profileUnknown := h["scope"] == "routing-profile" && h["status"] == "unknown"
 		if !ok || h["method"] != "current-socks-https" || h["serverId"] != id || context == "" || h["context"] != context ||
-			ep > float64(now) || float64(now)-ep > 120 || !(h["status"] == "healthy" || h["status"] == "unhealthy" || wanOutage) {
+			ep > float64(now) || float64(now)-ep > 120 || !(h["status"] == "healthy" || h["status"] == "unhealthy" || wanOutage || profileUnknown) {
 			continue
 		}
 		if ep >= bestEpoch {
@@ -144,6 +145,9 @@ func (s *svc) summary(ctx context.Context) (map[string]any, error) {
 		}
 		if description := asString(rec["serverDescription"]); description != "" {
 			row["serverDescription"] = description
+		}
+		if profile := balancedProfileSummary(rec); profile != nil {
+			row["xrayProfile"] = profile
 		}
 		rows = append(rows, row)
 		if k, err := CanonicalKey(rec); err == nil {

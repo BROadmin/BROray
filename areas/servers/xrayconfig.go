@@ -360,6 +360,28 @@ func XrayConfig(rec Record, gs GenSettings, label string) ([]byte, error) {
 		return nil, err
 	}
 	s := normalize(rec)
+	if s["protocol"] == BalancedProfileProtocol {
+		profile, err := validateBalancedProfile(s)
+		if err != nil {
+			return nil, err
+		}
+		config := map[string]any{
+			"log": privateCoreLogSettings(),
+			"inbounds": []any{map[string]any{"tag": "socks", "listen": gs.Listen, "port": alt(gs.SocksPort, json.Number("2080")),
+				"protocol": "socks", "settings": map[string]any{"auth": "noauth", "udp": profile.udp}}},
+			"outbounds": profile.outbounds, "routing": profile.routing,
+		}
+		if profile.observer != nil {
+			config[profile.observerName] = profile.observer
+		}
+		if profile.policy != nil {
+			config["policy"] = profile.policy
+		}
+		if profile.dnsStrategy != "" {
+			config["dns"] = map[string]any{"queryStrategy": profile.dnsStrategy}
+		}
+		return Marshal(config)
+	}
 	if err := validate(s, label); err != nil {
 		return nil, err
 	}

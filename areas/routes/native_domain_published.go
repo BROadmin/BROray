@@ -21,10 +21,7 @@ func (e *engine) nativePublishedPreview(ctx context.Context, id, revision string
 	if err != nil {
 		return nativeDomainPreview{}, cgi.E(502, "NATIVE_DOMAIN_SOURCE_UNAVAILABLE", "Не удалось получить проверенный список доменов из каталога.")
 	}
-	ip := row.Files.IP
-	if row.Multipart != nil {
-		ip = row.Multipart.IP
-	}
+	ip, hash := nativePublishedIPAndHash(row)
 	networks, err := e.readPublicFile(ctx, ip)
 	if err != nil {
 		return nativeDomainPreview{}, cgi.E(502, "NATIVE_DOMAIN_SOURCE_UNAVAILABLE", "Не удалось получить проверенный список IP из каталога.")
@@ -34,8 +31,16 @@ func (e *engine) nativePublishedPreview(ctx context.Context, id, revision string
 		return nativeDomainPreview{}, cgi.E(422, "NATIVE_DOMAIN_NO_COMPATIBLE_ENTRIES", "В опубликованном наборе нет совместимых записей для Keenetic.")
 	}
 	return nativeDomainPreview{ID: id, Revision: current,
-		Hash:                sha256Hex(fmt.Appendf(nil, "%s\n%s", row.Files.Domains.SHA256, ip.SHA256)),
+		Hash:                hash,
 		nativeDomainContent: content}, nil
+}
+
+func nativePublishedIPAndHash(row publicService) (publicFile, string) {
+	ip := row.Files.IP
+	if row.Multipart != nil {
+		ip = row.Multipart.IP
+	}
+	return ip, sha256Hex(fmt.Appendf(nil, "%s\n%s", row.Files.Domains.SHA256, ip.SHA256))
 }
 
 func nativePublishedContent(domains, networks []byte) nativeDomainContent {

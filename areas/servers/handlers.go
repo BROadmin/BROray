@@ -73,10 +73,18 @@ func register() {
 		if uri == "" {
 			return nil, cgi.E(400, "URI_REQUIRED", "Не указана конфигурация сервера.")
 		}
-		if body["preview"] == true {
-			return cur().preview(uri)
+		observer, _ := body["observer"].(string)
+		if has(body, "observer") && !in(observer, "observatory", "burstObservatory") {
+			return nil, cgi.E(400, "PROFILE_OBSERVER_INVALID", "Выберите один из наблюдателей профиля Xray.")
 		}
-		return cur().importCommit(uri)
+		choice, err := readManualImportChoice(body)
+		if err != nil {
+			return nil, err
+		}
+		if body["preview"] == true {
+			return cur().previewImportChoice(uri, observer, choice)
+		}
+		return cur().commitImportChoice(uri, observer, choice)
 	}, cgi.POST(), cgi.Limit(65536), cgi.TooLarge(tooLarge64))
 	cgi.RegisterRaw("/api/servers/activate.cgi", func(c *cgi.Req) {
 		if c.Header("X-BROray-Queue") == "1" {

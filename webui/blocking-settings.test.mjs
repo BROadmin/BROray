@@ -103,6 +103,38 @@ test("attempt to add the same country keeps the error visible in the page", asyn
     assert.match(f.byId("policy-message").textContent, /Это правило уже добавлено/);
 });
 
+test("the country picker shows the Czech flag and saves the country name and code", async () => {
+    const f = await fixture();
+    const picker = f.byId("policy-country");
+    const option = picker.children.find(item => item.value === "cz");
+    const czechFlag = String.fromCodePoint(0x1f1e8, 0x1f1ff);
+    assert.equal(option.label, option.textContent + " " + czechFlag);
+    picker.value = "cz";
+    f.byId("policy-add-country").fire("click");
+    await flush();
+    assert.equal(f.writes[0].name, option.textContent);
+    assert.equal(f.writes[0].tags.join(","), "cz");
+    const heading = f.byId("policy-geoip").children[0].children[0].children[0];
+    assert.equal(heading.textContent, option.textContent);
+    assert.equal(heading.children[0]?.textContent, czechFlag);
+});
+
+test("country rules display each assigned flag once and ignore invalid codes", async () => {
+    const f = await fixture([
+        {id: "group", name: "Группа", countryCodes: ["CZ", "cz", "sk", "ZZ", "S1", "ſK"], action: "deny"},
+        {id: "invalid", name: "Старый список", countryCodes: ["ZZ"], action: "deny"},
+        {id: "labeled", name: "🇨🇿 Чехия", countryCodes: ["CZ"], action: "deny"},
+        {id: "malformed", name: "Некорректный список", countryCodes: "CZ", action: "deny"},
+        {id: "category", name: "Категория", geoSiteTags: ["cz"], action: "deny"}
+    ]);
+    const countryHeadings = f.byId("policy-geoip").children.map(card => card.children[0].children[0]);
+    assert.equal(countryHeadings[0].children[0]?.textContent, "🇨🇿 🇸🇰");
+    assert.equal(countryHeadings[1].children.length, 0);
+    assert.equal(countryHeadings[2].children.length, 0);
+    assert.equal(countryHeadings[3].children.length, 0);
+    assert.equal(f.byId("policy-geosite").children[0].children[0].children[0].children.length, 0);
+});
+
 test("an existing conflicting filter displays its error without changing the saved rule", async () => {
     const f = await fixture([{id: "filter-telemetry", name: "Свой список", enabled: false, action: "deny", domains: ["example.test"]}]);
     const filter = f.byId("switch-filter-telemetry");

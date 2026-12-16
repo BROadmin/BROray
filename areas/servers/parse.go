@@ -19,7 +19,7 @@ type parsed struct {
 	alpn                                   []any
 	password, method, auth                 string
 	hy2Ports, obfs, obfsPassword           string
-	hy2Timeout                             string
+	hy2Timeout, geckoPacketSize            string
 	hy2HopInterval                         uint64
 	hy2HopPortsFromQuery                   bool
 	upMbps, downMbps, pin, finalMask       string
@@ -1026,6 +1026,9 @@ func parseHysteria2(uri string) (*parsed, *ParseError) {
 	default:
 		return nil, die("неподдерживаемый Hysteria2 obfs: " + p.obfs)
 	}
+	if p.geckoPacketSize, err = parseHY2GeckoPacketSize(q, p.obfs); err != nil {
+		return nil, err
+	}
 	if p.upMbps != "" || p.downMbps != "" {
 		return nil, die("Hysteria2 upmbps/downmbps не поддерживаются")
 	}
@@ -1056,6 +1059,11 @@ func parseHysteria2(uri string) (*parsed, *ParseError) {
 	if in(insecure, "1", "true", "TRUE", "yes", "YES") && p.pin == "" {
 		return nil, die("Hysteria2 insecure требует pinSHA256")
 	}
+	// A matching Xray leaf pin skips certificate chain verification. Keep
+	// the legacy pin-only behavior when the URI omits insecure.
+	if p.pin != "" && in(strings.ToLower(insecure), "0", "false", "no") {
+		return nil, die("Hysteria2 с pinSHA256 и обязательной проверкой цепочки TLS не поддерживается ядром Xray")
+	}
 	fm, err := get("fm", badParam)
 	if err != nil {
 		return nil, err
@@ -1082,6 +1090,37 @@ func parseHysteria2(uri string) (*parsed, *ParseError) {
 		return nil, err
 	}
 	return p, nil
+}
+
+// Some subscription generators add these two Gecko fields to Hysteria2 links.
+// Keeping the default range implicit preserves the identity of existing records.
+func parseHY2GeckoPacketSize(q query, mode string) (string, *ParseError) {
+	defaults := [2]uint64{512, 1200}
+	sizes := defaults
+	for i, key := range []string{"minPacketSize", "maxPacketSize"} {
+		raw, err := q.value(key)
+		if err != nil {
+			return "", err
+		}
+		if raw == "" {
+			continue
+		}
+		if mode != "gecko" {
+			return "", die("Hysteria2 " + key + " требует obfs=gecko")
+		}
+		size, parseErr := strconv.ParseUint(raw, 10, 16)
+		if !allDigits(raw) || parseErr != nil || size == 0 || size > 2048 {
+			return "", die("Hysteria2 " + key + " должен быть целым числом от 1 до 2048")
+		}
+		sizes[i] = size
+	}
+	if sizes[0] > sizes[1] {
+		return "", die("Hysteria2 minPacketSize превышает maxPacketSize")
+	}
+	if sizes == defaults {
+		return "", nil
+	}
+	return strconv.FormatUint(sizes[0], 10) + "-" + strconv.FormatUint(sizes[1], 10), nil
 }
 
 // hy2Ports is the jq port-list normaliser of parser-hysteria2.sh:108-115.

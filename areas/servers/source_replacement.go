@@ -152,6 +152,16 @@ func (s *svc) replaceSourceCandidateDescription(ctx context.Context, sourceID, a
 		info, e := visible.Stat()
 		return e == nil && os.SameFile(coreInfo, info) && info.Mode().Perm()&0111 != 0
 	}
+	if !renameOnly && nextMap["protocol"] == BalancedProfileProtocol {
+		phase = "replacement/core-support"
+		supportErr := s.requireRuntimeSupport(ctx, Record(nextMap))
+		if !coreMatches() {
+			return errReserveRuntime
+		}
+		if supportErr != nil {
+			return errors.Join(errSourceCandidateRejected, supportErr)
+		}
+	}
 	p := s.d.App.Xray
 	phase = "replacement/process-owner"
 	snapshot := p.RuntimeSnapshot()

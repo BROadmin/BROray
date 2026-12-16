@@ -332,8 +332,10 @@
         actual.forEach(function (entry, index) { list.appendChild(createActualCard(entry, index)); });
     }
     function createServerCard(server) {
-        var label = create("label", "dns-server-card");
-        var checkbox = create("input");
+        var perCard = cardActionsEnabled();
+        var displayName = perCard ? server.name.replace(/(^|\s)IPv[46](?=\s|$)/gi, "").trim() : server.name;
+        var label = create(perCard ? "article" : "label", "dns-server-card");
+        var checkbox;
         var header = create("div", "dns-server-header");
         var copy = create("div", "dns-server-copy");
         var badges = create("div", "dns-server-badges");
@@ -342,18 +344,10 @@
         var testBadge = create("span", "status-badge " + test.className, test.text);
         var ownership = create("span", "dns-server-ownership", !known ? "Состояние не определено" : server.present ? "Установлен в Keenetic" : "Не добавлен");
 
-        checkbox.type = "checkbox";
-        checkbox.checked = selected[server.id] === true;
-        checkbox.disabled = busy;
-        checkbox.setAttribute("aria-label", "Выбрать " + server.name);
-        checkbox.addEventListener("change", function () {
-            selected[server.id] = checkbox.checked;
-            render();
-        });
 
         copy.append(
             create("span", "eyebrow", server.provider),
-            create("strong", "dns-server-name", server.name),
+            create("strong", "dns-server-name", displayName),
             create("span", "dns-server-address", (server.addressFamily || "IP") + " · " + endpointText(server.address, effectivePort(server))),
             create("span", "dns-server-sni", "TLS-домен: " + server.sni)
         );
@@ -363,10 +357,55 @@
         testBadge.setAttribute("data-icon", test.className === "status-success" ? "status" : "dns");
         badges.append(testBadge, ownership);
         header.append(copy, badges);
-        label.append(checkbox, header);
-        label.classList.toggle("is-selected", checkbox.checked);
+        if (perCard) {
+            var icon = create("span", "dns-entry-icon");
+            icon.setAttribute("data-icon", "servers");
+            icon.setAttribute("aria-hidden", "true");
+            label.append(icon, header);
+            var remove = known && server.present === true;
+            var title = (remove ? "Удалить " : "Установить ") + server.name;
+            var action = create("button", "button dns-entry-action " + (remove ? "button-danger-outline" : "button-primary"));
+            action.type = "button";
+            action.title = title;
+            action.setAttribute("aria-label", title);
+            action.setAttribute("data-icon", remove ? "remove-circle" : "add");
+            action.disabled = busy || !known || !mutationAvailable() || status.recoveryRequired === true ||
+                (remove ? !server.managed : !testFresh(server.test));
+            action.addEventListener("click", function () { onCardAction(server, remove); });
+            label.append(action);
+        } else {
+            checkbox = create("input");
+            checkbox.type = "checkbox";
+            checkbox.checked = selected[server.id] === true;
+            checkbox.disabled = busy;
+            checkbox.setAttribute("aria-label", "Выбрать " + server.name);
+            checkbox.addEventListener("change", function () {
+                selected[server.id] = checkbox.checked;
+                render();
+            });
+            label.append(checkbox, header);
+            label.classList.toggle("is-selected", checkbox.checked);
+        }
         label.classList.toggle("is-installed", known && server.present === true);
         return label;
+    }
+    function renderServerList(list) {
+        if (!cardActionsEnabled()) {
+            list.replaceChildren(...status.servers.map(createServerCard));
+            return;
+        }
+        var groups = ["IPv4", "IPv6"].map(function (family) {
+            var group = create("div", "dns-server-family dns-server-list ui-card");
+            group.setAttribute("role", "group");
+            group.setAttribute("aria-label", "Серверы " + family);
+            return group;
+        });
+        status.servers.forEach(function (server) {
+            var ipv6 = server.addressFamily === "IPv6" ||
+                (!server.addressFamily && String(server.address).includes(":"));
+            groups[ipv6 ? 1 : 0].appendChild(createServerCard(server));
+        });
+        list.replaceChildren(...groups.filter(function (group) { return group.hasChildNodes(); }));
     }
     function stateMessage() {
         var ids = selectedIds();
@@ -375,6 +414,20 @@
         if (!status) return {text:"Получение состояния…", kind:"neutral", badge:"Загрузка…"};
         if (status.runningConfigAvailable !== true) return {text:"Не удалось прочитать фактическую конфигурацию Keenetic. Состояние установки неизвестно; установка и удаление заблокированы.", kind:"error", badge:"Состояние неизвестно"};
         if (!observationDeterminate() || installationState() === "unknown") return {text:"Фактические DoT-записи прочитаны не полностью или не удалось однозначно разобрать и сверить их с работающим роутером. Состояние установки неизвестно; установка и удаление заблокированы.", kind:"error", badge:"Состояние неизвестно"};
+        if (cardActionsEnabled()) {
+            if (status.capabilities && status.capabilities.dotComponent === "missing") return {text:"В Keenetic отсутствует компонент DNS-over-TLS.", kind:"warning", badge:"Компонент не установлен"};
+            if (!mutationAvailable()) return {text:"Изменение DoT заблокировано: " + mutationBlockText() + ".", kind:"warning", badge:"Изменения заблокированы"};
+            var installed = status.servers.filter(function (server) { return server.present === true; });
+            var failed = installed.filter(function (server) { return server.test && server.test.ok === false; });
+            if (failed.length) return {
+                text: failed.length === 1
+                    ? "Последняя проверка установленного сервера " + failed[0].name + " завершилась ошибкой."
+                    : "Последняя проверка завершилась ошибкой у " + failed.length + " из " + installed.length + " установленных серверов.",
+                kind: "warning",
+                badge: "Ошибка проверки"
+            };
+            return {text:"Проверьте серверы, затем добавьте или удалите нужную запись в её карточке.", kind:installed.length ? "success" : "neutral", badge:installed.length ? "Установлено" : "Не настроено"};
+        }
         if (!ids.length) return {text:selectionSaved() ? "Сохранён пустой выбор. Настройки DNS на роутере сохранены." : "Сохраните пустой выбор. Это остановит автопроверку выбранных серверов и сохранит настройки DNS на роутере.", kind:"neutral", badge:selectionSaved() ? "Выбор сохранён" : "Выбор не сохранён"};
         if (selectionOverLimit()) return {text:"Сохранено " + ids.length + " выбранных серверов, но Keenetic поддерживает максимум " + Number(status.maxServers || 8) + ". Фактически BROray управляет " + Number((status.effectiveIds || []).length || (status.managed || []).length) + ". Снимите выбор минимум с " + (ids.length - Number(status.maxServers || 8)) + " сервера. Текущая конфигурация Keenetic не изменяется.", kind:"warning", badge:"Выбор превышает лимит"};
         if (capacityExceeded()) return {text:"После экспорта будет " + projectedTotal() + " из " + Number(status.maxServers || 8) + " DoT/DoH-серверов. Снимите выбор минимум с " + (projectedTotal() - Number(status.maxServers || 8)) + " сервера или удалите лишнюю внешнюю запись в Keenetic.", kind:"error", badge:"Превышен лимит Keenetic"};
@@ -411,8 +464,7 @@
         var saveEmptySelection = !ids.length && !selectionSaved();
 
         if (!status || !list) return;
-        list.replaceChildren();
-        status.servers.forEach(function (server) { list.appendChild(createServerCard(server)); });
+        renderServerList(list);
         renderActualEntries();
 
         renderCapabilities();
@@ -447,12 +499,26 @@
             refresh: byId("dns-refresh"),
             delete: byId("dns-delete")
         };
-        buttons.test.disabled = busy || (!ids.length && !saveEmptySelection) || selectionOverLimit() || status.testAvailable !== true || status.recoveryRequired === true;
-        buttons.test.textContent = saveEmptySelection ? "Сохранить выбор" : "Проверить выбранные";
+        var perCard = cardActionsEnabled();
+        buttons.test.disabled = busy || (!perCard && ((!ids.length && !saveEmptySelection) || selectionOverLimit())) ||
+            status.testAvailable !== true || status.recoveryRequired === true;
+        buttons.test.textContent = perCard ? "Проверить все" : saveEmptySelection ? "Сохранить выбор" : "Проверить выбранные";
         buttons.apply.disabled = busy || !ids.length || selectionOverLimit() || capacityExceeded() || !allSelectedTested() || status.runningConfigAvailable !== true || !mutationAvailable() || selectionMatches();
         buttons.refresh.disabled = busy;
         buttons.delete.disabled = busy || !deleteAvailable();
-        buttonVariant(buttons.test, recommended === "test");
+        if (perCard) {
+            var passed = status.servers.filter(function (server) { return testFresh(server.test); }).length;
+            var failed = status.servers.filter(function (server) {
+                return testTimeFresh(server.test) && server.test.ok === false;
+            }).length;
+            setText("dns-tested", passed + " из " + status.servers.length);
+            setText("dns-failed", failed);
+            setText("dns-untested", status.servers.length - passed - failed);
+            setText("dns-installed", installationState() === "unknown" ? "Неизвестно" :
+                Number(status.actual.dot.length || 0));
+            setText("dns-selection-hint", status.servers.length + " в каталоге");
+        }
+        buttonVariant(buttons.test, perCard || recommended === "test");
         buttonVariant(buttons.apply, recommended === "apply");
         buttonVariant(buttons.refresh, false);
         renderOperation();
@@ -468,6 +534,16 @@
             "Поддержка DoT через IPv6 на роутере пока не подтверждена. Проверка сервера показывает доступность соединения; применение проверяется отдельно. Глобальные настройки IPv6 не меняются.";
         if (cap.firmware) hint += " KeeneticOS: " + cap.firmware + ".";
         setText("dns-support", label);
+        if (cardActionsEnabled()) {
+            var badge = byId("dns-support");
+            if (badge) badge.className = "status-badge " + (cap.dotComponent === "present" ? "status-success" :
+                cap.dotComponent === "missing" ? "status-warning" : "status-neutral");
+            hint = cap.dotComponent === "present" ? "" : cap.dotComponent === "missing" ?
+                "Для DoT установите компонент «Прокси-сервер DNS-over-TLS» в KeeneticOS. Для остальной работы BROray он не обязателен." :
+                "Не удалось проверить компонент DoT. Обновите состояние роутера.";
+            var note = byId("dns-capability-hint");
+            if (note) note.hidden = !hint;
+        }
         setText("dns-capability-hint", hint);
     }
     function initializeSelection(data) {
@@ -517,8 +593,10 @@
     }
     function runAction(action, payload, propagateError) {
         var endpoint = action === "test" ? "dot-test.cgi" : action === "apply" ? "dot-apply.cgi" : "dot-delete.cgi";
-        var emptySave = action === "test" && payload && !payload.serverIds.length;
-        var title = action === "test" ? (emptySave ? "Сохранение выбора" : "Проверка DoT") : action === "apply" ? "Установка в Keenetic" : "Удаление выбранных записей";
+        var all = action === "test" && payload && payload.all === true;
+        var emptySave = action === "test" && payload && Array.isArray(payload.serverIds) && !payload.serverIds.length;
+        var remove = action === "apply" && payload && payload.change === "remove";
+        var title = action === "test" ? (emptySave ? "Сохранение выбора" : "Проверка DoT") : action === "apply" && !remove ? "Установка в Keenetic" : "Удаление записи DNS-over-TLS";
         var failure = null;
         if (window.BROrayActionFeedback) window.BROrayActionFeedback.clear("dns-feedback");
         setBusy(true, title, "Подождите. После завершения состояние обновится автоматически.");
@@ -529,10 +607,14 @@
             body: payload ? JSON.stringify(payload) : undefined
         }).then(function (data) {
             status = data;
-            if (action === "test") window.BROrayUI.toast(emptySave ? "Пустой выбор сохранён. Настройки DNS на роутере сохранены." :
+            if (all) {
+                var passed = status.servers.filter(function (server) { return testFresh(server.test); }).length;
+                window.BROrayUI.toast("Проверка DoT завершена: подтверждено " + passed + " из " + status.servers.length + ".",
+                    passed === status.servers.length ? "success" : "warning");
+            } else if (action === "test") window.BROrayUI.toast(emptySave ? "Пустой выбор сохранён. Настройки DNS на роутере сохранены." :
                 "Проверка DoT завершена: подтверждено " + testedSelectedCount() + " из " + selectedIds().length + ".",
                 emptySave || allSelectedTested() ? "success" : "warning");
-            if (action === "apply") window.BROrayUI.toast("DNS-over-TLS установлен и фактически проверен в Keenetic.", "success");
+            if (action === "apply") window.BROrayUI.toast(remove ? "Запись DNS-over-TLS удалена." : "Запись DNS-over-TLS установлена и проверена в Keenetic.", "success");
             if (action === "delete") {
                 selected = Object.create(null);
                 selectionInitialized = false;
@@ -555,7 +637,30 @@
         }
         return window.BROrayDialogs.confirm(options);
     }
+    function cardActionsEnabled() {
+        var list = byId("dns-server-list");
+        return list && typeof list.getAttribute === "function" && list.getAttribute("data-card-actions") === "true";
+    }
+
+    function onCardAction(server, remove) {
+        if (busy || !mutationAvailable() || (remove ? !server.managed || !server.present : !testFresh(server.test))) return;
+        confirmAction({
+            title: (remove ? "Удалить " : "Установить ") + server.name + "?",
+            message: "Действие применяется к этой записи DNS-over-TLS.",
+            confirmText: remove ? "Удалить" : "Установить",
+            variant: remove ? "danger" : "primary",
+            icon: remove ? "remove-circle" : "add"
+        }).then(function (confirmed) {
+            if (confirmed) return runAction("apply", {serverId: server.id, change: remove ? "remove" : "install"});
+            return null;
+        }).catch(handleError);
+    }
+
     function onTest() {
+        if (cardActionsEnabled()) {
+            if (!busy && status && status.testAvailable === true && status.recoveryRequired !== true) runAction("test", {all: true});
+            return;
+        }
         var ids = selectedIds();
         if ((!ids.length && selectionSaved()) || selectionOverLimit() || busy) return;
         runAction("test", {serverIds:ids, allowUntested:false});
@@ -694,13 +799,15 @@
         if (!autoSaving) toggle.checked = Boolean(info && info.enabled === true);
         var message = "Не удалось получить настройки автопроверки.";
         if (info && info.settingsValid === true) {
-            if (!info.enabled) message = "Автопроверка выключена. Кнопка «Проверить выбранные» остаётся доступной.";
+            if (!info.enabled) message = cardActionsEnabled() ? "Автопроверка выключена. Кнопка «Проверить все» остаётся доступной." :
+                "Автопроверка выключена. Кнопка «Проверить выбранные» остаётся доступной.";
             else if (info.paused === true) message = "Автопроверка приостановлена общей паузой BROray.";
             else if (info.paused === null) message = "Состояние общей автоматики не подтверждено. Проверьте страницу BROray.";
-            else if (!info.savedIds.length) message = "Нет сохранённых серверов для автопроверки.";
-            else if (!savedSelectionMatches()) message = "Автоматически проверяется сохранённый выбор. Чтобы изменить его, нажмите «Проверить выбранные».";
+            else if (!info.savedIds.length) message = "Нет установленных серверов для автопроверки.";
+            else if (!cardActionsEnabled() && !savedSelectionMatches()) message = "Автоматически проверяется сохранённый выбор. Чтобы изменить его, нажмите «Проверить выбранные».";
             else if (info.last && info.last.status === "error") message = "Последняя автопроверка не завершена. BROray повторит попытку; прежние результаты не объявляются свежими.";
-            else message = "Повторная проверка каждые 5 минут, даже при закрытой странице. Занятые операции имеют приоритет. Настройки DNS в роутере не меняются.";
+            else message = cardActionsEnabled() ? "Установленные через BROray серверы · каждые 5 минут." :
+                "Повторная проверка каждые 5 минут, даже при закрытой странице. Занятые операции имеют приоритет. Настройки DNS в роутере не меняются.";
         }
         setText("dns-auto-hint", autoSaving ? "Сохранение настройки…" : autoUnconfirmed ? "Состояние автопроверки не подтверждено. Обновите состояние перед изменением." : message);
     }

@@ -383,7 +383,7 @@ func TestCleanupPlanAndExecute(t *testing.T) {
 		t.Fatal(r.Raw)
 	}
 	plan := data(r)
-	if plan["candidateCount"] != float64(3) || plan["ttlSeconds"] != float64(120) || len(plan["token"].(string)) != 32 {
+	if plan["candidateCount"] != float64(8) || plan["ttlSeconds"] != float64(120) || len(plan["token"].(string)) != 32 {
 		t.Fatalf("plan %v", plan)
 	}
 	paths := map[string]bool{}
@@ -393,7 +393,9 @@ func TestCleanupPlanAndExecute(t *testing.T) {
 	if !paths["tmp/broray-old"] || !paths["logs/xray.log.1"] || !paths["data/backup/user-before-20260101-000000.tar.gz"] {
 		t.Fatalf("candidates %v", paths)
 	}
-	if plan["estimatedBytes"] != float64(16) || plan["categories"].(map[string]any)["logs"].(map[string]any)["count"] != float64(1) {
+	routeBytes := plan["categories"].(map[string]any)["routeBackups"].(map[string]any)["estimatedBytes"].(float64)
+	expectedBytes := float64(29) + routeBytes
+	if routeBytes <= 0 || plan["estimatedBytes"] != expectedBytes || plan["categories"].(map[string]any)["backups"].(map[string]any)["count"] != float64(4) || plan["categories"].(map[string]any)["logs"].(map[string]any)["count"] != float64(2) {
 		t.Fatalf("bytes/categories %v %v", plan["estimatedBytes"], plan["categories"])
 	}
 	token := plan["token"].(string)
@@ -417,7 +419,7 @@ func TestCleanupPlanAndExecute(t *testing.T) {
 	}
 	rel()
 	r = call(t, "POST", "/api/broray/cleanup.cgi", `{"token":"`+token+`"}`, brorayHdr)
-	if r.Code != 200 || data(r)["deletedCount"] != float64(3) || data(r)["freedBytes"] != float64(16) || data(r)["ok"] != true {
+	if r.Code != 200 || data(r)["deletedCount"] != float64(8) || data(r)["freedBytes"] != expectedBytes || data(r)["ok"] != true {
 		t.Fatal(r.Raw)
 	}
 	if _, err := os.Stat(filepath.Join(root, "tmp", "broray-old")); err == nil {

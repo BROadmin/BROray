@@ -199,7 +199,10 @@ func MaskRecord(rec Record) Record {
 	if warnings, ok := out["importWarnings"]; ok {
 		out["importWarnings"] = presentedImportWarnings(warnings)
 	}
-	for _, k := range []string{"uri", "uuid", "password", "auth", "privateKey", "amneziawg", "wireguard", "streamOptions", "xdrive", "masque", "httpHeaders", "accountEmail", "accountLevel", "proxyAccount", "protocolExtensions", "importProfile"} {
+	if summary := balancedProfileDetails(rec); summary != nil {
+		out["xrayProfile"] = summary
+	}
+	for _, k := range []string{"uri", "uuid", "password", "auth", "privateKey", "amneziawg", "wireguard", "streamOptions", "xdrive", "masque", "httpHeaders", "accountEmail", "accountLevel", "proxyAccount", "protocolExtensions", "importProfile", "balancedProfile"} {
 		delete(out, k)
 	}
 	if tls, ok := out["tls"].(map[string]any); ok {

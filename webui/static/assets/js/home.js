@@ -154,6 +154,14 @@
         var reasons = health && Array.isArray(health.reasons) ? health.reasons : [];
         return reasons.length && reasons[0].message ? reasons[0].message : fallback;
     }
+    function dnsCheckSummary(data) {
+        var health = healthOf(data);
+        if (!health || !Array.isArray(health.reasons) ||
+            !health.reasons.some(function (reason) { return reason && reason.code === "DNS_TEST_REQUIRED"; }) ||
+            !Number.isInteger(data.selectedTestedCount) || !Number.isInteger(data.selectedCount)) return "";
+        return "DNS-over-TLS: актуальную проверку прошли " + data.selectedTestedCount +
+            " из " + data.selectedCount + " серверов в настройках.";
+    }
     function translateUpdateStatus(value) {
         return {
             never: "ещё не выполнялось",
@@ -268,7 +276,7 @@
     }
 
     function renderDns(data) {
-        var severity, requested, effective, present, max, observed;
+        var severity, requested, effective, present, max, observed, checkSummary;
         if (!data) {
             renderUnavailable("home-dns", "Сводка DNS-over-TLS недоступна.");
             setText("home-dns-selected", null);
@@ -283,8 +291,9 @@
         max = Number(data.maxServers || 8);
         observed = data.runningConfigAvailable !== false && data.observationState !== "unknown" &&
             present != null;
-        setStatus("home-dns-status", labelOf(severity), toneOf(severity));
-        setText("home-dns-main", firstReason(data, severity === "ok"
+        checkSummary = dnsCheckSummary(data);
+        setStatus("home-dns-status", severity === "warning" && checkSummary ? "Не все прошли" : labelOf(severity), toneOf(severity));
+        setText("home-dns-main", checkSummary || firstReason(data, severity === "ok"
             ? "DNS-over-TLS настроен в Keenetic."
             : "Проверьте состояние DNS-over-TLS."));
         setText("home-dns-selected", requested + " из " + max);
@@ -502,7 +511,9 @@
 
         if (severity !== "ok") {
             var advice = window.BROrayConnectionAdvice?.resolve({servers: data.servers, xray: data.xray, snapshot: true});
-            message = advice ? advice.message : reasons.slice(0, 3).map(function (reason) { return reason.message; }).filter(Boolean).join(" ");
+            message = advice ? advice.message : reasons.slice(0, 3).map(function (reason) {
+                return reason.code === "DNS_TEST_REQUIRED" ? dnsCheckSummary(data.dns) || reason.message : reason.message;
+            }).filter(Boolean).join(" ");
             if (!message && errors.length) message = "Не удалось получить сводку модулей: " + errors.join(", ") + ".";
             warningMessage.textContent = message || "Один или несколько модулей требуют проверки.";
             warning.hidden = false;

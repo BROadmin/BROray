@@ -3,37 +3,11 @@ package dns
 import (
 	"context"
 	"net/netip"
-	"regexp"
 	"strings"
 	"time"
+
+	kn "github.com/BROadmin/broray/internal/keenetic"
 )
-
-var componentName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
-
-// Only the observed ndw.components CSV schema is authoritative. Neither a
-// firmware number, an unreadable inventory nor ndns proves DoT availability.
-func installedComponents(version map[string]any) (map[string]bool, bool) {
-	ndw, ok := version["ndw"].(map[string]any)
-	if !ok {
-		return nil, false
-	}
-	csv, ok := ndw["components"].(string)
-	if !ok || len(csv) == 0 || len(csv) > 16384 {
-		return nil, false
-	}
-	parts := strings.Split(csv, ",")
-	if len(parts) > 512 {
-		return nil, false
-	}
-	found := make(map[string]bool, len(parts))
-	for _, part := range parts {
-		if !componentName.MatchString(part) || found[part] {
-			return nil, false
-		}
-		found[part] = true
-	}
-	return found, found["base"]
-}
 
 func (s *service) capabilities(ctx context.Context, obs observed) map[string]any {
 	version := map[string]any{}
@@ -48,7 +22,7 @@ func (s *service) capabilities(ctx context.Context, obs observed) map[string]any
 	if len(firmware) > 64 || strings.ContainsAny(firmware, "\r\n\x00") {
 		firmware = ""
 	}
-	inventory, valid := installedComponents(version)
+	inventory, valid := kn.InstalledComponents(version)
 	component, source, code := "unknown", "unavailable", "DOT_CAPABILITY_UNKNOWN"
 	if valid {
 		component, source, code = "missing", "show-version.ndw.components", "DOT_COMPONENT_MISSING"

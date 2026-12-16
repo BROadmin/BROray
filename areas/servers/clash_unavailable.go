@@ -2,6 +2,8 @@ package servers
 
 import (
 	"encoding/json"
+	"maps"
+	"strings"
 
 	"github.com/BROadmin/broray/internal/clashimport"
 	"github.com/BROadmin/broray/internal/clashschema"
@@ -84,11 +86,18 @@ func classifyUnavailableProfile(profile map[string]any) (*unavailableSource, *Pa
 			return nil, unavailableProfileError()
 		}
 		converted, err := clashimport.ConvertNode(node, serverImportChecks())
+		var fields map[string]any
 		if err != nil || converted.Unavailable == nil || converted.Capability == nil || converted.Link != "" {
-			return nil, unavailableProfileError()
+			runnable := err == nil && converted.Unavailable == nil && (converted.Link != "" || converted.NativeOutbound != nil)
+			fields = legacyUnavailableClashFields(node, runnable)
+			if fields == nil {
+				return nil, unavailableProfileError()
+			}
+		} else {
+			fields = converted.Unavailable.Fields
 		}
-		address, port := unavailableEndpoint(converted.Unavailable.Fields)
-		return &unavailableSource{Protocol: converted.Unavailable.Type, Address: address, Port: port, Node: converted.Unavailable.Fields}, nil
+		address, port := unavailableEndpoint(fields)
+		return &unavailableSource{Protocol: asString(fields["type"]), Address: address, Port: port, Node: fields}, nil
 	case "xray":
 		if profile["sourceCommit"] != xrayschema.SourceCommit {
 			return nil, unavailableProfileError()
@@ -96,6 +105,59 @@ func classifyUnavailableProfile(profile map[string]any) (*unavailableSource, *Pa
 		return classifyUnavailableXray(node, true)
 	}
 	return nil, unavailableProfileError()
+}
+
+// Earlier versions stored these parameters in unavailable source envelopes.
+// Validate the old envelope without turning that private source into an outbound.
+func legacyUnavailableClashFields(source map[string]any, runnable bool) map[string]any {
+	shadowsocks := source["type"] == "ss" && (has(source, "udp-over-tcp") || has(source, "udp-over-tcp-version"))
+	pool := get(source, "grpc-opts")
+	pingInterval, pingIntervalOK := freshUnsigned(get(pool, "ping-interval"), 31)
+	grpcZeroPing := in(asString(source["type"]), "vmess", "trojan") && pingIntervalOK && pingInterval == 0
+	grpc := runnable && in(asString(source["type"]), "vless", "vmess", "trojan") && source["network"] == "grpc" &&
+		(grpcZeroPing || has(pool, "max-connections") || has(pool, "min-streams") || has(pool, "max-streams"))
+	vmessAEAD := runnable && source["type"] == "vmess" && source["global-padding"] == true
+	hysteria := runnable && source["type"] == "hysteria2" &&
+		(has(source, "handshake-timeout") || has(source, "cwnd") || has(source, "udp-mtu") ||
+			in(asString(source["ip-version"]), "ipv4-prefer", "ipv6-prefer"))
+	trojanPreference := runnable && source["type"] == "trojan" &&
+		in(asString(source["ip-version"]), "ipv4-prefer", "ipv6-prefer")
+	wsLimit, wsLimitOK := freshUnsigned(get(source, "ws-opts", "max-early-data"), 31)
+	httpUpgrade := get(source, "ws-opts", "v2ray-http-upgrade") == true
+	customEarlyHeader := !strings.EqualFold(asString(get(source, "ws-opts", "early-data-header-name")), "Sec-WebSocket-Protocol")
+	websocket := runnable && source["network"] == "ws" && wsLimitOK && wsLimit > 0 && (httpUpgrade || customEarlyHeader)
+	visionFamily := runnable && source["type"] == "vless" &&
+		in(asString(source["flow"]), "xtls-rprx-vision-udp443", "xtls-rprx-vision") &&
+		(in(asString(source["ip-version"]), "ipv4-prefer", "ipv6-prefer") ||
+			has(source, "packet-encoding") || has(source, "xudp") || has(source, "packet-addr"))
+	carrierXUDP := runnable && source["type"] == "vless" &&
+		(source["network"] == "grpc" || source["network"] == "ws" && httpUpgrade) &&
+		(has(source, "packet-encoding") || has(source, "xudp") || has(source, "packet-addr") ||
+			in(asString(source["ip-version"]), "ipv4-prefer", "ipv6-prefer"))
+	defaultXUDP := runnable && source["type"] == "vless" && source["udp"] == true && asString(source["flow"]) == ""
+	legacyEncoder := has(source, "xudp") || has(source, "packet-addr") || source["packet-encoding"] == ""
+	plainXUDP := defaultXUDP && in(asString(source["network"]), "", "tcp", "ws") && !httpUpgrade && legacyEncoder
+	alpn, _ := source["alpn"].([]any)
+	legacyClearXHTTP := source["tls"] != true && !has(source, "packet-encoding") && len(alpn) == 1 && alpn[0] == "http/1.1"
+	xhttpXUDP := defaultXUDP && source["network"] == "xhttp" && (legacyEncoder || legacyClearXHTTP)
+	xhttpMixedQUIC := defaultXUDP && source["packet-encoding"] == "xudp" && clashimport.StrictXHTTPNamedHTTP2LiteralHTTP3(source)
+	if !shadowsocks && !grpc && !vmessAEAD && !hysteria && !trojanPreference && !websocket &&
+		!visionFamily && !carrierXUDP && !plainXUDP && !xhttpXUDP && !xhttpMixedQUIC {
+		return nil
+	}
+	node, err := clashschema.Parse(source)
+	if err != nil {
+		return nil
+	}
+	if shadowsocks {
+		projection := maps.Clone(node.Fields)
+		delete(projection, "udp-over-tcp")
+		delete(projection, "udp-over-tcp-version")
+		if _, err := clashimport.ConvertNode(projection, serverImportChecks()); err != nil {
+			return nil
+		}
+	}
+	return node.Fields
 }
 
 // Mesh protocols may have no host/port pair; their classifier validates their

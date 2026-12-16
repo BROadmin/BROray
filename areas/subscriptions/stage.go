@@ -17,8 +17,11 @@ const jsonImportWarning = xrayimport.JSONWarning
 // staged is the outcome of the parse step.
 type staged struct {
 	Received, Parsed, Accepted, Rejected int
+	KeepPreviousOnRefresh                bool
 	Warnings                             []string
 	Records                              []servers.Record // accepted, in node order
+	ObserverChoices                      []map[string]any
+	BalancedInput                        bool
 }
 
 // denialMarker is broray_subscription_provider_denial_marker.
@@ -55,16 +58,26 @@ func parseReason(err error) string {
 // stageNodes parses every node line into a subscription server record.
 // progress(processed) is called before each node and at the end.
 func stageNodes(subID string, ex *extracted, enabled bool, progress func(int, int)) (*staged, *subErr) {
-	st := &staged{Received: len(ex.Lines)}
+	return stageNodesWithObserverSelections(subID, ex, enabled, progress, nil, "primary")
+}
+
+func stageNodesWithObserverSelections(subID string, ex *extracted, enabled bool, progress func(int, int), selections map[string]observerSelection, origin string) (*staged, *subErr) {
+	st := &staged{Received: len(ex.Lines), BalancedInput: ex.BalancedInput, KeepPreviousOnRefresh: ex.KeepPreviousOnRefresh}
+	profiles, choices, profileErr := stageObserverProfiles(ex.BalancedProfiles, selections, subID, origin)
+	if profileErr != nil {
+		st.ObserverChoices = choices
+		return st, profileErr
+	}
 	st.Warnings = append(st.Warnings, ex.HappMux.warnings...)
 	if ex.Clash {
 		st.Warnings = append(st.Warnings, clashWarning)
 	}
-	if ex.JSONImport {
+	if ex.JSONImport && len(ex.BalancedProfiles) != len(ex.Lines) {
 		st.Warnings = append(st.Warnings, jsonImportWarning)
 	}
 	denials := 0
 	seen := map[string]bool{}
+	seenProfiles := map[string]string{}
 	reject := func(format string, args ...any) {
 		st.Rejected++
 		st.Warnings = append(st.Warnings, fmt.Sprintf(format, args...))
@@ -94,7 +107,12 @@ func stageNodes(subID string, ex *extracted, enabled bool, progress func(int, in
 		source := map[string]any{"type": "subscription", "subscriptionId": subID, "nodeIndex": i}
 		var rec servers.Record
 		var err error
-		if input, unavailable := ex.UnavailableClash[i0]; unavailable {
+		if profile, balanced := profiles[i0]; balanced {
+			rec, err = servers.ParseBalancedProfile(profile, rawID, source)
+			if err != nil {
+				return st, fail("BALANCED_PROFILE_INVALID", parseReason(err))
+			}
+		} else if input, unavailable := ex.UnavailableClash[i0]; unavailable {
 			rec, err = servers.ParseUnavailableClash(input, rawID, source)
 		} else if input, native := ex.Amnezia[i0]; native {
 			rec, err = servers.ParseAmneziaProfile(input, rawID, source)
@@ -133,7 +151,11 @@ func stageNodes(subID string, ex *extracted, enabled bool, progress func(int, in
 			reject("Узел %d: провайдер вернул служебный отказ вместо сервера.", i)
 			continue
 		}
-		rec, muxOrigins, muxWarnings := applyHappMux(rec, ex.HappMux)
+		var muxOrigins map[string]any
+		var muxWarnings []string
+		if rec["protocol"] != servers.BalancedProfileProtocol {
+			rec, muxOrigins, muxWarnings = applyHappMux(rec, ex.HappMux)
+		}
 		for _, warning := range muxWarnings {
 			st.Warnings = append(st.Warnings, fmt.Sprintf("Узел %d: %s", i, warning))
 		}
@@ -145,6 +167,9 @@ func stageNodes(subID string, ex *extracted, enabled bool, progress func(int, in
 		if err != nil || key == "" {
 			reject("Узел %d: не удалось вычислить importKey.", i)
 			continue
+		}
+		if issue := rememberBalancedIdentity(seenProfiles, rec, key); issue != nil {
+			return st, issue
 		}
 		stableID := "subscription-" + subID + "-" + key[:16]
 		if seen[key] {
@@ -189,6 +214,18 @@ func stageNodes(subID string, ex *extracted, enabled bool, progress func(int, in
 		return st, fail("NO_VALID_NODES", "Подписка не содержит ни одного поддерживаемого и валидного узла.")
 	}
 	return st, nil
+}
+
+func rememberBalancedIdentity(seen map[string]string, record servers.Record, revision string) *subErr {
+	if record["protocol"] != servers.BalancedProfileProtocol {
+		return nil
+	}
+	identity, err := servers.ContinuityKey(record)
+	if previous := seen[identity]; err != nil || identity == "" || previous != "" && previous != revision {
+		return fail("BALANCED_PROFILE_IDENTITY_AMBIGUOUS", "В подписке несколько разных профилей Xray с одинаковым именем. Рабочие профили сохранены.")
+	}
+	seen[identity] = revision
+	return nil
 }
 
 // linkScheme returns the URI scheme of a share link ("tuic", "hysteria", …)

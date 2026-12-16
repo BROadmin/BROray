@@ -1,0 +1,203 @@
+.page-subscriptions .subscriptions-page {
+    gap: 12px;
+}
+
+.page-subscriptions #subscriptions-page-title {
+    margin: 0 0 4px;
+}
+
+.page-subscriptions .subscriptions-summary {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: 12px;
+}
+
+.page-subscriptions :is(.subscription-summary-card, .subscription-import, .subscription-card) {
+    min-width: 0;
+    padding: 14px 16px;
+}
+
+.page-subscriptions :is(.subscription-summary-card, .subscription-import, .subscription-saved) h2,
+.page-subscriptions .subscription-card-header h3 {
+    margin: 0;
+    color: var(--ui-text);
+    font-size: 17px;
+    overflow-wrap: anywhere;
+}
+
+.page-subscriptions :is(.subscription-status-heading, .subscription-card-header) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) fit-content(49%);
+    align-items: start;
+    gap: 8px;
+}
+
+.page-subscriptions :is(.subscription-status-heading, .subscription-card-header) .status-badge {
+    justify-self: end;
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: left;
+}
+
+.page-subscriptions .subscription-summary-counts,
+.page-subscriptions .subscription-card-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+}
+
+.page-subscriptions .subscription-summary-counts strong,
+.page-subscriptions .subscription-card-facts strong {
+    color: var(--ui-text);
+}
+
+.page-subscriptions .subscription-summary-counts,
+.page-subscriptions #subscriptions-last-time {
+    display: flex;
+    margin-top: 6px;
+}
+
+.page-subscriptions :is(.subscription-summary-counts, #subscriptions-last-time, .subscription-import p, .subscription-card-facts) {
+    color: var(--ui-text-muted);
+    font-size: 13px;
+}
+
+.page-subscriptions .subscription-import {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px 12px;
+}
+
+.page-subscriptions .subscription-import p {
+    margin: 3px 0 0;
+}
+
+.page-subscriptions #add-subscription {
+    justify-self: end;
+    min-height: 44px;
+}
+
+.page-subscriptions .subscription-saved > h2 {
+    margin: 5px 0 8px;
+}
+
+.page-subscriptions .subscription-list {
+    gap: 12px;
+}
+
+.page-subscriptions .subscription-card {
+    gap: 7px;
+}
+
+.page-subscriptions .subscription-card-main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 8px 12px;
+}
+
+.page-subscriptions .subscription-outcome {
+    margin: 5px 0 0;
+    color: var(--ui-text-secondary);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
+.page-subscriptions .subscription-outcome-success {
+    color: var(--ui-success);
+}
+
+.page-subscriptions .subscription-outcome-warning {
+    color: var(--ui-warning);
+}
+
+.page-subscriptions .subscription-outcome-error {
+    color: var(--ui-error);
+}
+
+.page-subscriptions :is(.subscription-card-actions, .subscription-form-actions) {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+}
+
+.page-subscriptions :is(.subscription-card-actions, .subscription-form-actions) .button {
+    width: auto;
+    min-height: 44px;
+}
+
+.page-subscriptions .subscription-icon-action {
+    position: relative;
+    flex: 0 0 44px;
+    min-width: 44px;
+    padding: 0;
+}
+
+.page-subscriptions .subscription-icon-action[aria-expanded="true"] {
+    border-color: currentColor;
+    background: var(--ui-active-soft);
+}
+
+.page-subscriptions .subscription-panel {
+    display: grid;
+    gap: 9px;
+    min-width: 0;
+    margin-top: 4px;
+    padding-top: 10px;
+    border-top: 1px solid var(--ui-divider);
+}
+
+.page-subscriptions .subscription-panel h4,
+.page-subscriptions .subscription-panel .subscription-card-meta {
+    margin: 0;
+}
+
+.page-subscriptions .subscription-panel .subscription-card-meta {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+}
+
+.page-subscriptions .subscription-panel .subscription-card-meta > div {
+    gap: 3px;
+    padding: 8px 10px;
+}
+
+@media (max-width: 700px) {
+    .page-subscriptions .subscriptions-summary,
+    .page-subscriptions .subscription-card-main {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .page-subscriptions :is(.subscription-summary-card, .subscription-import, .subscription-card) {
+        padding: 12px;
+    }
+
+    .page-subscriptions .subscription-import {
+        grid-template-columns: auto minmax(0, 1fr);
+    }
+
+    .page-subscriptions #add-subscription {
+        grid-column: 2;
+    }
+}
+.page-subscriptions .subscription-observer-choice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.page-subscriptions .subscription-observer-choice label {
+    display: grid;
+    flex: 1 1 15rem;
+    min-width: 0;
+    gap: 6px;
+    overflow-wrap: anywhere;
+}
+
+.page-subscriptions .subscription-observer-choice select {
+    width: 100%;
+    min-width: 0;
+}

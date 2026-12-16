@@ -6,14 +6,14 @@ import test from 'node:test';
 const code = fs.readFileSync(new URL('./static/assets/js/dns.js', import.meta.url), 'utf8');
 const flush = async () => { for (let i=0;i<12;i++) await new Promise(setImmediate); };
 const clone = value => JSON.parse(JSON.stringify(value));
-async function fixture() {
+async function fixture(options = {}) {
     const nodes=new Map(), requests=[], messages=[], events={}, feedback=[];
     let serial=1, mode='', releaseWrite, releaseRead, holdRead=false, failRead=false;
-    let stored={enabled:false,revision:'1'.padStart(64,'0'),settingsValid:true,savedIds:['google-primary'],paused:false,last:{}};
+    let stored={enabled:options.autoEnabled === true,revision:'1'.padStart(64,'0'),settingsValid:true,savedIds:['google-primary'],paused:false,last:{}};
     let saved=['google-primary'];
 	let actual=[];
     let capabilities;
-    const servers=[
+    const servers=options.servers || [
         {id:'google-primary',provider:'Google',name:'Google 8.8.8.8',address:'8.8.8.8',addressFamily:'IPv4',port:853,sni:'dns.google',present:false,test:null},
         {id:'cloudflare-primary-ipv6',provider:'Cloudflare',name:'Cloudflare IPv6',address:'2606:4700:4700::1111',addressFamily:'IPv6',port:853,sni:'one.one.one.one',present:false,
             test:{ok:false,status:'failed',testedEpoch:Date.now()/1000,tcpStatus:'ok',tlsStatus:'ok',dnsStatus:'failed',addressFamily:'IPv6',errorCode:'DOT_DNS_FAILED',latencyMs:21}}
@@ -28,6 +28,7 @@ async function fixture() {
         return n;
     }
     const el=id=>{if(!nodes.has(id))nodes.set(id,node());return nodes.get(id);};
+    if (options.cardActions) el('dns-server-list').setAttribute('data-card-actions', 'true');
     const status=()=>({servers:clone(servers),selectedIds:[...saved],maxServers:8,managed:[],quarantinedReceipts:[],
         actual:{dot:clone(actual),determinate:true,dohCount:0,totalSecure:actual.length,runtime:{filterDot:[]}},runningConfigAvailable:true,installationState:'not-installed',
         writeProtocolEnabled:true,mutationAvailable:true,testAvailable:true,deleteEligible:false,capabilities,autoCheck:clone({...stored,savedIds:saved})});
@@ -131,6 +132,38 @@ test('IPv6 endpoint and failed DNS are presented independently from successful T
     const f=await fixture();const text=f.el('dns-server-list').textContent;
     assert.match(text,/\[2606:4700:4700::1111\]:853/);
     assert.match(text,/TCP: OK/);assert.match(text,/TLS: OK/);assert.match(text,/DNS: ошибка/);
+});
+
+test('catalog groups IPv4 before IPv6 regardless of source order and hides empty groups',async()=>{
+    const servers = [
+        {id:'google6',provider:'Google',name:'Google IPv6 основной',address:'2001:4860:4860::8888',addressFamily:'IPv6',sni:'dns.google'},
+        {id:'google4',provider:'Google',name:'Google 8.8.8.8',address:'8.8.8.8',addressFamily:'IPv4',sni:'dns.google'},
+        {id:'old6',provider:'Cloudflare',name:'Cloudflare IPv6',address:'2606:4700:4700::1111',sni:'one.one.one.one'},
+        {id:'dnssb',provider:'DNS.SB',name:'DNS.SB 45.11.45.11',address:'45.11.45.11',addressFamily:'IPv4',sni:'dot.sb'}
+    ];
+    const f=await fixture({cardActions:true,servers});
+    const list=f.el('dns-server-list');
+    const [ipv4,ipv6]=list.children;
+    assert.deepEqual(list.children.map(group=>group.getAttribute('aria-label')),['Серверы IPv4','Серверы IPv6']);
+    assert.deepEqual(ipv4.children.map(card=>card.tagName),['ARTICLE','ARTICLE']);
+    assert.match(ipv4.textContent,/Google 8\.8\.8\.8.*DNS\.SB 45\.11\.45\.11/);
+    assert.match(ipv6.textContent,/Google основнойIPv6 · \[2001:4860:4860::8888\].*CloudflareIP · \[2606:4700:4700::1111\]/);
+    assert.equal(f.el('dns-test').textContent,'Проверить все');
+    servers.splice(0,3);
+    f.events.visibilitychange();await flush();
+    assert.deepEqual(list.children.map(group=>group.getAttribute('aria-label')),['Серверы IPv4']);
+});
+
+test('an installed probe error remains visible with auto check on and clears on success',async()=>{
+    const server={id:'google-primary',provider:'Google',name:'Google 8.8.8.8',address:'8.8.8.8',
+        addressFamily:'IPv4',sni:'dns.google',present:true,test:{ok:false,status:'failed',testedEpoch:Date.now()/1000}};
+    const f=await fixture({cardActions:true,autoEnabled:true,servers:[server]});
+    assert.equal(f.el('dns-auto-check').checked,true);
+    assert.equal(f.el('dns-page-status').textContent,'Ошибка проверки');
+    assert.match(f.el('dns-summary-message').textContent,/Google 8\.8\.8\.8.*завершилась ошибкой/);
+    server.test={ok:true,status:'ok',testedEpoch:Date.now()/1000};
+    f.events.visibilitychange();await flush();
+    assert.equal(f.el('dns-page-status').textContent,'Установлено');
 });
 
 test('draft capacity treats expanded IPv6 as the same external server',async()=>{

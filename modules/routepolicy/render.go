@@ -13,6 +13,8 @@ import (
 
 var directInterfacePattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,14}$`)
 
+const ProfileBalancerPrefix = "broray-profile-balancer-"
+
 func Render(config []byte, rules []Rule, snapshot geodata.Snapshot, assetPrefix string, tags OutboundTags, inboundTags []string, directInterface string) ([]byte, error) {
 	compiled, err := Compile(rules, snapshot, tags, inboundTags)
 	if err != nil {
@@ -37,9 +39,13 @@ func Render(config []byte, rules []Rule, snapshot geodata.Snapshot, assetPrefix 
 	if decoder.Decode(&trailing) != io.EOF {
 		return nil, fmt.Errorf("trailing configuration data")
 	}
-	if cfg["routing"] != nil {
-		return nil, fmt.Errorf("existing routing cannot be replaced")
+	profileRouting, profileRules, err := managedProfileRouting(cfg["routing"])
+	if err != nil {
+		return nil, err
 	}
+	dns, _ := cfg["dns"].(map[string]any)
+	queryStrategy, _ := dns["queryStrategy"].(string)
+	profileDNSRestrictsFamily := profileRouting != nil && queryStrategy != "" && queryStrategy != "UseIP"
 	outbounds, ok := cfg["outbounds"].([]any)
 	if !ok || len(outbounds) == 0 {
 		return nil, fmt.Errorf("VPN outbound required")
@@ -58,6 +64,7 @@ func Render(config []byte, rules []Rule, snapshot geodata.Snapshot, assetPrefix 
 		existing[tag] = true
 	}
 	used := map[string]bool{}
+	var protected, vpn []any
 	for i, raw := range compiled {
 		var rule map[string]any
 		if err := json.Unmarshal(raw, &rule); err != nil {
@@ -65,6 +72,12 @@ func Render(config []byte, rules []Rule, snapshot geodata.Snapshot, assetPrefix 
 		}
 		outbound, _ := rule["outboundTag"].(string)
 		used[outbound] = true
+		if profileDNSRestrictsFamily && (outbound == tags.Direct || rule["ip"] != nil) {
+			return nil, fmt.Errorf("PROFILE_DNS_QUERY_STRATEGY_CONFLICT")
+		}
+		if profileRouting != nil && rule["ip"] != nil && profileRouting["domainStrategy"] != DomainStrategy {
+			return nil, fmt.Errorf("PROFILE_ROUTING_DOMAIN_STRATEGY_CONFLICT")
+		}
 		for _, field := range []string{"ip", "domain"} {
 			values, _ := rule[field].([]any)
 			for j, value := range values {
@@ -80,6 +93,11 @@ func Render(config []byte, rules []Rule, snapshot geodata.Snapshot, assetPrefix 
 		compiled[i], err = json.Marshal(rule)
 		if err != nil {
 			return nil, err
+		}
+		if outbound == tags.VPN {
+			vpn = append(vpn, rule)
+		} else {
+			protected = append(protected, rule)
 		}
 	}
 	for _, out := range []struct{ tag, protocol string }{{tags.Direct, "freedom"}, {tags.Deny, "blackhole"}} {
@@ -141,6 +159,39 @@ func Render(config []byte, rules []Rule, snapshot geodata.Snapshot, assetPrefix 
 		}
 	}
 	cfg["outbounds"] = outbounds
-	cfg["routing"] = map[string]any{"domainStrategy": DomainStrategy, "rules": compiled}
+	if profileRouting == nil {
+		cfg["routing"] = map[string]any{"domainStrategy": DomainStrategy, "rules": compiled}
+	} else {
+		// Managed block/direct policy retains precedence. Imported rules only
+		// dispatch to VPN or blackhole and can select among the profile exits.
+		profileRouting["rules"] = append(append(protected, profileRules...), vpn...)
+		cfg["routing"] = profileRouting
+	}
 	return json.Marshal(cfg)
+}
+
+func managedProfileRouting(value any) (map[string]any, []any, error) {
+	if value == nil {
+		return nil, nil, nil
+	}
+	fail := fmt.Errorf("existing routing cannot be replaced")
+	routing, ok := value.(map[string]any)
+	if !ok || len(routing) != 3 {
+		return nil, nil, fail
+	}
+	groups, ok := routing["balancers"].([]any)
+	if !ok || len(groups) == 0 {
+		return nil, nil, fail
+	}
+	for i, raw := range groups {
+		group, ok := raw.(map[string]any)
+		if !ok || group["tag"] != fmt.Sprintf("%s%02d", ProfileBalancerPrefix, i) {
+			return nil, nil, fail
+		}
+	}
+	rules, ok := routing["rules"].([]any)
+	if !ok || len(rules) == 0 {
+		return nil, nil, fail
+	}
+	return routing, rules, nil
 }

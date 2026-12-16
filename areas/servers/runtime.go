@@ -271,11 +271,16 @@ func (s *svc) runtimeContext(id string) string {
 	if !ok {
 		return ""
 	}
-	sum, err := fileSHA256(cfg)
+	data, err := os.ReadFile(cfg)
 	if err != nil {
 		return ""
 	}
+	sum := compat.SHA256Hex(data)
 	text := fmt.Sprintf("%s\n%d:%s\n%s\n%s  %s\n", active, pid, start, cfg, sum, cfg)
+	if managedMultiGroupConfig(data) {
+		// A cached single-route result cannot authorize switching this graph.
+		text += "multi-group-https\n"
+	}
 	return compat.SHA256Hex([]byte(text))
 }
 

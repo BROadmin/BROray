@@ -246,7 +246,7 @@
             return {text: progress.stopRequested ? "Останавливается" : "Выполняется", className: "status-loading", icon: "update"};
         }
         if (progress && progress.resumable) {
-            return {text: "Можно продолжить", className: "status-badge-warning", icon: "restore"};
+            return {text: "Можно продолжить", className: "status-badge-warning", icon: "route-restore"};
         }
         if (global && global.active && global.bundleId !== bundleId) {
             return {text: "Временно недоступно", className: "status-badge-neutral", icon: "access"};
@@ -258,24 +258,24 @@
         }
         if (hasDrift(state)) {
             var installed = window.BROrayRouteCard.installation(presence(state));
-            return {text: installed && installed.partial ? "Частично" : "Требуется восстановление", className: "status-badge-warning", icon: "restore"};
+            return {text: installed && installed.partial ? "Частично" : "Требуется восстановление", className: "status-badge-warning", icon: "route-restore"};
         }
         if (needsExport(state)) {
             return {text: state.installedVersion ? "Готово обновление" : "Готово к установке", className: "status-badge-warning", icon: "update"};
         }
         if (isInstalled(state)) return {text: "Установлено", className: "status-badge-success", icon: "status"};
-        return {text: "Готово к установке", className: "status-badge-neutral", icon: "routes"};
+        return {text: "Готово к установке", className: "status-badge-neutral", icon: "add"};
     }
 
     function primaryPresentation(state) {
         if (state && state.installedVersion && !window.BROrayRouteCard.installation(presence(state))) {
-            return {text: "Установить", icon: "routes", hidden: true};
+            return {text: "Установить", icon: "add", hidden: true};
         }
-        if (hasDrift(state)) return {text: "Обновить", icon: "restore"};
+        if (hasDrift(state)) return {text: "Обновить", icon: "route-restore"};
         if (needsExport(state)) {
-            return {text: state.installedVersion ? "Обновить" : "Установить", icon: state.installedVersion ? "update" : "routes"};
+            return {text: state.installedVersion ? "Обновить" : "Установить", icon: state.installedVersion ? "refresh-clockwise" : "add"};
         }
-        return {text: "Установить", icon: "routes", hidden: isInstalled(state)};
+        return {text: "Установить", icon: "add", hidden: isInstalled(state)};
     }
 
     function noticeMessage(state, bundle) {
@@ -305,6 +305,10 @@
         button.type = "button";
         button.setAttribute("data-bundle-id", bundleId);
         button.setAttribute("data-custom-action", action);
+        if (icon) {
+            button.classList.add("approved-action-icon");
+            button.title = text;
+        }
         if (icon) button.setAttribute("data-icon", icon);
         button.addEventListener("click", onAction);
         return button;
@@ -423,9 +427,9 @@
         notice.append(create("span", "route-card-notice-icon"), create("p", "", noticeMessage(state, bundle)));
         notice.firstChild.setAttribute("data-icon", status.icon);
 
-        validateButton = actionButton(bundle.id, "validate", busyActions[bundle.id] === "validate" ? "Проверка…" : "Проверить", "button-secondary", "search");
+        validateButton = actionButton(bundle.id, "validate", busyActions[bundle.id] === "validate" ? "Проверка…" : "Проверить", "button-secondary", "route-check");
         exportButton = actionButton(bundle.id, "export", primary.text, "button-primary", primary.icon);
-        replaceButton = actionButton(bundle.id, "replace", "Заменить файлы", "button-secondary", "update");
+        replaceButton = actionButton(bundle.id, "replace", "Заменить файлы", "button-secondary", "download");
         deleteButton = actionButton(bundle.id, "delete", "Удалить", "button-danger-outline", "delete");
         deleteButton.setAttribute("aria-label", "Удалить из Keenetic");
         deleteButton.title = "Удалить из Keenetic";

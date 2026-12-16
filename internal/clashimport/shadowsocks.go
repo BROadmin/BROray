@@ -10,6 +10,7 @@ import (
 // registered by cipher/method_none.go and the three method.go implementations.
 // Source validity and target cipher availability are separate checks.
 func validateShadowsocksSource(p map[string]any) {
+	integerBounds(p, "udp-over-tcp-version", 0, 2)
 	method := stringField(p, "cipher", "")
 	need(inList(method,
 		"none",

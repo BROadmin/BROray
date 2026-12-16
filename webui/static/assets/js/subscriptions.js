@@ -23,6 +23,7 @@
         subscriptions: [],
         editingId: null,
         openServersId: null,
+        openPanels: new Map(),
         serverCache: new Map(),
         serverVersions: new Map(),
         serverPending: new Map(),
@@ -169,16 +170,21 @@
             label.textContent = busy
                 ? busyLabel
                 : button.getAttribute("data-default-label");
+            if (button.hasAttribute("title")) button.setAttribute("title", label.textContent);
         }
     }
 
     function renderSummary(summary) {
-        var presentation = statusPresentation(summary.lastUpdateStatus);
+        var presentation = summary ? statusPresentation(summary.lastUpdateStatus) :
+            {tone: "warning", label: "Сводка недоступна"};
+        summary = summary || {};
 
         byId("subscriptions-total").textContent = summary.total == null ? "—" : summary.total;
         byId("subscriptions-enabled").textContent = summary.enabled == null ? "—" : summary.enabled;
         byId("subscriptions-servers").textContent = summary.serversReceived == null ? "—" : summary.serversReceived;
-        byId("subscriptions-last-status").textContent = presentation.label;
+        var status = byId("subscriptions-last-status");
+        status.className = "status-badge status-" + presentation.tone;
+        status.textContent = presentation.label;
         byId("subscriptions-last-time").textContent = formatDate(summary.lastUpdatedAt);
     }
 
@@ -194,6 +200,10 @@
                 ? warning.message || warning.details || JSON.stringify(warning)
                 : warning;
             var text = String(message == null ? "" : message);
+            text = text.replace(
+                /^(Узел \d+: )?Из JSON импортируются отдельные серверы\. DNS, маршрутизация, балансировка и фрагментация профиля не применяются\./,
+                "$1Режим «Отдельные серверы». Для этих записей не переносятся DNS, маршрутизация, балансировка и фрагментация исходного профиля. Балансировка Xray переносится при импорте единым профилем."
+            );
             var key = text.replace(/^Узел \d+: /, "");
             var group = groups.get(key);
             if (group) group.count++;
@@ -209,6 +219,43 @@
         '</details>';
     }
 
+    function renderObserverRequests(item, busy) {
+        var result = item.lastUpdateResult;
+        if (!result || result.errorCode !== "PROFILE_OBSERVER_SELECTION_REQUIRED" || !Array.isArray(result.observerChoices)) return "";
+        var rows = result.observerChoices.map(function (profile) {
+            if (!profile || !/^[0-9a-f]{64}$/.test(profile.profileKey) || !Array.isArray(profile.options)) return "";
+            var options = profile.options.map(function (choice) {
+                if (!choice || (choice.id !== "observatory" && choice.id !== "burstObservatory")) return "";
+                var name = choice.id === "observatory" ? "Обычный" : "Серийный";
+                var valid = choice.available === true && /^[0-9a-f]{64}$/.test(choice.revision);
+                var host = /^https:\/\/([a-z0-9.-]+)\//i.exec(choice.probeURL || "");
+                var details = valid ? [choice.subjectCount + " вых.", choice.probeInterval, host && host[1]] : ["Недоступен"];
+                return '<option value="' + (valid ? choice.id + ':' + choice.revision : '') + '"' +
+                    (valid ? '' : ' disabled') + '>' + escapeHtml([name].concat(details.filter(Boolean)).join(" · ")) + '</option>';
+            }).join("");
+            return '<div class="subscription-observer-choice" data-observer-profile="' + profile.profileKey + '">' +
+                '<label>' + escapeHtml(profile.name || "Профиль Xray") + '<select aria-label="Наблюдатель Xray"' + (busy ? ' disabled' : '') + '>' +
+                '<option value="">Выберите наблюдателя</option>' + options + '</select></label>' +
+                actionButton('button-primary', 'save-observer', 'save', 'Сохранить выбор', busy, false) + '</div>';
+        }).join("");
+        return rows ? '<section class="subscription-panel" aria-label="Наблюдатели Xray">' + rows + '</section>' : "";
+    }
+
+    function renderProfileImportChoice(item, busy) {
+        var result = item.lastUpdateResult;
+        var revision = result && result.profileImportRevision;
+        if (typeof revision !== "string" || !/^[0-9a-f]{32}$/.test(revision)) return "";
+        var disabled = busy ? " disabled" : "";
+        return '<section class="subscription-panel" aria-label="Импорт Xray">' +
+            '<div class="subscription-observer-choice" data-profile-import-revision="' + revision + '">' +
+            '<label>Способ импорта Xray<select aria-label="Способ импорта Xray"' + disabled + '>' +
+            '<option value="">Выберите способ импорта</option>' +
+            '<option value="profile"' + (item.profileImportMode === "profile" ? ' selected' : '') + '>Импортировать профиль с балансировкой</option>' +
+            '<option value="servers"' + (item.profileImportMode === "servers" ? ' selected' : '') + '>Импортировать отдельные серверы</option>' +
+            '</select></label>' + actionButton('button-primary', 'save-profile-import', 'save', 'Сохранить выбор', busy, false) +
+            '</div><p>При импорте отдельных серверов балансировка и правила группы не будут применяться.</p></section>';
+    }
+
     function renderResult(item) {
         var result = item.lastUpdateResult;
 
@@ -219,14 +266,39 @@
                 (typeof result.durationMs === "number" && Number.isFinite(result.durationMs) && result.durationMs >= 0
                     ? " · длительность: " + escapeHtml(result.durationMs) + " мс" : "") : "";
         return [
-            "получено " + (result.received || 0),
-            "принято " + (result.accepted || 0),
-            "добавлено " + (result.added || 0),
-            "обновлено " + (result.updated || 0),
-            "удалено " + (result.removed || 0),
-            "отклонено " + (result.rejected || 0)
+            "получено " + escapeHtml(result.received || 0),
+            "принято " + escapeHtml(result.accepted || 0),
+            "добавлено " + escapeHtml(result.added || 0),
+            "обновлено " + escapeHtml(result.updated || 0),
+            "удалено " + escapeHtml(result.removed || 0),
+            "отклонено " + escapeHtml(result.rejected || 0)
         ].join(" · ") + (Number.isSafeInteger(result.retained) && result.retained > 0
             ? " · сохранено прежних " + result.retained : "") + failure;
+    }
+
+    function renderCompactResult(item) {
+        var result = item.lastUpdateResult;
+        if (!result) return "";
+        var hasWarnings = Array.isArray(result.warnings) && result.warnings.length > 0;
+        if (item.lastUpdateStatus === "success" && !item.lastError && !result.errorCode && !hasWarnings &&
+            (result.rejected == null || result.rejected === 0) && (result.retained == null || result.retained === 0) &&
+            Number.isSafeInteger(result.received) && result.received > 0 && result.accepted === result.received) {
+            return '<p class="subscription-outcome subscription-outcome-success">Принято ' +
+                result.accepted + ' из ' + result.received + ' серверов без ошибок.</p>';
+        }
+        if (item.lastUpdateStatus === "partial") {
+            var counts = [];
+            if (Number.isSafeInteger(result.rejected) && result.rejected > 0) counts.push("Отклонено узлов: " + result.rejected);
+            if (Number.isSafeInteger(result.retained) && result.retained > 0) counts.push("Сохранено прежних: " + result.retained);
+            if (counts.length) return '<p class="subscription-outcome subscription-outcome-warning">' + counts.join(" · ") + '</p>';
+        }
+        return hasWarnings
+            ? '<p class="subscription-outcome subscription-outcome-warning">Есть предупреждения обновления.</p>' : "";
+    }
+
+    function updateIntervalLabel(value) {
+        if (!Number.isSafeInteger(value) || value <= 0) return "";
+        return value % 60 === 0 ? (value / 60) + " ч" : value + " мин";
     }
 
     function renderRefreshImpact(item) {
@@ -260,10 +332,6 @@
                 "wan-unavailable": "сбой интернет-подключения"
             }[active.connection] || "связь пока не подтверждена";
             lines.push("Активный сервер сейчас — " + active.name + ". " + connection + ".");
-        }
-        if (item.pendingActiveProfile) {
-            lines.push("Новые параметры ожидают применения " +
-                (item.applyProfileAtUTC ? "вручную или по расписанию в " + item.applyProfileAtUTC + " UTC." : "вручную."));
         }
         return lines.map(function (line) {
             return '<p class="policy-hint">' + escapeHtml(line) + '</p>';
@@ -315,11 +383,16 @@
         '</div>';
     }
 
-    function actionButton(className, action, icon, label, disabled, loading) {
-        return '<button class="button ' + className + (loading ? ' is-loading' : '') + '" type="button" data-action="' + action + '"' +
+    function actionButton(className, action, icon, label, disabled, loading, options) {
+        var iconOnly = options && options.iconOnly;
+        return '<button class="button ' + className + (loading ? ' is-loading' : '') +
+            (iconOnly ? ' subscription-icon-action' : '') + '" type="button" data-action="' + action + '"' +
             (icon ? ' data-icon="' + icon + '"' : '') +
+            (iconOnly ? ' title="' + escapeHtml(label) + '"' : '') +
+            (options && options.controls ? ' aria-controls="' + options.controls + '" aria-expanded="' + Boolean(options.expanded) + '"' : '') +
+            (loading ? ' aria-busy="true"' : '') +
             (disabled ? ' disabled' : '') +
-            '><span class="button-label">' + escapeHtml(label) + '</span>' +
+            '><span class="button-label' + (iconOnly ? ' visually-hidden' : '') + '">' + escapeHtml(label) + '</span>' +
             '<span class="button-spinner" aria-hidden="true"></span></button>';
     }
 
@@ -334,6 +407,9 @@
             return;
         }
 
+        var focused = document.activeElement;
+        var focusedCard = focused && listElement.contains(focused) && focused.closest(".subscription-card");
+        var focusedAction = focusedCard && focused.dataset.action;
         listElement.innerHTML = state.subscriptions.map(function (item) {
             var queued=state.queued[item.id];
             var pending=queued && ["queued","running"].includes(queued.state);
@@ -354,61 +430,113 @@
             var update = removal ? removal.state === "unknown"
                 ? {label: "Удаление не подтверждено", tone: "warning"}
                 : {label: "Удаление…", tone: "loading"}
-                : statusPresentation(item.lastUpdateStatus);
-            var enabled = item.enabled
-                ? {label: "Активна", tone: "success"}
-                : {label: "Отключена", tone: "neutral"};
+                : applying ? {label: applyUnknown ? "Применение не подтверждено" : "Применяются параметры",
+                    tone: applyUnknown ? "warning" : "loading"}
+                : statusPresentation(running ? "running" : item.lastUpdateStatus);
+            var key = String(item.id);
+            var id = escapeHtml(key);
+            var serversOpen = String(state.openServersId) === key;
+            var panel = state.openPanels.get(key);
+            var interval = updateIntervalLabel(item.updateIntervalMinutes);
             var auto = item.autoUpdateEnabled
-                ? {label: "Автообновление включено", tone: "success"}
-                : {label: "Автообновление отключено", tone: "neutral"};
-            var id = escapeHtml(item.id);
-            var serversOpen = String(state.openServersId) === String(item.id);
+                ? (item.enabled && interval ? "Авто каждые " + interval : "Автообновление включено")
+                : "Автообновление выключено";
+            var operationActions = "";
+            if (item.pendingActiveProfile || applying) {
+                operationActions += actionButton('button-secondary', 'apply-profile', 'update',
+                    applyUnknown ? 'Проверить применение' : 'Применить параметры VPN',
+                    running && !applyUnknown, !!applying && !applyUnknown);
+            }
+            if (!removal && !applying && pending && queued.state === "queued") {
+                operationActions += actionButton('button-danger-outline', 'cancel-update', 'stop', 'Отменить ожидание', false, false);
+            } else if (!removal && !applying && running && operation.id) {
+                operationActions += actionButton('button-danger-outline', 'cancel-update', 'stop', operation.cancelRequested
+                    ? 'Останавливается…' : (operation.canCancel ? 'Остановить обновление' : 'Применяются изменения'), !operation.canCancel, false);
+            }
+            if (removal && removal.state === "unknown") {
+                operationActions += actionButton('button-danger-outline', 'delete', 'delete', 'Проверить удаление', false, false);
+            }
 
             return '<article class="subscription-card' + (running ? ' subscription-card-running' : '') + '" data-id="' + id + '">' +
-                '<div class="subscription-card-header">' +
-                    '<div class="subscription-card-title">' +
-                        '<span class="subscription-card-icon" data-icon="subscriptions" aria-hidden="true"></span>' +
-                        '<div><h2>' + escapeHtml(item.name) + '</h2><p class="subscription-url">' + escapeHtml(item.displayUrl) + '</p></div>' +
+                '<header class="subscription-card-header">' +
+                    '<h3>' + escapeHtml(item.name) + '</h3>' +
+                    '<span class="status-badge status-' + update.tone + '">' + escapeHtml(update.label) + '</span>' +
+                '</header>' +
+                '<div class="subscription-card-main">' +
+                    '<div class="subscription-card-copy">' +
+                        '<div class="subscription-card-facts">' +
+                            '<span>Серверов: <strong>' + escapeHtml(item.serversCount) + '</strong></span>' +
+                            '<span>' + (item.enabled ? 'Активна' : 'Отключена') + '</span><span>' + escapeHtml(auto) + '</span>' +
+                        '</div>' +
+                        '<div class="subscription-card-outcomes" role="status">' +
+                            (running ? '<p class="subscription-outcome">' + escapeHtml(phase) + '</p>' : renderCompactResult(item)) +
+                            (item.lastError ? '<p class="subscription-outcome subscription-outcome-error">' + escapeHtml(item.lastError) + '</p>' : '') +
+                            (item.pendingActiveProfile ? '<p class="subscription-outcome subscription-outcome-warning">' +
+                                escapeHtml("Новые параметры ожидают применения " +
+                                    (item.applyProfileAtUTC ? "вручную или по расписанию в " + item.applyProfileAtUTC + " UTC." : "вручную.")) + '</p>' : '') +
+                        '</div>' +
                     '</div>' +
-                    '<div class="subscription-badges">' +
-                        '<span class="status-badge status-' + update.tone + '">' + escapeHtml(update.label) + '</span>' +
-                        '<span class="status-badge status-' + enabled.tone + '">' + enabled.label + '</span>' +
-                        '<span class="status-badge status-' + auto.tone + '">' + auto.label + '</span>' +
+                    '<div class="subscription-card-actions subscription-card-primary-actions">' +
+                        actionButton('button-primary', 'refresh', 'refresh-clockwise', removal ? 'Обновить подписку' :
+                            pending ? BROrayUI.queueLabel(queued) : running ? 'Обновляется' : 'Обновить подписку',
+                            running, running && !pending, {iconOnly: true}) +
+                        actionButton('button-secondary', 'servers', 'servers', 'Серверы подписки', false, false,
+                            {iconOnly: true, controls: 'subscription-servers-' + id, expanded: serversOpen}) +
+                        actionButton('button-secondary', 'settings', 'cog', 'Настройки подписки', false, false,
+                            {iconOnly: true, controls: 'subscription-settings-' + id, expanded: panel === 'settings'}) +
+                        actionButton('button-secondary', 'info', 'info', 'Сведения о подписке', false, false,
+                            {iconOnly: true, controls: 'subscription-info-' + id, expanded: panel === 'info'}) +
                     '</div>' +
                 '</div>' +
-                '<dl class="subscription-card-meta">' +
-                    '<div><dt>Серверы</dt><dd>' + escapeHtml(item.serversCount) + '</dd></div>' +
-                    '<div><dt>Интервал</dt><dd>' + escapeHtml(item.updateIntervalMinutes) + ' мин.</dd></div>' +
-                    '<div><dt>Последнее обновление</dt><dd>' + escapeHtml(formatDate(item.lastUpdatedAt)) + '</dd></div>' +
-                    '<div><dt>Следующее обновление</dt><dd>' + escapeHtml(formatDate(item.nextUpdateAt)) + '</dd></div>' +
-                    (item.applyProfileAtUTC ? '<div><dt>Применение параметров VPN</dt><dd>' + escapeHtml(item.applyProfileAtUTC) + ' UTC</dd></div>' : '') +
-                '</dl>' +
-                '<div class="subscription-result" role="status">' + (running ? escapeHtml(phase) : renderResult(item)) +
-                    renderRefreshImpact(item) + '</div>' +
-                (window.BRORAYSubscriptionProvider ? window.BRORAYSubscriptionProvider.render(item) : "") +
-                renderWarnings(item) +
-                (item.lastError ? '<div class="subscription-error"><strong>Ошибка обновления</strong><span>' + escapeHtml(item.lastError) + '</span></div>' : '') +
-                '<div class="subscription-card-actions">' +
-                    actionButton('button-primary', 'refresh', 'update', removal ? 'Обновить' : pending ? BROrayUI.queueLabel(queued) : running ? 'Обновляется' : 'Обновить', running, running && !pending) +
-                    (item.pendingActiveProfile || applying ? actionButton('button-secondary', 'apply-profile', 'update',
-                        applyUnknown ? 'Проверить применение' : 'Применить параметры VPN', running && !applyUnknown, !!applying && !applyUnknown) : '') +
-                    (!removal && !applying && pending && queued.state === "queued" ? actionButton('button-danger-outline', 'cancel-update', 'stop', 'Отменить ожидание', false, false) :
-                        !removal && !applying && running && operation.id ? actionButton('button-danger-outline', 'cancel-update', 'stop', operation.cancelRequested ? 'Останавливается…' : (operation.canCancel ? 'Остановить обновление' : 'Применяются изменения'), !operation.canCancel, false) : '') +
-                    actionButton('button-secondary', 'servers', 'servers', serversOpen ? 'Скрыть серверы' : 'Серверы', false, false) +
-                    actionButton('button-secondary', 'edit', 'edit', 'Изменить', running, false) +
-                    actionButton('button-secondary', 'toggle-enabled', 'settings', item.enabled ? 'Отключить' : 'Включить', running, false) +
-                    actionButton('button-secondary', 'toggle-auto', 'update', item.autoUpdateEnabled ? 'Отключить автообновление' : 'Включить автообновление', running, false) +
-                    actionButton('button-danger-outline', 'delete', 'delete', removal ? (removal.state === 'unknown' ? 'Проверить удаление' : 'Удаление…') : 'Удалить', removal ? removal.state !== 'unknown' : running, false) +
-                '</div>' +
-                renderNodes(item.id) +
+                (operationActions ? '<div class="subscription-card-actions">' + operationActions + '</div>' : '') +
+                renderProfileImportChoice(item, running) +
+                renderObserverRequests(item, running) +
+                '<div id="subscription-servers-' + id + '"' + (serversOpen ? '' : ' hidden') + '>' + renderNodes(item.id) + '</div>' +
+                '<section id="subscription-info-' + id + '" class="subscription-panel" aria-label="Сведения о подписке"' +
+                    (panel === 'info' ? '' : ' hidden') + '>' +
+                    '<h4>Сведения о подписке</h4>' +
+                    '<dl class="subscription-card-meta">' +
+                        '<div><dt>Источник</dt><dd>' + escapeHtml(item.displayUrl || "—") + '</dd></div>' +
+                        '<div><dt>Последняя попытка обновления</dt><dd>' + escapeHtml(formatDate(item.lastUpdatedAt)) + '</dd></div>' +
+                    '</dl>' +
+                    '<h4>Отчёт об обновлении</h4><div class="subscription-result">' + renderResult(item) + renderRefreshImpact(item) + '</div>' +
+                    (window.BRORAYSubscriptionProvider ? window.BRORAYSubscriptionProvider.render(item) : "") +
+                    renderWarnings(item) +
+                '</section>' +
+                '<section id="subscription-settings-' + id + '" class="subscription-panel" aria-label="Настройки подписки"' +
+                    (panel === 'settings' ? '' : ' hidden') + '>' +
+                    '<h4>Настройки подписки</h4>' +
+                    '<dl class="subscription-card-meta">' +
+                        '<div><dt>Интервал обновления</dt><dd>' + escapeHtml(interval || "—") + '</dd></div>' +
+                        '<div><dt>Следующее обновление</dt><dd>' + escapeHtml(formatDate(item.nextUpdateAt)) + '</dd></div>' +
+                        '<div><dt>Применение параметров VPN</dt><dd>' +
+                            (item.applyProfileAtUTC ? escapeHtml(item.applyProfileAtUTC) + ' UTC' : 'Вручную') + '</dd></div>' +
+                    '</dl>' +
+                    '<div class="subscription-card-actions">' +
+                        actionButton('button-secondary', 'edit', 'edit', 'Изменить подписку', running, false) +
+                        actionButton('button-secondary', 'toggle-enabled', 'cog', item.enabled ? 'Отключить' : 'Включить', running, false) +
+                        actionButton('button-secondary', 'toggle-auto', 'refresh-clockwise',
+                            item.autoUpdateEnabled ? 'Отключить автообновление' : 'Включить автообновление', running, false) +
+                        (removal && removal.state === 'unknown' ? '' :
+                            actionButton('button-danger-outline', 'delete', 'delete', removal ? 'Удаление…' : 'Удалить', running, false)) +
+                    '</div>' +
+                '</section>' +
             '</article>';
         }).join("");
 
         listElement.setAttribute("aria-busy", "false");
+        if (focusedAction) {
+            var card = Array.from(listElement.querySelectorAll(".subscription-card")).find(function (entry) {
+                return entry.dataset.id === focusedCard.dataset.id;
+            });
+            var button = card && Array.from(card.querySelectorAll("button[data-action]")).find(function (entry) {
+                return entry.dataset.action === focusedAction;
+            });
+            if (button && !button.disabled && !button.closest("[hidden]")) button.focus({preventScroll: true});
+        }
     }
 
     async function loadAll(silent) {
-        var result;
         var hasRunning;
         var generation = ++state.catalogGeneration;
         window.clearTimeout(state.polling);
@@ -418,16 +546,21 @@
             listElement.innerHTML = '<div class="subscription-loading"><span class="loader-spinner" aria-hidden="true"></span><span>Загрузка подписок…</span></div>';
         }
 
+        var catalogRequest = api(paths.list);
+        var summaryRequest = api(paths.summary).then(function (summary) {
+            if (generation === state.catalogGeneration) renderSummary(summary || {});
+            return true;
+        }, function () {
+            if (generation === state.catalogGeneration) renderSummary(null);
+            return false;
+        });
+
         try {
-            result = await Promise.allSettled([api(paths.list), api(paths.summary)]);
+            var result = await catalogRequest;
             if (generation !== state.catalogGeneration) return;
-            var failed = result.find(function (entry) { return entry.status === "rejected"; });
-            if (failed) { throw failed.reason; }
-            result = result.map(function (entry) { return entry.value; });
-            var subscriptions = Array.isArray(result[0]) ? result[0] : [];
+            var subscriptions = Array.isArray(result) ? result : [];
             reconcileServerCatalog(subscriptions);
             state.subscriptions = subscriptions;
-            renderSummary(result[1] || {});
             renderSubscriptions();
             if (state.openServersId !== null) loadServerNodes(String(state.openServersId));
             state.subscriptions.forEach(function (item) {
@@ -444,12 +577,12 @@
             hasRunning = state.subscriptions.some(function (item) {
                 return item.lastUpdateStatus === "running";
             });
-            window.clearTimeout(state.polling);
-            if (hasRunning) {
+            summaryRequest.then(function (summaryAvailable) {
+                if (generation !== state.catalogGeneration || (!hasRunning && summaryAvailable)) return;
                 state.polling = window.setTimeout(function () {
                     loadAll(true);
-                }, 3000);
-            }
+                }, hasRunning ? 3000 : 5000);
+            });
         } catch (error) {
             if (generation !== state.catalogGeneration) return;
             listElement.setAttribute("aria-busy", "false");
@@ -529,6 +662,7 @@
         };
         if (!state.editingId) {
             body.updateImmediately = byId("subscription-immediate").checked;
+            body.profileImportMode = "review";
         }
 
         setButtonBusy(submit, true, "Сохранение…");
@@ -566,6 +700,35 @@
         } catch (error) {
             toast(error.message, "error");
         }
+    }
+
+    function saveObserverChoice(item, button) {
+        var row = button.closest('[data-observer-profile]');
+        var select = row && row.querySelector('select');
+        var value = select && /^(observatory|burstObservatory):([0-9a-f]{64})$/.exec(select.value);
+        if (!value) {
+            toast("Выберите наблюдателя Xray.", "error");
+            return;
+        }
+        setButtonBusy(button, true, "Сохранение…");
+        patchSubscription(item.id, {profileObserverChoice: {profileKey: row.dataset.observerProfile, observer: value[1], revision: value[2]}},
+            "Выбор сохранён. Обновите подписку после выбора наблюдателей для всех профилей.").finally(function () {
+            setButtonBusy(button, false);
+        });
+    }
+
+    function saveProfileImportChoice(item, button) {
+        var row = button.closest('[data-profile-import-revision]');
+        var select = row && row.querySelector('select');
+        if (!select || !/^(profile|servers)$/.test(select.value)) {
+            toast("Выберите способ импорта Xray.", "error");
+            return;
+        }
+        setButtonBusy(button, true, "Сохранение…");
+        patchSubscription(item.id, {profileImportChoice: {mode: select.value, revision: row.dataset.profileImportRevision}},
+            "Выбор сохранён. Обновите подписку, чтобы импортировать конфигурацию.").finally(function () {
+            setButtonBusy(button, false);
+        });
     }
 
     async function refreshSubscription(id, button) {
@@ -679,6 +842,7 @@
         state.serverErrors.delete(key);
         state.serverStale.add(key);
         if (removed) {
+            state.openPanels.delete(key);
             state.serverCache.delete(key);
             state.serverStale.delete(key);
             if (String(state.openServersId) === key) state.openServersId = null;
@@ -736,6 +900,19 @@
         state.serverErrors.delete(key); // An explicit reopen permits a retry.
         renderSubscriptions();
         await loadServerNodes(key);
+    }
+
+    function toggleCardPanel(card, id, action) {
+        var key = String(id);
+        var next = state.openPanels.get(key) === action ? null : action;
+        if (next) state.openPanels.set(key, next);
+        else state.openPanels.delete(key);
+        ["settings", "info"].forEach(function (name) {
+            var button = card.querySelector('[data-action="' + name + '"]');
+            var expanded = next === name;
+            button.setAttribute("aria-expanded", String(expanded));
+            byId(button.getAttribute("aria-controls")).hidden = !expanded;
+        });
     }
 
     async function watchSourceRemoval(id) {
@@ -840,8 +1017,18 @@
                 case "apply-profile":
                     applyPendingProfile(item, BROrayUI.hasQueuedRequest(paths.applyProfile, item.id));
                     break;
+                case "save-observer":
+                    saveObserverChoice(item, button);
+                    break;
+                case "save-profile-import":
+                    saveProfileImportChoice(item, button);
+                    break;
                 case "servers":
                     toggleServers(item.id);
+                    break;
+                case "settings":
+                case "info":
+                    toggleCardPanel(card, item.id, button.dataset.action);
                     break;
                 case "edit":
                     openEdit(item.id);

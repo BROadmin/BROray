@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru" data-build-id="WebUI-3.5.9-c5">
+<html lang="ru" data-build-id="WebUI-3.5.13">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -12,10 +12,12 @@
     <link rel="icon" type="image/png" sizes="16x16" href="/assets/images/branding/favicon-16.png?v=WebUI-3.5.9-c5">
     <link rel="apple-touch-icon" sizes="180x180" href="/assets/images/branding/apple-touch-icon.png?v=WebUI-3.5.9-c5">
     <link rel="manifest" href="/manifest.json?v=WebUI-3.5.9-c5">
-    <link rel="stylesheet" href="/assets/css/allpage.css?v=fab0922f3964d0ac">
+    <link rel="stylesheet" href="/assets/css/allpage.css?v=37165dfd5922f3b5">
+    <link rel="stylesheet" href="/assets/css/subscriptions-cards.css?v=12346c4c06c1c252">
+    <link rel="stylesheet" href="/assets/css/approved-layout.css?v=e230bdfb5f6d20e6">
     <script src="/assets/js/theme-init.js?v=WebUI-3.5.9-c5"></script>
 </head>
-<body class="app-body page-subscriptions" data-page="subscriptions" data-webui-build="WebUI-3.5.9-c5">
+<body class="app-body page-subscriptions" data-page="subscriptions" data-webui-build="WebUI-3.5.13">
     <div id="app" class="app-layout" hidden>
         <aside id="sidebar" class="sidebar" aria-label="Основная навигация">
             <div class="sidebar-header">
@@ -100,35 +102,35 @@
                 </div>
             </header>
 <main class="workspace-content subscriptions-page" aria-labelledby="subscriptions-page-title">
-    <section class="subscriptions-heading page-heading">
+    <h1 id="subscriptions-page-title">Подписки</h1>
+
+    <section class="subscriptions-summary" aria-label="Сводка подписок">
+        <article class="subscription-summary-card ui-card">
+            <h2>Статистика подписок</h2>
+            <div class="subscription-summary-counts">
+                <span><strong id="subscriptions-total">—</strong> всего</span>
+                <span><strong id="subscriptions-enabled">—</strong> активны</span>
+                <span><strong id="subscriptions-servers">—</strong> серверов</span>
+            </div>
+        </article>
+        <article class="subscription-summary-card ui-card">
+            <div class="subscription-status-heading">
+                <h2>Последнее обновление</h2>
+                <span id="subscriptions-last-status" class="status-badge status-unknown" role="status">—</span>
+            </div>
+            <small id="subscriptions-last-time">—</small>
+        </article>
+    </section>
+
+    <section class="subscription-import ui-card" aria-labelledby="subscription-import-title">
+        <span class="subscription-card-icon" data-icon="add" aria-hidden="true"></span>
         <div>
-            <span class="eyebrow">Источники серверов</span>
-            <h1 id="subscriptions-page-title">Подписки</h1>
-            <p>Загрузка и синхронизация серверов через единый серверный модуль. Подписка не управляет Xray напрямую.</p>
+            <h2 id="subscription-import-title">Импорт подписки</h2>
+            <p>Добавьте серверы по ссылке провайдера.</p>
         </div>
         <button id="add-subscription" class="button button-primary" data-icon="add" type="button">
             <span class="button-label">Добавить подписку</span>
         </button>
-    </section>
-
-    <section class="subscriptions-summary" aria-label="Сводка подписок">
-        <article class="subscription-metric">
-            <span>Всего</span>
-            <strong id="subscriptions-total">—</strong>
-        </article>
-        <article class="subscription-metric">
-            <span>Активно</span>
-            <strong id="subscriptions-enabled">—</strong>
-        </article>
-        <article class="subscription-metric">
-            <span>Серверов</span>
-            <strong id="subscriptions-servers">—</strong>
-        </article>
-        <article class="subscription-metric subscription-metric-wide">
-            <span>Последнее обновление</span>
-            <strong id="subscriptions-last-status">—</strong>
-            <small id="subscriptions-last-time">—</small>
-        </article>
     </section>
 
     <section id="subscription-form-panel" class="subscription-form-panel" hidden aria-labelledby="subscription-form-title">
@@ -203,10 +205,13 @@
         </form>
     </section>
 
-    <section id="subscriptions-list" class="subscription-list" aria-live="polite" aria-busy="true">
-        <div class="subscription-loading">
-            <span class="loader-spinner" aria-hidden="true"></span>
-            <span>Загрузка подписок…</span>
+    <section class="subscription-saved" aria-labelledby="subscription-list-title">
+        <h2 id="subscription-list-title">Сохранённые подписки</h2>
+        <div id="subscriptions-list" class="subscription-list" aria-live="polite" aria-busy="true">
+            <div class="subscription-loading">
+                <span class="loader-spinner" aria-hidden="true"></span>
+                <span>Загрузка подписок…</span>
+            </div>
         </div>
     </section>
 </main>
@@ -260,12 +265,12 @@
         </section>
     </div>
 
-    <script src="/assets/js/common.js?v=69def534b9e7b996"></script>
-    <script src="/assets/js/icons.js?v=WebUI-3.5.9-c5"></script>
-    <script src="/assets/js/app-shell.js?v=e4d7f761b4ceb5f0"></script>
+    <script src="/assets/js/common.js?v=bc9731f3533f9c91"></script>
+    <script src="/assets/js/icons.js?v=WebUI-3.5.9-c5&amp;content=108d71e59c427a59"></script>
+    <script src="/assets/js/app-shell.js?v=5ecea8a268a00897"></script>
     <script src="/assets/js/theme.js?v=WebUI-3.5.9-c5"></script>
-    <script src="/assets/js/dialogs.js?v=WebUI-3.5.9-c5"></script>
+    <script src="/assets/js/dialogs.js?v=7dcbe6418fdafe70"></script>
     <script src="/assets/js/subscription-provider.js?v=WebUI-3.5.9-c5"></script>
-    <script src="/assets/js/subscriptions.js?v=WebUI-3.5.11-refresh-catalog"></script>
+    <script src="/assets/js/subscriptions.js?v=WebUI-3.5.11-refresh-catalog&amp;content=9daa6f7699259fd0"></script>
 </body>
 </html>

@@ -32,9 +32,11 @@ func cleanupDiskAvailable(path string) (int64, bool) {
 	return int64(st.Bavail) * int64(st.Bsize), true
 }
 
-func (a *area) addCleanupOwned(ctx context.Context, lines *[]cleanupLine) {
+func (a *area) addCleanupOwned(ctx context.Context, lines *[]cleanupLine, includeBackups bool) {
 	a.addObsoleteVersions(lines)
-	*lines = append(*lines, a.preImportCleanup("")...)
+	if includeBackups {
+		*lines = append(*lines, a.preImportCleanup("")...)
+	}
 	store, err := geodata.Open(filepath.Join(a.d.Root.Runtime(), geodata.AssetDirectory))
 	if err != nil {
 		return
@@ -195,7 +197,7 @@ func (a *area) preImportCleanup(newestID string) []cleanupLine {
 	var newest time.Time
 	for _, entry := range entries {
 		id := entry.Name()
-		if !entry.IsDir() || !reBackupCopyID.MatchString(id) {
+		if !entry.IsDir() || !reBackupPruneCopyID.MatchString(id) || (newestID != "" && !reBackupCopyID.MatchString(id)) {
 			continue
 		}
 		var pinned []cleanupLine
@@ -228,18 +230,44 @@ func (a *area) preImportCleanup(newestID string) []cleanupLine {
 	}
 	var lines []cleanupLine
 	for id, copy := range verified {
-		if copy.stamp.Before(newest) || (newestID != "" && id != newestID && copy.stamp.Equal(newest)) {
+		if newestID == "" {
+			if a.backupCopyUnused(id) {
+				lines = append(lines, copy.entry)
+			}
+		} else if copy.stamp.Before(newest) || (id != newestID && copy.stamp.Equal(newest)) {
 			lines = append(lines, copy.entry)
 		}
 	}
 	return lines
 }
 
+// A completed undo copy has no user-facing rollback entry. A completed
+// import copy is still useful if its recorded post-import state is live.
+func (a *area) backupCopyUnused(id string) bool {
+	if strings.HasPrefix(id, "settings-before-undo-") {
+		return true
+	}
+	manifest, ok := a.readCopy(id)
+	if !ok {
+		return false
+	}
+	changed := false
+	for _, entry := range manifest.Paths {
+		digest, err := compat.BackupDigest(a.d.Root.Dir, entry.Path, entry.Fields)
+		if err != nil {
+			return false
+		}
+		changed = changed || digest != entry.SHA256
+	}
+	return changed
+}
+
 func (a *area) verifiedPreImportCopy(id string) (time.Time, bool) {
 	raw, err := platform.ReadRegularNoFollow(a.backupDir(id, "manifest.json"))
 	var man copyManifest
 	if err != nil || json.Unmarshal(raw, &man) != nil || man.SchemaVersion != 1 ||
-		man.Kind != "pre-import" || !man.Complete || man.Recovered || len(man.Paths) == 0 {
+		(man.Kind != "pre-import" || !strings.HasPrefix(id, "settings-before-import-")) &&
+			(man.Kind != "pre-undo" || !strings.HasPrefix(id, "settings-before-undo-")) || !man.Complete || man.Recovered || len(man.Paths) == 0 {
 		return time.Time{}, false
 	}
 	stamp, err := time.Parse(time.RFC3339, man.CreatedAt)

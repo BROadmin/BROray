@@ -28,11 +28,15 @@ func setup(d *compat.Deps) error {
 	// Register even if preparation fails: saved policy must never disappear
 	// silently from active server configurations after an area setup error.
 	d.Svc.RoutesConfigureXray = e.configureRouting
+	d.Svc.RoutesRecoveryPending = func() bool {
+		return e.rollbackBlocked() || e.operationBlocking("", "") || e.nativeUpdateRecoveryPending()
+	}
 	perr := e.prepare()
 	setCurrent(e)
 	registerHandlers()
 	e.defineScheduleQueue()
 	e.defineGeodataQueue()
+	e.defineDomainUpdateQueue()
 	registerBackup(e)
 	if perr != nil {
 		return perr

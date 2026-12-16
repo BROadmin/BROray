@@ -3,10 +3,12 @@ package reserve
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/netip"
 	"strings"
 
 	"github.com/BROadmin/broray/internal/strictjson"
+	"github.com/BROadmin/broray/modules/routepolicy"
 )
 
 const HealthInboundTag = "broray-reserve-health"
@@ -62,36 +64,19 @@ func AttachHealthInbound(config []byte, endpoint netip.AddrPort) ([]byte, error)
 	if !ok || len(outbounds) == 0 {
 		return nil, fail
 	}
-	seen = map[string]bool{}
+	members := make(map[string]map[string]any, len(outbounds))
 	for i, raw := range outbounds {
 		out, ok := raw.(map[string]any)
 		if !ok {
 			return nil, fail
 		}
 		tag, ok := out["tag"].(string)
-		if !ok || tag == "" || tag == healthDenyTag || seen[tag] {
+		if !ok || tag == "" || tag == healthDenyTag || members[tag] != nil {
 			return nil, fail
 		}
-		seen[tag] = true
+		members[tag] = out
 		if i == 0 && tag != "proxy" {
 			return nil, fail
-		}
-		if tag == "proxy" {
-			switch out["protocol"] {
-			case "vless", "vmess", "trojan", "shadowsocks", "socks", "http", "wireguard", "hysteria", "hysteria2", "masque":
-			default:
-				return nil, fail
-			}
-			if _, present := out["proxySettings"]; present {
-				return nil, fail
-			}
-			if stream, ok := out["streamSettings"].(map[string]any); ok {
-				if opts, ok := stream["sockopt"].(map[string]any); ok {
-					if _, present := opts["dialerProxy"]; present {
-						return nil, fail
-					}
-				}
-			}
 		}
 	}
 	routing := map[string]any{"domainStrategy": "AsIs"}
@@ -123,11 +108,115 @@ func AttachHealthInbound(config []byte, endpoint netip.AddrPort) ([]byte, error)
 		}
 	}
 	inbound := map[string]any{"tag": HealthInboundTag, "listen": endpoint.Addr().String(), "port": endpoint.Port(), "protocol": "socks", "settings": map[string]any{"auth": "noauth", "udp": false}}
-	allow := map[string]any{"type": "field", "inboundTag": []string{HealthInboundTag}, "network": "tcp", "port": "443", "domain": []string{"full:cp.cloudflare.com", "full:www.gstatic.com"}, "outboundTag": "proxy"}
+	groups, valid := healthProfileGroups(cfg, routing, members)
+	if !valid {
+		return nil, fail
+	}
+	var ownedRules []any
+	switch len(groups) {
+	case 0:
+		if !healthVPNOutbound(members["proxy"]) {
+			return nil, fail
+		}
+		ownedRules = []any{healthControlRule("outboundTag", "proxy")}
+	case 1:
+		ownedRules = []any{healthControlRule("balancerTag", groups[0]["tag"].(string))}
+	default:
+		var settings map[string]any
+		settings, ownedRules, err = multiGroupHealthRules(cfg, endpoint, groups, members, rules, seen)
+		if err != nil {
+			return nil, fail
+		}
+		inbound["settings"] = settings
+	}
 	deny := map[string]any{"type": "field", "inboundTag": []string{HealthInboundTag}, "outboundTag": healthDenyTag}
 	cfg["inbounds"] = append(inbounds, inbound)
 	cfg["outbounds"] = append(outbounds, map[string]any{"tag": healthDenyTag, "protocol": "blackhole"})
-	routing["rules"] = append([]any{allow, deny}, rules...)
+	routing["rules"] = append(append(ownedRules, deny), rules...)
 	cfg["routing"] = routing
 	return json.Marshal(cfg)
+}
+
+func healthControlRule(targetType, tag string) map[string]any {
+	return map[string]any{"type": "field", "inboundTag": []string{HealthInboundTag}, "network": "tcp", "port": "443",
+		"domain": []string{"full:cp.cloudflare.com", "full:www.gstatic.com"}, targetType: tag}
+}
+
+func healthVPNOutbound(out map[string]any) bool {
+	switch out["protocol"] {
+	case "vless", "vmess", "trojan", "shadowsocks", "socks", "http", "wireguard", "hysteria", "hysteria2", "masque":
+	default:
+		return false
+	}
+	_, chained := out["proxySettings"]
+	stream, _ := out["streamSettings"].(map[string]any)
+	opts, _ := stream["sockopt"].(map[string]any)
+	_, dialer := opts["dialerProxy"]
+	return !chained && !dialer
+}
+
+// Only exact generated groups and VPN exits qualify as diagnostic targets.
+func healthProfileGroups(config, routing map[string]any, members map[string]map[string]any) ([]map[string]any, bool) {
+	groups, _ := routing["balancers"].([]any)
+	var owned []map[string]any
+	for i, value := range groups {
+		group, _ := value.(map[string]any)
+		name, _ := group["tag"].(string)
+		if !strings.HasPrefix(name, routepolicy.ProfileBalancerPrefix) {
+			continue
+		}
+		strategy, _ := group["strategy"].(map[string]any)
+		selectors, _ := group["selector"].([]any)
+		if len(groups) > 16 || name != fmt.Sprintf("%s%02d", routepolicy.ProfileBalancerPrefix, i) || len(selectors) == 0 {
+			return nil, false
+		}
+		least := strategy["type"] == "leastPing" || strategy["type"] == "leastLoad"
+		if len(strategy) != 1 {
+			settings, known := strategy["settings"].(map[string]any)
+			if strategy["type"] != "leastLoad" || len(strategy) != 2 || !known || !healthLeastLoadSettings(settings) {
+				return nil, false
+			}
+		}
+		if !least && strategy["type"] != "roundRobin" && strategy["type"] != "random" {
+			return nil, false
+		}
+		fallback, hasFallback := group["fallbackTag"].(string)
+		_, standardObserver := config["observatory"].(map[string]any)
+		_, burstObserver := config["burstObservatory"].(map[string]any)
+		if (least || hasFallback) && standardObserver == burstObserver ||
+			hasFallback && (len(group) != 4 || fallback == "" || !healthProfileFallback(members[fallback])) ||
+			!hasFallback && (len(group) != 3 || least && members["proxy"]["protocol"] != "blackhole") {
+			return nil, false
+		}
+		seen := map[string]bool{}
+		for _, value := range selectors {
+			selector, _ := value.(string)
+			if selector == "" || seen[selector] || !healthVPNOutbound(members[selector]) {
+				return nil, false
+			}
+			for other := range members {
+				if other != selector && strings.HasPrefix(other, selector) {
+					return nil, false
+				}
+			}
+			seen[selector] = true
+		}
+		owned = append(owned, group)
+	}
+	return owned, len(owned) == 0 || len(owned) == len(groups)
+}
+
+func healthLeastLoadSettings(settings map[string]any) bool {
+	for key := range settings {
+		switch key {
+		case "expected", "maxRTT", "baselines", "tolerance", "costs":
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+func healthProfileFallback(out map[string]any) bool {
+	return out["protocol"] == "blackhole" && len(out) == 2 || healthVPNOutbound(out)
 }

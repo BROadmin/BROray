@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru" data-build-id="WebUI-3.5.9-c5">
+<html lang="ru" data-build-id="WebUI-3.5.13">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -12,10 +12,12 @@
     <link rel="icon" type="image/png" sizes="16x16" href="/assets/images/branding/favicon-16.png?v=WebUI-3.5.9-c5">
     <link rel="apple-touch-icon" sizes="180x180" href="/assets/images/branding/apple-touch-icon.png?v=WebUI-3.5.9-c5">
     <link rel="manifest" href="/manifest.json?v=WebUI-3.5.9-c5">
-    <link rel="stylesheet" href="/assets/css/allpage.css?v=fab0922f3964d0ac">
+    <link rel="stylesheet" href="/assets/css/allpage.css?v=37165dfd5922f3b5">
+    <link rel="stylesheet" href="/assets/css/servers-cards.css?v=a164b094f34e92e5">
+    <link rel="stylesheet" href="/assets/css/approved-layout.css?v=e230bdfb5f6d20e6">
     <script src="/assets/js/theme-init.js?v=WebUI-3.5.9-c5"></script>
 </head>
-<body class="app-body page-servers" data-page="servers" data-webui-build="WebUI-3.5.9-c5">
+<body class="app-body page-servers" data-page="servers" data-webui-build="WebUI-3.5.13">
     <div id="app" class="app-layout" hidden>
         <aside id="sidebar" class="sidebar" aria-label="Основная навигация">
             <div class="sidebar-header">
@@ -101,14 +103,7 @@
             </header>
 <main class="workspace-content servers-page">
     <section class="page-heading servers-page-heading" aria-labelledby="servers-page-title">
-        <div>
-            <span class="eyebrow">Подключения</span>
-            <h1 id="servers-page-title">Серверы</h1>
-            <p>
-                Управляйте сохранёнными подключениями Xray, проверяйте доступность
-                и выбирайте активный сервер.
-            </p>
-        </div>
+        <h1 id="servers-page-title">Серверы</h1>
         <div id="servers-live-status" class="servers-live-status status-loading" role="status">
             <span id="servers-live-text">Загрузка…</span>
         </div>
@@ -118,58 +113,60 @@
         <article class="server-active-card ui-card">
             <div class="server-active-top">
                 <div class="server-active-copy">
-                    <span id="connection-state-badge" class="status-badge status-unknown">
-                        Проверяется
-                    </span>
-                    <span class="server-card-label">Активное подключение</span>
-                    <h2 id="active-server-name">Получение данных…</h2>
+                    <div class="server-active-title">
+                        <span class="server-card-label">Активное подключение</span>
+                        <h2 id="active-server-name">Получение данных…</h2>
+                    </div>
                     <p id="active-server-description">Проверяется состояние подключения.</p>
-                    <div id="active-server-protocols" class="server-card-tags active-server-protocols"></div>
+                    <div class="server-active-overview">
+                        <div id="active-server-protocols" class="server-card-tags active-server-protocols"></div>
+                        <div id="active-server-meta" class="server-active-meta"></div>
+                    </div>
                 </div>
-                <span id="active-server-mark" class="server-mark" data-icon="servers" aria-hidden="true"></span>
+                <div class="server-active-indicators">
+                    <span id="connection-state-badge" class="status-badge status-unknown">Проверяется</span>
+                    <div class="server-active-actions">
+                        <button id="check-active-server" class="button button-primary" data-server-icon-action data-icon="stopwatch" type="button" title="Проверить активный сервер" disabled>
+                            <span class="server-action-label visually-hidden">Проверить активный сервер</span>
+                        </button>
+                        <button id="deactivate-servers" class="button button-danger-outline" data-icon="exit" type="button" disabled>
+                            Отключить VPN
+                        </button>
+                        <button id="toggle-active-server-details" class="button button-secondary" data-server-icon-action data-icon="info" type="button" title="Сведения об активном сервере" aria-expanded="false" aria-controls="active-server-details" disabled>
+                            <span class="server-action-label visually-hidden">Сведения об активном сервере</span>
+                        </button>
+                    </div>
+                </div>
             </div>
-            <div id="active-server-meta" class="server-active-meta"></div>
-            <div class="server-active-actions">
-                <button id="check-active-server" class="button button-secondary" data-icon="speed" type="button" disabled>
-                    Проверить
-                </button>
-                <button id="deactivate-servers" class="button button-danger-outline" data-icon="exit" type="button" disabled>
-                    Отключить VPN
-                </button>
-            </div>
-            <p class="server-deactivate-note">
-                Отключение останавливает Xray, но не удаляет серверы и подписки.
-            </p>
+            <div id="active-server-details" class="server-active-details" hidden></div>
         </article>
 
-        <div class="servers-metrics-grid" role="list" aria-label="Показатели серверов">
-            <article class="server-metric-card ui-card" role="listitem">
-                <span>Всего</span>
-                <strong id="servers-total">—</strong>
-                <small>карточек / сохранённых вариантов</small>
+        <div class="servers-overview-metrics">
+            <article class="server-statistics ui-card" aria-labelledby="server-statistics-title">
+                <h2 id="server-statistics-title">Статистика по серверам</h2>
+                <div class="server-statistics-values">
+                    <div class="server-statistics-group">
+                        <span><strong id="servers-total">—</strong> карточек</span>
+                        <span><strong id="servers-variants">—</strong> вариантов</span>
+                    </div>
+                    <div class="server-statistics-group">
+                        <span><strong id="servers-available">—</strong> доступно</span>
+                        <span><strong id="servers-unavailable">—</strong> недоступно</span>
+                    </div>
+                </div>
             </article>
-            <article class="server-metric-card ui-card" role="listitem">
-                <span>Доступно</span>
-                <strong id="servers-available">—</strong>
-                <small>вариантов по последней проверке</small>
-            </article>
-            <article class="server-metric-card ui-card" role="listitem">
-                <span>Недоступно</span>
-                <strong id="servers-unavailable">—</strong>
-                <small>вариантов по последней проверке</small>
-            </article>
-            <article class="server-metric-card ui-card" role="listitem">
-                <span>Автовыбор</span>
-                <strong id="servers-auto-switch">—</strong>
-                <small id="servers-selection-rule">Ручной выбор</small>
+            <article class="server-automation-status ui-card" aria-labelledby="server-automation-title">
+                <h2 id="server-automation-title">Статус автоматики</h2>
+                <span id="servers-auto-switch" class="status-badge status-unknown">Проверяется</span>
+                <p id="servers-selection-rule">Ручной выбор</p>
             </article>
         </div>
     </section>
 
     <section class="servers-section servers-import-section ui-card" aria-labelledby="servers-import-title">
         <div class="servers-section-heading">
+            <span class="servers-disclosure-icon" data-icon="add" aria-hidden="true"></span>
             <div>
-                <span class="eyebrow">Добавление</span>
                 <h2 id="servers-import-title">Импорт сервера</h2>
                 <p>Добавьте ссылки серверов (по одной на строку), одну конфигурацию WireGuard или JSON сервера XDRIVE/MASQUE целиком.</p>
             </div>
@@ -203,7 +200,7 @@
 
     <details id="server-quality-refresh-section" class="servers-section server-quality-refresh-section ui-card" aria-labelledby="server-quality-refresh-title">
         <summary class="servers-disclosure-summary">
-            <span class="servers-disclosure-icon" data-icon="speed" aria-hidden="true"></span>
+            <span class="servers-disclosure-icon" data-icon="stopwatch" aria-hidden="true"></span>
             <span class="servers-disclosure-copy">
                 <span class="eyebrow">Автопроверка</span>
                 <strong id="server-quality-refresh-title">Автоматическая проверка качества</strong>
@@ -276,7 +273,7 @@
                 <ul id="reserve-readiness-results" hidden></ul>
             </div>
             <a id="reserve-operator-recovery" class="button button-primary" href="/recovery.html?from=servers" hidden>Восстановить работу</a>
-            <p id="reserve-diagnostics-link" class="section-note" hidden><a href="/broray.html#bg-journal-title">Открыть журнал BROray</a></p>
+            <p id="reserve-diagnostics-link" class="section-note" hidden><a href="/broray.html#bg-journal-title">Открыть диагностику BROray</a></p>
             <form id="reserve-roster-form" class="reserve-roster-form">
                 <div class="reserve-roster-grid">
                     <div>
@@ -373,15 +370,15 @@
             </div>
             <div class="servers-section-actions">
                 <select id="servers-sort-order" aria-label="Сортировка серверов">
-                    <option value="current">Текущий порядок</option>
+                    <option value="node">По номеру узла</option>
                     <option value="name">По имени</option>
                     <option value="availability">По доступности</option>
                     <option value="latency">По задержке</option>
                 </select>
-                <button id="refresh-servers" class="button button-secondary" data-icon="update" type="button">
-                    Обновить данные
+                <button id="refresh-servers" class="button button-secondary" data-server-icon-action data-icon="refresh-clockwise" type="button" title="Обновить данные списка серверов">
+                    <span class="server-action-label visually-hidden">Обновить данные списка серверов</span>
                 </button>
-                <button id="check-all-servers" class="button button-primary" data-icon="speed" type="button" aria-label="Проверить все сохранённые серверы">
+                <button id="check-all-servers" class="button button-primary" data-icon="stopwatch" type="button" aria-label="Проверить все сохранённые серверы">
                     Проверить все
                 </button>
             </div>
@@ -392,7 +389,7 @@
                 <span>Загрузка серверов…</span>
             </article>
         </div>
-        <div class="servers-section-actions">
+        <div class="servers-section-actions server-bulk-actions">
             <button id="delete-inactive-servers" class="button button-danger-outline" data-icon="delete" type="button" disabled>
                 Удалить все, кроме активного
             </button>
@@ -449,16 +446,16 @@
         </section>
     </div>
 
-    <script src="/assets/js/common.js?v=69def534b9e7b996"></script>
-    <script src="/assets/js/icons.js?v=WebUI-3.5.9-c5"></script>
-    <script src="/assets/js/app-shell.js?v=e4d7f761b4ceb5f0"></script>
+    <script src="/assets/js/common.js?v=bc9731f3533f9c91"></script>
+    <script src="/assets/js/icons.js?v=WebUI-3.5.9-c5&amp;content=108d71e59c427a59"></script>
+    <script src="/assets/js/app-shell.js?v=5ecea8a268a00897"></script>
     <script src="/assets/js/theme.js?v=WebUI-3.5.9-c5"></script>
-    <script src="/assets/js/dialogs.js?v=WebUI-3.5.9-c5"></script>
-    <script src="/assets/js/servers-completion.js?v=WebUI-3.5.9-c7"></script>
+    <script src="/assets/js/dialogs.js?v=7dcbe6418fdafe70"></script>
+    <script src="/assets/js/servers-completion.js?v=WebUI-3.5.9-c7&amp;content=2c754f25457ebd6f"></script>
     <script src="/assets/js/servers-reserve.js?v=e8732200b4bef612"></script>
     <script src="/assets/js/servers-dpi.js?v=WebUI-3.5.9-c5"></script>
-    <script src="/assets/js/servers.js?v=WebUI-3.5.9-c7&amp;reserve=4&amp;sort=2&amp;content=50b4e9acab7bf794"></script>
-    <script src="/assets/js/servers-import-preflight.js?v=WebUI-3.5.9-c5"></script>
+    <script src="/assets/js/servers.js?v=WebUI-3.5.9-c7&amp;reserve=4&amp;sort=2&amp;content=bd1d165d370a086b"></script>
+    <script src="/assets/js/servers-import-preflight.js?v=WebUI-3.5.9-c5&amp;content=ad4d7be29f56a198"></script>
     <script src="/assets/js/servers-check-all.js?v=WebUI-3.5.9-c5"></script>
     <script src="/assets/js/servers-auto-switch.js?v=785b2dc09969e22d"></script>
     <script src="/assets/js/servers-quality-refresh.js?v=WebUI-3.5.9-c7"></script>

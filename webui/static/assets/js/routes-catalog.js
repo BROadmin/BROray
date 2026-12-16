@@ -385,13 +385,13 @@
             return null;
         }
         if (hasRouterDrift(state)) {
-            return {action: "export", text: "Восстановить в Keenetic", icon: "restore", mode: "restore"};
+            return {action: "export", text: "Восстановить в Keenetic", icon: "route-restore", mode: "restore"};
         }
         if (!state.installedVersion || (presence && presence.actualInstalled === false)) {
-            return {action: "export", text: "Установить в Keenetic", icon: "routes", mode: "install"};
+            return {action: "export", text: "Установить в Keenetic", icon: "add", mode: "install"};
         }
         if (!sameRouteVersion(state.downloadedVersion, state.installedVersion)) {
-            return {action: "export", text: "Обновить в Keenetic", icon: "update", mode: "update"};
+            return {action: "export", text: "Обновить в Keenetic", icon: "refresh-clockwise", mode: "update"};
         }
         return null;
     }
@@ -605,6 +605,10 @@
         node.setAttribute("data-action", action);
         node.setAttribute("data-icon", icon);
         node.addEventListener("click", onAction);
+        if (icon && ["check", "download", "verify", "export", "delete"].indexOf(action) !== -1) {
+            node.classList.add("approved-action-icon");
+            node.title = text;
+        }
         return node;
     }
 
@@ -691,10 +695,10 @@
         deleteButton.hidden = true;
         deleteButton.disabled = true;
         actions.append(
-            button(bundle.id, "check", "Проверить обновления", "button-secondary", "update"),
-            button(bundle.id, "download", "Скачать маршруты", "button-secondary", "backup"),
-            button(bundle.id, "verify", "Подготовить к установке", "button-secondary", "status"),
-            button(bundle.id, "export", "Установить в Keenetic", "button-secondary", "routes"),
+            button(bundle.id, "check", "Проверить обновления", "button-secondary", "route-check"),
+            button(bundle.id, "download", "Скачать маршруты", "button-secondary", "download"),
+            button(bundle.id, "verify", "Подготовить к установке", "button-secondary", "route-check"),
+            button(bundle.id, "export", "Установить в Keenetic", "button-primary", "add"),
             deleteButton,
             stopActionButton
         );
@@ -732,8 +736,8 @@
         sourceBlock.append(sourceHeading, sourceList);
         technical.append(technicalSummary, operationOutput);
         operationOutput.setAttribute("data-field", "operation-output");
-        details.append(notice, create("p", "route-card-description", bundle.description), detailsGrid, sourceBlock, technical);
-        card.append(summary, metrics, actions, details);
+        details.append(notice, detailsGrid, sourceBlock, technical);
+        card.append(summary, create("p", "route-card-description route-short-description", bundle.description), metrics, actions, details);
         return card;
     }
 
@@ -748,6 +752,7 @@
 
     function setButtonLabel(node, label, icon) {
         if (!node) return;
+        if (node.classList.contains("approved-action-icon")) node.title = label;
         node.textContent = label;
         if (icon) node.setAttribute("data-icon", icon);
         if (window.BROrayIcons) window.BROrayIcons.scan(node);
@@ -1155,14 +1160,14 @@
         keeneticVisible = visibleActions.keenetic;
         checkVisible = visibleActions.check;
 
-        setButtonLabel(checkButton, busyBundles[bundleId] === "check" ? "Проверка обновления…" : checkLabel(state), "update");
+        setButtonLabel(checkButton, busyBundles[bundleId] === "check" ? "Проверка обновления…" : checkLabel(state), "route-check");
         checkButton.disabled = busy;
         checkButton.hidden = !checkVisible;
         setButtonVariant(checkButton, false);
 
         setButtonLabel(downloadButton,
             localSetInvalid(state) ? "Скачать заново" : state.downloadedVersion ? "Скачать обновление" : "Скачать маршруты",
-            state.downloadedVersion ? "update" : "backup");
+            "download");
         downloadButton.disabled = busy;
         downloadButton.hidden = !downloadVisible;
         setButtonVariant(downloadButton, next === "download");
@@ -1172,13 +1177,13 @@
                 verificationConflict(state) ? "Повторить подготовку" :
                     verificationRetryRequired(state) || routerStateUnknown(state) ? "Повторить проверку" :
                         "Подготовить к установке",
-            "status");
+            "route-check");
         verifyButton.disabled = busy || !state.downloadedVersion;
         verifyButton.hidden = !verifyVisible;
         setButtonVariant(verifyButton, next === "verify");
 
         if (keeneticVisible) {
-            setButtonLabel(keeneticButton, keenetic.mode === "install" ? "Установить" : "Обновить", keenetic.icon);
+            setButtonLabel(keeneticButton, keenetic.mode === "restore" ? "Восстановить" : keenetic.mode === "install" ? "Установить" : "Обновить", keenetic.icon);
             keeneticButton.disabled = busy;
             keeneticButton.hidden = false;
             setButtonVariant(keeneticButton, next === "export");
@@ -1226,7 +1231,7 @@
         });
         checkButton = card.querySelector('[data-action="check"]');
         if (checkButton) {
-            setButtonLabel(checkButton, "Повторить загрузку состояния", "update");
+            setButtonLabel(checkButton, "Повторить загрузку состояния", "refresh-clockwise");
             setButtonVariant(checkButton, true);
             checkButton.disabled = false;
         }
@@ -1620,7 +1625,7 @@
         operationRunning = bundle.id;
         globalOperation = {active:true, bundleId:bundle.id, action:"download"};
         renderAll();
-        setButtonLabel(buttonNode, "Поиск и загрузка…", "backup");
+        setButtonLabel(buttonNode, "Поиск и загрузка…", "download");
         buttonNode.setAttribute("aria-busy", "true");
 
         discoverPromise = current && current.availableVersion
@@ -1668,7 +1673,7 @@
         operationRunning = bundle.id;
         globalOperation = {active:true, bundleId:bundle.id, action:"preflight"};
         renderAll();
-        setButtonLabel(buttonNode, "Предварительная проверка…", "security");
+        setButtonLabel(buttonNode, "Предварительная проверка…", "route-check");
         buttonNode.setAttribute("aria-busy", "true");
         if (window.BROrayRoutesOperationUI) {
             window.BROrayRoutesOperationUI.showPending(

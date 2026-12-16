@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru" data-build-id="WebUI-3.5.9-c5">
+<html lang="ru" data-build-id="WebUI-3.5.13">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -12,10 +12,11 @@
     <link rel="icon" type="image/png" sizes="16x16" href="/assets/images/branding/favicon-16.png?v=WebUI-3.5.9-c5">
     <link rel="apple-touch-icon" sizes="180x180" href="/assets/images/branding/apple-touch-icon.png?v=WebUI-3.5.9-c5">
     <link rel="manifest" href="/manifest.json?v=WebUI-3.5.9-c5">
-    <link rel="stylesheet" href="/assets/css/allpage.css?v=fab0922f3964d0ac">
+    <link rel="stylesheet" href="/assets/css/allpage.css?v=37165dfd5922f3b5">
+    <link rel="stylesheet" href="/assets/css/approved-layout.css?v=e230bdfb5f6d20e6">
     <script src="/assets/js/theme-init.js?v=WebUI-3.5.9-c5"></script>
 </head>
-<body class="app-body page-keenetic" data-page="keenetic" data-webui-build="WebUI-3.5.9-c5">
+<body class="app-body page-keenetic" data-page="keenetic" data-webui-build="WebUI-3.5.13">
     <div id="app" class="app-layout" hidden>
         <aside id="sidebar" class="sidebar" aria-label="Основная навигация">
             <div class="sidebar-header">
@@ -104,18 +105,35 @@
         <div>
             <span class="eyebrow">Интеграция</span>
             <h1 id="keenetic-page-title">Keenetic</h1>
-            <p>Управление выделенным прокси-интерфейсом BROray и проверка его соответствия активному серверу. Технический селектор выбирается автоматически; чужие интерфейсы не изменяются.</p>
+            <p>Прокси-интерфейс и удалённый доступ.</p>
         </div>
         <div class="keenetic-heading-actions">
-            <button id="keenetic-check-upstream" class="button button-secondary" data-icon="connection" type="button">
+            <button id="keenetic-check-upstream" class="button button-secondary approved-action-icon" aria-label="Проверить подключение к Xray" title="Проверить подключение к Xray" data-icon="route-check" type="button">
                 <span class="button-label">Проверить подключение к Xray</span>
                 <span class="button-spinner" aria-hidden="true"></span>
             </button>
-            <button id="keenetic-refresh" class="button button-primary" data-icon="update" type="button">
+            <button id="keenetic-refresh" class="button button-primary approved-action-icon" aria-label="Обновить данные" title="Обновить данные" data-icon="refresh-clockwise" type="button">
                 <span class="button-label">Обновить</span>
                 <span class="button-spinner" aria-hidden="true"></span>
             </button>
         </div>
+    </section>
+
+    <section class="keenetic-components" aria-label="Компоненты роутера">
+        <article class="keenetic-panel keenetic-component-card">
+            <div class="keenetic-component-title">
+                <h2>Клиент прокси (Proxy client)</h2>
+                <span id="keenetic-proxy-component-state" class="keenetic-status-badge status-loading">Проверяется</span>
+            </div>
+            <p id="keenetic-proxy-component-hint" hidden>Установите компонент «Клиент прокси» в KeeneticOS: «Общие настройки» → «Обновления и компоненты» → «Изменить набор компонентов».</p>
+        </article>
+        <article class="keenetic-panel keenetic-component-card">
+            <div class="keenetic-component-title">
+                <h2>KeenDNS / CrazeDNS</h2>
+                <span id="keenetic-dns-component-state" class="keenetic-status-badge status-loading">Проверяется</span>
+            </div>
+            <p id="keenetic-dns-component-hint" hidden>Установите агент облачных служб для KeenDNS / CrazeDNS в разделе «Общие настройки» → «Обновления и компоненты» → «Изменить набор компонентов», затем зарегистрируйте адрес в разделе «Доменное имя».</p>
+        </article>
     </section>
 
     <section class="keenetic-overview" aria-label="Состояние управляемого прокси-интерфейса">
@@ -134,7 +152,7 @@
                     <span class="button-label">Создать</span>
                     <span class="button-spinner" aria-hidden="true"></span>
                 </button>
-                <button id="keenetic-repair" class="button button-primary" data-icon="restore" type="button" hidden>
+                <button id="keenetic-repair" class="button button-primary" data-icon="route-restore" type="button" hidden>
                     <span class="button-label">Восстановить</span>
                     <span class="button-spinner" aria-hidden="true"></span>
                 </button>
@@ -159,10 +177,11 @@
         </div>
     </section>
 
+    <div class="approved-service-grid">
     <article id="keenetic-udp-panel" class="keenetic-panel keenetic-udp-panel" aria-live="polite">
         <div class="keenetic-panel-heading">
             <div><span class="eyebrow">Диагностика UDP</span><h2>Проверка UDP</h2></div>
-            <button id="keenetic-check-udp" class="button button-secondary" data-icon="proxy" type="button" disabled title="Проверить, через какой адрес выходит UDP (звонки, QUIC) через ProxyN">
+            <button id="keenetic-check-udp" class="button button-primary" data-icon="route-check" type="button" disabled title="Проверить, через какой адрес выходит UDP (звонки, QUIC) через ProxyN">
                 <span class="button-label">Проверить UDP</span>
                 <span class="button-spinner" aria-hidden="true"></span>
             </button>
@@ -195,25 +214,22 @@
                     <dt>Локальный адрес</dt>
                     <dd id="keenetic-web-access-local-address">—</dd>
                 </div>
-                <div>
-                    <dt>Режим KeenDNS</dt>
-                    <dd id="keenetic-web-access-mode">—</dd>
-                </div>
             </dl>
             <div class="keenetic-web-access-actions">
-                <button id="keenetic-web-access-enable" class="button button-primary" data-icon="access" type="button" hidden>
+                <button id="keenetic-web-access-enable" class="button button-primary" data-icon="power" type="button" hidden>
                     <span class="button-label">Включить</span>
                     <span class="button-spinner" aria-hidden="true"></span>
                 </button>
-                <button id="keenetic-web-access-disable" class="button button-danger-outline" data-icon="delete" type="button" hidden>
+                <button id="keenetic-web-access-disable" class="button button-danger-outline" data-icon="power" type="button" hidden>
                     <span class="button-label">Выключить</span>
                     <span class="button-spinner" aria-hidden="true"></span>
                 </button>
-                <button id="keenetic-web-access-open" class="button button-secondary" type="button" hidden>Открыть адрес</button>
-                <button id="keenetic-web-access-copy" class="button button-secondary" type="button" hidden>Копировать адрес</button>
+                <button id="keenetic-web-access-open" class="button button-secondary" type="button" hidden data-icon="arrow">Открыть адрес</button>
+                <button id="keenetic-web-access-copy" class="button button-secondary" type="button" hidden data-icon="copy">Копировать адрес</button>
             </div>
         </div>
     </details>
+    </div>
 
     <section class="keenetic-details-grid">
         <article class="keenetic-panel">
@@ -334,11 +350,11 @@
         </section>
     </div>
 
-    <script src="/assets/js/common.js?v=69def534b9e7b996"></script>
-    <script src="/assets/js/icons.js?v=WebUI-3.5.9-c5"></script>
-    <script src="/assets/js/app-shell.js?v=e4d7f761b4ceb5f0"></script>
+    <script src="/assets/js/common.js?v=bc9731f3533f9c91"></script>
+    <script src="/assets/js/icons.js?v=WebUI-3.5.9-c5&amp;content=108d71e59c427a59"></script>
+    <script src="/assets/js/app-shell.js?v=5ecea8a268a00897"></script>
     <script src="/assets/js/theme.js?v=WebUI-3.5.9-c5"></script>
-    <script src="/assets/js/dialogs.js?v=WebUI-3.5.9-c5"></script>
-    <script src="/assets/js/keenetic.js?v=WebUI-3.5.9-c7"></script>
+    <script src="/assets/js/dialogs.js?v=7dcbe6418fdafe70"></script>
+    <script src="/assets/js/keenetic.js?v=WebUI-3.5.9-c7&amp;content=75045e9f732cc6ec"></script>
 </body>
 </html>

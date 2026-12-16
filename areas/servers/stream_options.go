@@ -226,7 +226,7 @@ func auditQuery(q query, r Record) *ParseError {
 	case "http", "socks":
 		allowed = append(allowed, clientStreamQueryKeys...)
 	case "hysteria2":
-		allowed = append(allowed, "sni", "peer", "security", "fp", "insecure", "alpn", "pinSHA256", "obfs", "obfs-password", "fm", "udpIdleTimeout", "mport", "ports", "mportHopInt", "ech", "pcs", "vcn", "pqv")
+		allowed = append(allowed, "sni", "peer", "security", "fp", "insecure", "alpn", "pinSHA256", "obfs", "obfs-password", "fm", "udpIdleTimeout", "mport", "ports", "mportHopInt", "ech", "pcs", "vcn", "pqv", "minPacketSize", "maxPacketSize")
 	case "shadowsocks":
 		allowed = append(append(allowed, clientStreamQueryKeys...), "plugin")
 	}

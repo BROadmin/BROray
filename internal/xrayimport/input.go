@@ -1,5 +1,5 @@
-// Package xrayimport extracts client endpoints without applying profile DNS,
-// routing, listeners or process configuration. It performs no I/O.
+// Package xrayimport extracts client endpoints and identifies managed profile
+// inputs. It does not apply DNS, routing, listeners or process configuration.
 package xrayimport
 
 import (
@@ -30,6 +30,7 @@ type converter struct {
 type Input struct {
 	Link              string
 	NativeOutbound    map[string]any
+	BalancedProfile   map[string]any
 	Name              string
 	ServerDescription string
 	Warnings          []string
@@ -42,7 +43,10 @@ type Input struct {
 	RejectionField    string
 }
 
-type Result struct{ Inputs []Input }
+type Result struct {
+	Inputs              []Input
+	HasBalancedProfiles bool
+}
 
 var ErrDocument = errors.New("invalid or unsupported import document")
 
@@ -101,6 +105,16 @@ func DecodeBase64(text []byte) ([]byte, bool) {
 // share-link strings, bare outbounds and full profiles. Shape validation of
 // the entire document precedes any endpoint conversion.
 func DecodeJSON(text []byte, maxNodes int, checks Checks) (result Result, err error) {
+	return decodeJSON(text, maxNodes, checks, false)
+}
+
+// DecodeJSONEndpoints uses the same standalone endpoint rules for all profiles.
+// Callers opt in only after a user selects separate servers.
+func DecodeJSONEndpoints(text []byte, maxNodes int, checks Checks) (Result, error) {
+	return decodeJSON(text, maxNodes, checks, true)
+}
+
+func decodeJSON(text []byte, maxNodes int, checks Checks, separate bool) (result Result, err error) {
 	defer func() {
 		if recover() != nil {
 			result, err = Result{}, ErrDocument
@@ -139,6 +153,9 @@ func DecodeJSON(text []byte, maxNodes int, checks Checks) (result Result, err er
 						return Result{}, ErrDocument
 					}
 				}
+				if isBalancedProfile(value) {
+					result.HasBalancedProfiles = true
+				}
 			} else if _, ok := value["protocol"].(string); !ok {
 				return Result{}, ErrDocument
 			}
@@ -163,6 +180,13 @@ func DecodeJSON(text []byte, maxNodes int, checks Checks) (result Result, err er
 				profile = map[string]any{"meta": meta}
 				outbounds = []any{without(m, "meta")}
 			}
+			if !separate && isBalancedProfile(profile) {
+				result.Inputs = append(result.Inputs, Input{BalancedProfile: profile, FromProfile: true})
+				if len(result.Inputs) >= limit {
+					return result, nil
+				}
+				continue
+			}
 			var clients []map[string]any
 			for _, value := range outbounds {
 				out := value.(map[string]any)
@@ -184,6 +208,24 @@ func DecodeJSON(text []byte, maxNodes int, checks Checks) (result Result, err er
 		}
 	}
 	return result, nil
+}
+
+func isBalancedProfile(profile map[string]any) bool {
+	for key, value := range profile {
+		if !strings.EqualFold(key, "routing") {
+			continue
+		}
+		routing, _ := value.(map[string]any)
+		for field, value := range routing {
+			groups, array := value.([]any)
+			if strings.EqualFold(field, "balancers") && value != nil && (!array || len(groups) != 0) {
+				// Case aliases are recognized here so the managed validator can
+				// reject them without silently falling back to separate nodes.
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (c *converter) inputs(profile, out map[string]any, index int, multiple, fromProfile bool) (nodes []Input) {

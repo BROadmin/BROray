@@ -54,15 +54,27 @@ func xrayJSONToInputs(text []byte, maxNodes int, native map[int]nativeJSONInput,
 		ex.Lines[index] = unsupportedMarker
 		delete(native, index)
 	}
+	for index := range ex.BalancedProfiles {
+		ex.Lines[index] = unsupportedMarker
+	}
 	return ex.Lines, true
 }
 
 func xrayJSONExtract(text []byte, maxNodes int) (*extracted, bool) {
-	result, err := xrayimport.DecodeJSON(text, maxNodes, importChecks())
+	return xrayJSONExtractWithMode(text, maxNodes, "")
+}
+
+func xrayJSONExtractWithMode(text []byte, maxNodes int, mode string) (*extracted, bool) {
+	decode := xrayimport.DecodeJSON
+	if mode == profileImportModeServers {
+		decode = xrayimport.DecodeJSONEndpoints
+	}
+	result, err := decode(text, maxNodes, importChecks())
 	if err != nil {
 		return nil, false
 	}
-	ex := &extracted{JSONImport: true, Native: map[int]nativeJSONInput{}, NodeWarnings: map[int][]string{}, ClientFields: map[int]map[string]any{}, UnavailableXray: map[int]map[string]any{}, ServerDescriptions: map[int]string{}}
+	ex := &extracted{JSONImport: true, Native: map[int]nativeJSONInput{}, BalancedProfiles: map[int]map[string]any{}, NodeWarnings: map[int][]string{}, ClientFields: map[int]map[string]any{}, UnavailableXray: map[int]map[string]any{}, ServerDescriptions: map[int]string{}}
+	ex.BalancedInput = result.HasBalancedProfiles
 	for _, input := range result.Inputs {
 		index := len(ex.Lines)
 		line := input.Link
@@ -71,6 +83,9 @@ func xrayJSONExtract(text []byte, maxNodes int) (*extracted, bool) {
 			if input.RejectionField != "" {
 				line += "#" + safeJSONField(input.RejectionField)
 			}
+		} else if input.BalancedProfile != nil {
+			ex.BalancedProfiles[index] = input.BalancedProfile
+			line = "Xray roundRobin"
 		} else if input.NativeOutbound != nil {
 			ex.Native[index] = nativeJSONInput{Outbound: input.NativeOutbound, Name: input.Name}
 			line = "JSON"

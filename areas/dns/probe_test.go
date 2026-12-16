@@ -282,6 +282,15 @@ func TestProbeEvidencePersistsManualAndAuto(t *testing.T) {
 				t.Fatal(err)
 			}
 			if automatic {
+				failedProbe := h.s.probe
+				h.s.probe = func(context.Context, catEntry) probeResult {
+					return probeResult{OK: true, Status: "ok", EndEpoch: h.now.Unix()}
+				}
+				if err := h.installSingleForAuto(); err != nil {
+					t.Fatal(err)
+				}
+				h.s.probe = failedProbe
+				h.now = h.now.Add(time.Duration(autoInterval+1) * time.Second)
 				if err := h.s.autoSave(true); err != nil {
 					t.Fatal(err)
 				}

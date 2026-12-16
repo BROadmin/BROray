@@ -48,6 +48,8 @@ var catalog = []catEntry{
 	{"quad9-secondary-ipv6", "Quad9", "Quad9 IPv6 дополнительный", "2620:fe::9", "dns.quad9.net"},
 	{"adguard-primary-ipv6", "AdGuard DNS", "AdGuard IPv6 основной", "2a10:50c0::ad1:ff", "dns.adguard-dns.com"},
 	{"adguard-secondary-ipv6", "AdGuard DNS", "AdGuard IPv6 дополнительный", "2a10:50c0::ad2:ff", "dns.adguard-dns.com"},
+	{"dns-sb-primary", "DNS.SB", "DNS.SB 185.222.222.222", "185.222.222.222", "dot.sb"},
+	{"dns-sb-secondary", "DNS.SB", "DNS.SB 45.11.45.11", "45.11.45.11", "dot.sb"},
 }
 
 func findCatalog(id string) (catEntry, bool) {

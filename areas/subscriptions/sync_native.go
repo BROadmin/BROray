@@ -114,26 +114,38 @@ func (s *svc) planNativeRefresh(subID string, stage []servers.Record, enabled bo
 			p.result.Updated++
 		}
 	}
-	if policy == "retain-unmatched" {
-		seen := map[string]bool{}
-		for _, o := range olds {
-			if seen[o.key] {
-				return nil, errors.New("ambiguous partial source identity")
-			}
-			seen[o.key] = true
-			if finalKeys[o.key] {
-				continue
-			}
-			if ids[o.file.id] {
-				return nil, errors.New("partial identity collision")
-			}
-			ids[o.file.id] = true
-			p.final = append(p.final, o.file.rec)
-			p.result.Retained++
-			if len(p.final) > maxNodes {
-				return nil, fail("PARTIAL_UPDATE_LIMIT", "Не удалось безопасно объединить частичный ответ с прежними серверами. Прежний каталог сохранён.")
-			}
+	seen := map[string]bool{}
+	retainedProfiles := 0
+	for _, o := range olds {
+		// A response that no longer names a managed profile does not prove
+		// that another node can replace its outgoing routing policy.
+		profile := o.file.rec["protocol"] == servers.BalancedProfileProtocol
+		if policy != "retain-unmatched" && !profile {
+			continue
 		}
+		if seen[o.key] {
+			return nil, errors.New("ambiguous partial source identity")
+		}
+		seen[o.key] = true
+		if finalKeys[o.key] {
+			continue
+		}
+		if ids[o.file.id] {
+			return nil, errors.New("partial identity collision")
+		}
+		ids[o.file.id] = true
+		p.final = append(p.final, o.file.rec)
+		p.result.Retained++
+		if profile {
+			retainedProfiles++
+		}
+		if len(p.final) > maxNodes {
+			return nil, fail("PARTIAL_UPDATE_LIMIT", "Не удалось безопасно объединить частичный ответ с прежними серверами. Прежний каталог сохранён.")
+		}
+	}
+	if retainedProfiles > 0 {
+		p.result.Policy = "retain-unmatched"
+		p.result.Warnings = append(p.result.Warnings, fmt.Sprintf("Нет подтверждённой замены профилей Xray: %d. Рабочие профили сохранены.", retainedProfiles))
 	}
 	sort.SliceStable(p.final, func(i, j int) bool { return jqRaw(p.final[i]["id"]) < jqRaw(p.final[j]["id"]) })
 	finalByID := map[string]servers.Record{}
@@ -193,8 +205,8 @@ func (s *svc) planNativeRefresh(subID string, stage []servers.Record, enabled bo
 	sort.Strings(p.removed)
 	sort.Strings(p.changed)
 	p.result.Total = len(p.final)
-	if p.result.Retained > 0 && ambiguous == 0 {
-		p.result.Warnings = append(p.result.Warnings, fmt.Sprintf("Сохранено прежних серверов: %d. Ответ разобран не полностью; их отсутствие не подтверждено.", p.result.Retained))
+	if retained := p.result.Retained - retainedProfiles; retained > 0 && ambiguous == 0 {
+		p.result.Warnings = append(p.result.Warnings, fmt.Sprintf("Сохранено прежних серверов: %d. Ответ разобран не полностью; их отсутствие не подтверждено.", retained))
 	}
 	return p, nil
 }

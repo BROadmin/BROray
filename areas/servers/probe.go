@@ -97,6 +97,9 @@ func portFree(port int) bool {
 }
 
 func (s *svc) isolatedProbe(ctx context.Context, rec Record, cfg []byte) probeResult {
+	if managedMultiGroupConfig(cfg) {
+		return s.checkCandidateProfile(ctx, asString(rec["id"]), cfg)
+	}
 	fail := func(stage, msg string) probeResult {
 		return probeResult{Stage: stage, Error: SafeCoreOutput(cfg, msg, false)}
 	}
@@ -256,6 +259,20 @@ func (s *svc) socksProbe(ctx context.Context, configPath, serverID string) map[s
 	cfg, ok := decodeObject(config)
 	if err != nil || !ok {
 		return emit("unknown", "CONFIG_UNAVAILABLE")
+	}
+	if managedMultiGroupRouting(cfg) {
+		measured := s.activeProfileHealth(ctx, serverID, configPath, config)
+		controls, attempts = measured.Controls, len(measured.Controls)
+		if attempts > 0 {
+			code = controls[attempts-1].CurlCode
+		}
+		errorCode := measured.ErrorCode
+		if measured.Verdict == "unhealthy" && errorCode == "RESERVE_CONTROL_FAILED" {
+			errorCode = "PROXY_HTTPS_FAILED"
+		}
+		result := emit(measured.Verdict, errorCode)
+		result["scope"] = "routing-profile"
+		return result
 	}
 	var socks []map[string]any
 	if ins, ok := cfg["inbounds"].([]any); ok {

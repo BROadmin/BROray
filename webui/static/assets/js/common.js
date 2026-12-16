@@ -536,6 +536,21 @@
         return element;
     }
 
+    function trapDialogTab(event, dialog) {
+        if (event.key !== "Tab") return;
+        var targets = Array.from(dialog.querySelectorAll("a[href], button, input, select, textarea, summary, [tabindex]"))
+            .filter(function (element) {
+                return element.tabIndex >= 0 && !element.matches(":disabled") &&
+                    !element.closest("[hidden], [inert]") && element.getClientRects().length > 0 &&
+                    getComputedStyle(element).visibility === "visible";
+            });
+        var index = targets.indexOf(document.activeElement);
+        if (index >= 0 && (event.shiftKey ? index > 0 : index < targets.length - 1)) return;
+        event.preventDefault();
+        var next = event.shiftKey ? targets[targets.length - 1] : targets[0];
+        if (next) next.focus();
+    }
+
     function redirectToLogin() {
         window.location.replace("/");
     }
@@ -614,6 +629,7 @@
     }
 
     window.BROrayUI = {
+        trapDialogTab: trapDialogTab,
         apiRequest: apiRequest,
         submitQueued: submitQueued,
         followQueued: followQueued,

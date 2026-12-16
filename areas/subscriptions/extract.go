@@ -54,28 +54,35 @@ func decodeBase64Body(lines []string) ([]byte, bool) {
 }
 
 type extracted struct {
-	Clash              bool
-	NodeWarnings       map[int][]string
-	Lines              []string
-	JSONImport         bool
-	Native             map[int]nativeJSONInput
-	ClientFields       map[int]map[string]any
-	ServerDescriptions map[int]string
-	UnavailableClash   map[int]map[string]any
-	UnavailableXray    map[int]map[string]any
-	Amnezia            map[int]amnezia.Imported
-	HappMux            happMuxSettings
+	KeepPreviousOnRefresh bool
+	Clash                 bool
+	NodeWarnings          map[int][]string
+	Lines                 []string
+	JSONImport            bool
+	Native                map[int]nativeJSONInput
+	BalancedProfiles      map[int]map[string]any
+	BalancedInput         bool
+	ClientFields          map[int]map[string]any
+	ServerDescriptions    map[int]string
+	UnavailableClash      map[int]map[string]any
+	UnavailableXray       map[int]map[string]any
+	Amnezia               map[int]amnezia.Imported
+	HappMux               happMuxSettings
 }
 
 func extractNodes(body []byte, md *metadata) (*extracted, *subErr) {
-	ex, err := extractPayload(body, md, true)
+	return extractNodesWithMode(body, md, "")
+}
+
+func extractNodesWithMode(body []byte, md *metadata, mode string) (*extracted, *subErr) {
+	ex, err := extractPayload(body, md, true, mode)
 	if ex != nil {
 		ex.HappMux = md.happMuxSettings()
 	}
 	return ex, err
 }
 
-func extractPayload(body []byte, md *metadata, allowBase64 bool) (*extracted, *subErr) {
+func extractPayload(body []byte, md *metadata, allowBase64 bool, mode string) (*extracted, *subErr) {
 	if bytes.HasPrefix(body, []byte("\ufeff\ufeff")) {
 		return nil, fail("PARSE_ERROR", "Содержимое подписки не удалось распознать.")
 	}
@@ -94,7 +101,7 @@ func extractPayload(body []byte, md *metadata, allowBase64 bool) (*extracted, *s
 	// Preserve exact JSON bytes until strict decoding; in particular do not
 	// strip comments, metadata, or embedded carriage returns first.
 	original := strings.Split(string(body), "\n")
-	if ex, recognized, err := structuredSubscription(original); recognized {
+	if ex, recognized, err := structuredSubscription(original, mode); recognized {
 		return ex, err
 	}
 	lines := normalizeText(body)
@@ -104,13 +111,13 @@ func extractPayload(body []byte, md *metadata, allowBase64 bool) (*extracted, *s
 		return nil, fail("UNSUPPORTED_CONTENT", "Сервер вернул HTML вместо подписки.")
 	}
 	// Metadata can precede a structured document, but cannot change its grammar.
-	if ex, recognized, err := structuredSubscription(lines); recognized {
+	if ex, recognized, err := structuredSubscription(lines, mode); recognized {
 		return ex, err
 	}
 	if !anyMatch(reURILine, lines) {
 		if allowBase64 {
 			if decoded, ok := decodeBase64Body(lines); ok {
-				return extractPayload(decoded, md, false)
+				return extractPayload(decoded, md, false, mode)
 			}
 		}
 		return nil, fail("PARSE_ERROR", "Содержимое подписки не удалось распознать.")
@@ -146,7 +153,7 @@ func extractPayload(body []byte, md *metadata, allowBase64 bool) (*extracted, *s
 
 // Once a JSON document is recognized, malformed syntax/shape is terminal.
 // Never scan a failed JSON document for URI-looking lines and import a subset.
-func structuredSubscription(lines []string) (*extracted, bool, *subErr) {
+func structuredSubscription(lines []string, mode string) (*extracted, bool, *subErr) {
 	text := []byte(strings.Join(lines, "\n"))
 	if xrayimport.LooksJSON(text) {
 		document, err := strictjson.Decode(xrayimport.StripBOM(text))
@@ -176,7 +183,7 @@ func structuredSubscription(lines []string) (*extracted, bool, *subErr) {
 				}
 			}
 		}
-		ex, ok := xrayJSONExtract(text, maxNodes)
+		ex, ok := xrayJSONExtractWithMode(text, maxNodes, mode)
 		if !ok {
 			return nil, true, fail("PARSE_ERROR", "Содержимое подписки не удалось распознать.")
 		}

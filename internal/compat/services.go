@@ -54,6 +54,8 @@ type Services struct {
 	// routes area: decorate an active server configuration with saved policy.
 	// Health probes use the pure generator and do not call this transform.
 	RoutesConfigureXray func(context.Context, []byte) ([]byte, error)
+	// Report unfinished or ambiguous route transactions before cleanup.
+	RoutesRecoveryPending func() bool
 	// xray area: validate config bytes with `xray -test`, install them
 	// atomically at Root.XrayConfig(), (re)start Xray, wait for the SOCKS
 	// inbound, roll back to the previous config on failure.

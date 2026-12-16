@@ -707,7 +707,37 @@ func (s *service) handleStatus(c *cgi.Req) (any, error) {
 	if err != nil {
 		return nil, cgi.Ed(500, "KEENETIC_STATUS_FAILED", "Не удалось получить состояние управляемого ProxyN.", lastN(strings.Split(err.Error(), "\n"), 30))
 	}
-	return data, nil
+	// The status cache also serves Home. Keep the inventory request and fields local to this page.
+	result := make(map[string]any, len(data)+1)
+	for key, value := range data {
+		result[key] = value
+	}
+	result["components"] = s.componentStatus(c.R.Context())
+	return result, nil
+}
+
+func (s *service) componentStatus(ctx context.Context) map[string]string {
+	status := map[string]string{"proxyClient": "unknown", "keenDNS": "unknown"}
+	if s.d.App == nil || s.d.App.T == nil {
+		return status
+	}
+	bounded, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	var version map[string]any
+	if err := s.d.App.T.Show(bounded, "show/version", &version); err != nil {
+		return status
+	}
+	inventory, valid := kn.InstalledComponents(version)
+	if !valid {
+		return status
+	}
+	for key, installed := range map[string]bool{"proxyClient": inventory["proxy"], "keenDNS": inventory["ndns"]} {
+		status[key] = "missing"
+		if installed {
+			status[key] = "present"
+		}
+	}
+	return status
 }
 
 // ---------- services for other areas ----------

@@ -522,6 +522,7 @@ func (e *engine) scheduleLoop(ctx context.Context) {
 		case <-t.C:
 			e.enqueueDueCheck()
 			e.enqueueDueGeodata()
+			e.enqueueDueDomainUpdate()
 		case <-apply.C:
 			e.enqueueScheduledGeodata(false)
 		}

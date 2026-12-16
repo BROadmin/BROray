@@ -1,6 +1,8 @@
 package subscriptions
 
 import (
+	"fmt"
+
 	"github.com/BROadmin/broray/internal/clashimport"
 )
 
@@ -51,6 +53,22 @@ func clashExtract(body []byte) (*extracted, bool, *subErr) {
 			// Empty placeholders retain source indices without embedding private JSON
 			// in a URI or any diagnostic. The staging adapter revalidates this source.
 			ex.UnavailableClash[i] = input.Unavailable.Fields
+			if input.Capability != nil {
+				switch {
+				case input.Capability.AddressFamilyConflict:
+					ex.KeepPreviousOnRefresh = true
+					input.Warnings = append(input.Warnings, fmt.Sprintf("Узел %d: значение ip-version противоречит IP-адресу узла.", i+1))
+				case input.Capability.AddressPreferenceMismatch:
+					ex.KeepPreviousOnRefresh = true
+					input.Warnings = append(input.Warnings, fmt.Sprintf("Узел %d: Xray и Mihomo по-разному выбирают адрес при отказе в этом профиле XHTTP с предпочтением IPv4 или IPv6.", i+1))
+				case input.Capability.PluginMuxMismatch:
+					ex.KeepPreviousOnRefresh = true
+					input.Warnings = append(input.Warnings, fmt.Sprintf("Узел %d: внешний Mux Shadowsocks включён в v2ray-plugin и не поддерживается при импорте.", i+1))
+				case input.Capability.GRPCServicePathMismatch:
+					ex.KeepPreviousOnRefresh = true
+					input.Warnings = append(input.Warnings, fmt.Sprintf("Узел %d: Xray не может воспроизвести путь сервиса gRPC из этой конфигурации Mihomo.", i+1))
+				}
+			}
 			line = ""
 		} else if input.NativeOutbound != nil {
 			ex.Native[i] = nativeJSONInput{Outbound: input.NativeOutbound, Name: input.Name}

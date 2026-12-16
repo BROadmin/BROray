@@ -952,6 +952,30 @@
         list.replaceChildren();
         if (previousSummary) previousSummary.hidden = true;
         if (versionVolume) versionVolume.hidden = true;
+        var categoryList = byId("cleanup-categories");
+        if (categoryList) {
+            var labels = {backups: "Резервные копии", routeBackups: "Копии маршрутов",
+                temp: "Временные файлы", logs: "Архивы журналов", preImport: "Копии восстановления настроек",
+                versions: "Устаревшие версии", previousVersion: "Предыдущая версия", geodata: "Объединение геоданных"};
+            categoryList.replaceChildren();
+            Object.entries(plan.categories || {}).forEach(function (entry) {
+                var item = document.createElement("li");
+                item.textContent = (labels[entry[0]] || entry[0]) + " · " +
+                    entry[1].count + " · " + formatBytes(entry[1].estimatedBytes);
+                categoryList.appendChild(item);
+            });
+            categoryList.hidden = !categoryList.childElementCount;
+        }
+        var protectedList = byId("cleanup-protected");
+        if (protectedList) {
+            protectedList.replaceChildren();
+            (plan.protected || []).forEach(function (reason) {
+                var item = document.createElement("li");
+                item.textContent = reason;
+                protectedList.appendChild(item);
+            });
+            protectedList.hidden = !protectedList.childElementCount;
+        }
         (plan.candidates || []).forEach(function (candidate) {
             var item = document.createElement("li");
             var path = document.createElement("code");
@@ -967,6 +991,11 @@
                 : version ? "Предыдущая версия BROray " + version : candidate.path;
             size.textContent = formatBytes(candidate.sizeBytes);
             item.append(path, size);
+            if (candidate.reason) {
+                var reason = document.createElement("small");
+                reason.textContent = candidate.reason;
+                item.appendChild(reason);
+            }
             list.appendChild(item);
         });
         if (!(plan.candidates || []).length) {
@@ -1660,6 +1689,9 @@
             placeOperationCard();
             loadBackupStatus();
             await refresh();
+            if (window.location.hash === "#bg-journal-title") {
+                byId("bg-journal-title").scrollIntoView({block: "start"});
+            }
         } catch (error) {
             if (error.message !== "Сессия завершена.") {
                 loader.hidden = false;

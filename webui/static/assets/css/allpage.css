@@ -3209,7 +3209,7 @@ body.modal-open {
 
 .keenetic-web-access-values {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 1px;
     overflow: hidden;
     margin: 0;
@@ -4008,7 +4008,7 @@ body.modal-open {
     display: none;
 }
 
-.page-servers .server-import-warnings {
+.page-servers :is(.server-import-warnings, .server-connection-parameters) {
     min-width: 0;
     max-width: 100%;
     overflow-wrap: anywhere;
@@ -4017,14 +4017,14 @@ body.modal-open {
     background: var(--ui-surface-muted);
 }
 
-.page-servers .server-import-warnings summary {
+.page-servers :is(.server-import-warnings, .server-connection-parameters) > summary {
     box-sizing: border-box;
     min-height: 44px;
     padding: 10px 12px;
     cursor: pointer;
 }
 
-.page-servers .server-import-warnings summary:focus-visible {
+.page-servers :is(.server-import-warnings, .server-connection-parameters) > summary:focus-visible {
     outline: 2px solid var(--ui-brand);
     outline-offset: 2px;
 }
@@ -5771,6 +5771,11 @@ body.modal-open {
 .page-broray .broray-schedule-window p { grid-column: 1 / -1; }
 
 /* BROray information cards: accepted 2.1.1 flat two-row grid r1 */
+.page-broray .broray-information-title {
+    margin: 0 0 10px;
+    font-size: 1.125rem;
+}
+
 .page-broray .broray-information-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -5787,7 +5792,8 @@ body.modal-open {
     margin-bottom: 18px;
 }
 
-.page-broray .section-heading h2 {
+.page-broray .section-heading h2,
+.page-broray .broray-information-grid .section-heading h3 {
     margin: 0;
     font-size: 22px;
     letter-spacing: -0.025em;
@@ -6136,7 +6142,7 @@ body.modal-open {
 
 .page-broray .broray-backup-grid {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
     gap: 10px;
     margin-top: 16px;
 }
@@ -6150,6 +6156,18 @@ body.modal-open {
     border: 1px solid var(--ui-border);
     border-radius: var(--ui-radius-sm);
     background: var(--ui-surface-muted);
+}
+
+.page-broray .broray-backup-panel:not([open]) {
+    display: block;
+    padding: 0;
+}
+
+.page-broray .broray-backup-panel:not([open]) > summary {
+    box-sizing: border-box;
+    min-height: 44px;
+    align-content: center;
+    padding: 6px 12px;
 }
 
 .page-broray .broray-backup-panel h3 {
@@ -6992,7 +7010,14 @@ body.modal-open {
 }
 
 .page-xray .xray-service-card .xray-section-heading {
+    flex-wrap: wrap;
     margin-bottom: 18px;
+}
+
+.page-xray .xray-service-card .xray-section-heading .button {
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
 }
 
 .page-xray .xray-service-card .xray-section-heading h2 {
@@ -7009,7 +7034,7 @@ body.modal-open {
 
 .page-xray .xray-update-actions {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
     gap: 10px;
 }
 
@@ -7264,6 +7289,11 @@ body.modal-open {
     min-width: 0;
     align-items: center;
     gap: 14px;
+}
+
+.routes-hub-card-heading > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 .routes-hub-card-icon {
