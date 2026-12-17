@@ -70,6 +70,14 @@ func cleanupAllowed(category, kind, rel string) bool {
 		return false
 	}
 	switch category {
+	case "service":
+		for _, name := range homeModules {
+			if kind == "file" && rel == "run/home-snapshots/"+name+".json" {
+				return true
+			}
+		}
+	case "updates":
+		return kind == "file" && filepath.Dir(rel) == "data/state/update" && updateLogName.MatchString(filepath.Base(rel))
 	case "temp":
 		return match([]string{"tmp/broray-*", "tmp/routes-*", "tmp/.broray-*", "run/broray/*.tmp.*"}, "file") ||
 			match([]string{"data/routes/tmp/user-previews/*", "data/routes/transactions/sync-*", "data/routes/transactions/delete-*"}, "file", "directory")
@@ -241,7 +249,7 @@ func (a *area) cleanupCopyProtection() (bool, bool) {
 	return false, routePending
 }
 
-type cleanupOptions struct{ Temp, Backups, RouteBackups, Logs, PreviousVersion bool }
+type cleanupOptions struct{ Temp, Backups, RouteBackups, Logs, PreviousVersion, GeoHistory, Service, Updates bool }
 
 // buildList is broray_cleanup_build_list: the sorted unique list text.
 func (a *area) buildList(ctx context.Context, o cleanupOptions) ([]byte, string) {
@@ -270,7 +278,15 @@ func (a *area) buildList(ctx context.Context, o cleanupOptions) ([]byte, string)
 	if o.Logs {
 		a.addUnused(&lines, "logs", logGlobs)
 	}
-	a.addCleanupOwned(ctx, &lines, o.Backups && !protectBackups)
+	if !protectBackups && !protectRoutes {
+		if o.Service {
+			a.expiredSnapshots(&lines)
+		}
+		if o.Updates {
+			a.completedUpdates(&lines)
+		}
+	}
+	a.addCleanupOwned(ctx, &lines, o.Backups && !protectBackups, o.GeoHistory && !protectRoutes && !protectBackups)
 	var journalProof string
 	if o.PreviousVersion {
 		journalProof = a.addPreviousVersion(&lines)
@@ -335,10 +351,14 @@ func (a *area) cleanupPlanHandler(c *cgi.Req) {
 			return
 		}
 	}
-	if raw, present := m["previousVersion"]; present {
+	for name, flag := range map[string]*bool{"previousVersion": &opts.PreviousVersion, "geoHistory": &opts.GeoHistory, "service": &opts.Service, "updates": &opts.Updates} {
+		raw, present := m[name]
+		if !present {
+			continue
+		}
 		switch string(raw) {
 		case "true":
-			opts.PreviousVersion = true
+			*flag = true
 		case "false":
 		default:
 			cgi.WriteErr(c.W, cgi.E(400, "CLEANUP_OPTIONS_INVALID", "Параметры очистки некорректны."))
@@ -358,7 +378,7 @@ func (a *area) cleanupPlanHandler(c *cgi.Req) {
 		cgi.WriteErr(c.W, cgi.E(409, "CLEANUP_OPERATION_BUSY", "Другая конфликтующая операция уже выполняется."))
 		return
 	}
-	if opts.PreviousVersion {
+	if opts.PreviousVersion || opts.Updates {
 		release, allowed := a.tryPreviousVersionLocks()
 		if !allowed {
 			cgi.WriteErr(c.W, cgi.E(409, "CLEANUP_OPERATION_BUSY", "Другая конфликтующая операция уже выполняется."))
@@ -396,6 +416,8 @@ func (a *area) cleanupPlanHandler(c *cgi.Req) {
 			reason = "Копия не нужна выполняющейся или незавершённой операции."
 		case "previousVersion":
 			reason = "После удаления откат к предыдущей версии будет недоступен."
+		case "geoHistory":
+			reason = "Сохранятся действующие геоданные, предыдущий набор для отката и подготовленное обновление."
 		case "geodata":
 			reason = "Дубликат будет объединён с сохранением ссылок."
 		}
@@ -407,7 +429,7 @@ func (a *area) cleanupPlanHandler(c *cgi.Req) {
 	plan := map[string]any{"schemaVersion": 2, "token": token, "createdAt": compat.StampUTC(now), "createdEpoch": now.Unix(),
 		"expiresEpoch": now.Unix() + cleanupTTL, "ttlSeconds": cleanupTTL, "digest": compat.SHA256Hex(list),
 		"options": map[string]any{"temp": opts.Temp, "backups": opts.Backups, "routeBackups": opts.RouteBackups, "logs": opts.Logs,
-			"previousVersion": opts.PreviousVersion}, "previousVersionProof": journalProof,
+			"previousVersion": opts.PreviousVersion, "geoHistory": opts.GeoHistory, "service": opts.Service, "updates": opts.Updates}, "previousVersionProof": journalProof,
 		"candidateCount": len(lines), "estimatedBytes": total, "categories": categories, "candidates": candidates, "protected": protected}
 	if err := platform.WriteNewRegularAtNoFollow(planDir, token+".list", list, 0600); err != nil {
 		cgi.WriteErr(c.W, cgi.E(500, "CLEANUP_PLAN_FAILED", "Не удалось сохранить план очистки."))
@@ -490,7 +512,7 @@ func (a *area) cleanupHandler(c *cgi.Req) {
 		return
 	}
 	defer release()
-	if opts.PreviousVersion {
+	if opts.PreviousVersion || opts.Updates {
 		updateRelease, allowed := a.tryPreviousVersionLocks()
 		if !allowed {
 			cgi.WriteErr(c.W, cgi.E(409, "CLEANUP_OPERATION_BUSY", "Другая конфликтующая операция уже выполняется."))
@@ -520,6 +542,15 @@ func (a *area) cleanupHandler(c *cgi.Req) {
 	}
 	duplicates := make(map[string]string)
 	for _, l := range parseList(list) {
+		if l.category == "geoHistory" && l.kind == "retire" && l.rel == cleanupGeodataPrefix {
+			if err := a.trimGeodata(c.R.Context(), l); err != nil {
+				failed = l.rel
+				break
+			}
+			deleted++
+			freed += l.size
+			continue
+		}
 		if l.category == "geodata" && l.kind == "consolidate" {
 			duplicates[strings.TrimPrefix(l.rel, cleanupGeodataPrefix)] = l.identity
 			continue
@@ -528,7 +559,14 @@ func (a *area) cleanupHandler(c *cgi.Req) {
 			failed = l.rel
 			break
 		}
-		if err := a.removeCleanup(l); err != nil {
+		if l.category == "service" {
+			a.collMu.Lock()
+		}
+		removeErr := a.removeCleanup(l)
+		if l.category == "service" {
+			a.collMu.Unlock()
+		}
+		if removeErr != nil {
 			failed = l.rel
 			break
 		}

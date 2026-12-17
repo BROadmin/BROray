@@ -117,6 +117,8 @@ func (a *area) refreshModule(ctx context.Context, module string) (err error) {
 	if err := os.MkdirAll(filepath.Dir(a.snapshotPath(module)), 0o700); err != nil {
 		return err
 	}
+	a.collMu.Lock()
+	defer a.collMu.Unlock()
 	return compat.WriteJSON(a.snapshotPath(module), map[string]any{"schemaVersion": 1, "module": module,
 		"capturedAt": compat.StampUTC(now), "capturedEpoch": now.Unix(), "data": plain})
 }

@@ -220,12 +220,12 @@
             </div>
             <span id="cleanup-state" class="status-badge status-unknown">Не проверено</span>
         </div>
-        <p class="section-note">BROray проверяет старые служебные файлы, версии и копии перед импортом. Одинаковые файлы GeoIP и GeoSite объединяются с сохранением истории отката.</p>
+        <p class="section-note">После успешного обновления BROray хранит текущие геоданные и один набор для отката. Подготовленное обновление сохраняется отдельно.</p>
         <details class="approved-fold"><summary>Категории очистки</summary>
         <div class="broray-cleanup-options" aria-label="Категории очистки">
             <label class="broray-cleanup-option">
                 <input id="cleanup-temp" type="checkbox" checked>
-                <span><strong>Временные файлы</strong><small>Незавершённые загрузки и устаревшие служебные каталоги</small></span>
+                <span><strong>Временные файлы и кеш</strong><small>Незавершённые загрузки и устаревшие служебные каталоги</small></span>
             </label>
             <label class="broray-cleanup-option">
                 <input id="cleanup-backups" type="checkbox" checked>
@@ -238,6 +238,18 @@
             <label class="broray-cleanup-option">
                 <input id="cleanup-logs" type="checkbox" checked>
                 <span><strong>Старые журналы</strong><small>Архивы и ротации. Действующие журналы сохраняются</small></span>
+            </label>
+            <label class="broray-cleanup-option">
+                <input id="cleanup-geo-history" type="checkbox" checked>
+                <span><strong>Старые версии GeoIP и GeoSite</strong><small>Удалить данные, которые старше последнего набора для отката</small></span>
+            </label>
+            <label class="broray-cleanup-option">
+                <input id="cleanup-updates" type="checkbox" checked>
+                <span><strong>Остатки завершённых обновлений</strong><small>Журналы успешных обновлений старше суток, кроме текущей операции</small></span>
+            </label>
+            <label class="broray-cleanup-option">
+                <input id="cleanup-service" type="checkbox" checked>
+                <span><strong>Устаревшие служебные данные</strong><small>Кеш главной страницы, который не обновлялся больше суток</small></span>
             </label>
             <label class="broray-cleanup-option">
                 <input id="cleanup-previous-version" type="checkbox">
@@ -575,7 +587,7 @@
     <script src="/assets/js/app-shell.js?v=5ecea8a268a00897"></script>
     <script src="/assets/js/theme.js?v=WebUI-3.5.9-c5"></script>
     <script src="/assets/js/dialogs.js?v=7dcbe6418fdafe70"></script>
-    <script src="/assets/js/broray.js?v=a4589247967d3141"></script>
+    <script src="/assets/js/broray.js?v=4d37e53cc9aaed90"></script>
     <script src="/assets/js/background-operations.js?v=0cb4fd2d5522e6d4"></script>
 </body>
 </html>

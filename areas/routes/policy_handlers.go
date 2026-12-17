@@ -369,6 +369,13 @@ func (e *engine) runPolicy(ctx context.Context, m routepolicy.Mutation, op *comp
 			e.log.Printf("routes: confirmed geodata update receipt cleanup failed: %v", err)
 		}
 	}
+	if geoCandidate != nil {
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+		defer cancel()
+		if err := geoStore.LimitHistory(cleanup); err != nil {
+			e.log.Printf("routes: confirmed geodata history cleanup deferred: %v", err)
+		}
+	}
 	return policyResult{State: next, Revision: revision}, nil
 }
 

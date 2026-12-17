@@ -21,6 +21,10 @@ type Duplicate struct {
 }
 
 func (s *Store) history(ctx context.Context, head Snapshot) ([]Snapshot, error) {
+	return s.walkHistory(ctx, head, false)
+}
+
+func (s *Store) walkHistory(ctx context.Context, head Snapshot, resume bool) ([]Snapshot, error) {
 	var history []Snapshot
 	seen := make(map[string]bool)
 	for head.Revision != "" {
@@ -38,6 +42,17 @@ func (s *Store) history(ctx context.Context, head Snapshot) ([]Snapshot, error) 
 		dir, err := platform.OpenDirAtNoFollow(s.dir, head.Generation)
 		if err != nil {
 			return nil, err
+		}
+		retired, markErr := retiredAt(dir, head.Revision)
+		if markErr != nil || retired {
+			dir.Close()
+			if markErr != nil || len(history) == 1 {
+				return nil, ErrStale
+			}
+			if !resume {
+				history = history[:len(history)-1]
+			}
+			return history, nil
 		}
 		data, err := readBounded(dir, "previous.json", 1<<20)
 		dir.Close()

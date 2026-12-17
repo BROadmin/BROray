@@ -274,7 +274,7 @@
         byId("uninstall-full").disabled = state.busy || !localUninstall;
         byId("cleanup-plan").disabled = state.busy;
         byId("cleanup-run").disabled = state.busy || !state.cleanupPlan || state.cleanupPlan.candidateCount < 1;
-        ["cleanup-temp", "cleanup-backups", "cleanup-route-backups", "cleanup-logs", "cleanup-previous-version"].forEach(function (id) {
+        ["cleanup-temp", "cleanup-backups", "cleanup-route-backups", "cleanup-logs", "cleanup-geo-history", "cleanup-updates", "cleanup-service", "cleanup-previous-version"].forEach(function (id) {
             var input = byId(id);
             if (input) input.disabled = state.busy;
         });
@@ -921,6 +921,9 @@
             backups: byId("cleanup-backups").checked,
             routeBackups: byId("cleanup-route-backups").checked,
             logs: byId("cleanup-logs").checked,
+            geoHistory: Boolean(byId("cleanup-geo-history")?.checked),
+            updates: Boolean(byId("cleanup-updates")?.checked),
+            service: Boolean(byId("cleanup-service")?.checked),
             previousVersion: Boolean(byId("cleanup-previous-version")?.checked)
         };
     }
@@ -956,6 +959,7 @@
         if (categoryList) {
             var labels = {backups: "Резервные копии", routeBackups: "Копии маршрутов",
                 temp: "Временные файлы", logs: "Архивы журналов", preImport: "Копии восстановления настроек",
+                geoHistory: "История GeoIP и GeoSite", updates: "Завершённые обновления", service: "Устаревшие служебные данные",
                 versions: "Устаревшие версии", previousVersion: "Предыдущая версия", geodata: "Объединение геоданных"};
             categoryList.replaceChildren();
             Object.entries(plan.categories || {}).forEach(function (entry) {
@@ -986,7 +990,7 @@
                 previousSummary.hidden = false;
             }
 
-            path.textContent = candidate.kind === "consolidate"
+            path.textContent = candidate.kind === "retire" ? "Старые наборы GeoIP и GeoSite" : candidate.kind === "consolidate"
                 ? "Объединить геоданные · " + candidate.path
                 : version ? "Предыдущая версия BROray " + version : candidate.path;
             size.textContent = formatBytes(candidate.sizeBytes);
@@ -1642,7 +1646,7 @@
                 toast(errorMessage(error), "error");
             });
         });
-        ["cleanup-temp", "cleanup-backups", "cleanup-route-backups", "cleanup-logs", "cleanup-previous-version"].forEach(function (id) {
+        ["cleanup-temp", "cleanup-backups", "cleanup-route-backups", "cleanup-logs", "cleanup-geo-history", "cleanup-updates", "cleanup-service", "cleanup-previous-version"].forEach(function (id) {
             byId(id)?.addEventListener("change", invalidateCleanupPlan);
         });
         byId("backup-export").addEventListener("click", exportBackup);

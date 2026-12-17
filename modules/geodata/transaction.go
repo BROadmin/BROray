@@ -152,6 +152,15 @@ func (s *Store) Rollback(ctx context.Context, expectedRevision string) (Snapshot
 		return Snapshot{}, errors.New("predecessor revision mismatch")
 	}
 	if previous.Revision != "" {
+		parent, e := platform.OpenDirAtNoFollow(s.dir, previous.Generation)
+		if e != nil {
+			return Snapshot{}, e
+		}
+		retired, e := retiredAt(parent, previous.Revision)
+		parent.Close()
+		if e != nil || retired {
+			return Snapshot{}, ErrStale
+		}
 		if err := s.verify(ctx, previous); err != nil {
 			return Snapshot{}, err
 		}

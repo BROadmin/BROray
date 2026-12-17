@@ -32,7 +32,7 @@ func cleanupDiskAvailable(path string) (int64, bool) {
 	return int64(st.Bavail) * int64(st.Bsize), true
 }
 
-func (a *area) addCleanupOwned(ctx context.Context, lines *[]cleanupLine, includeBackups bool) {
+func (a *area) addCleanupOwned(ctx context.Context, lines *[]cleanupLine, includeBackups, trim bool) {
 	a.addObsoleteVersions(lines)
 	if includeBackups {
 		*lines = append(*lines, a.preImportCleanup("")...)
@@ -42,6 +42,18 @@ func (a *area) addCleanupOwned(ctx context.Context, lines *[]cleanupLine, includ
 		return
 	}
 	defer store.Close()
+	if trim {
+		plan, e := store.PlanHistory(ctx)
+		if e != nil {
+			return
+		}
+		if plan.Identity != "" {
+			*lines = append(*lines, cleanupLine{"geoHistory", "retire", plan.Bytes, cleanupGeodataPrefix, plan.Identity})
+			// Removing links changes inode identities. Never execute a dedup plan
+			// computed before retirement against the remaining generation pair.
+			return
+		}
+	}
 	duplicates, err := store.DuplicatePlan(ctx)
 	if err != nil {
 		// A missing, damaged or busy geodata store does not authorize changes.
