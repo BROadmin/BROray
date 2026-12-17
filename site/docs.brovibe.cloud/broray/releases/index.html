@@ -33,6 +33,28 @@
 <style>.content [id]{scroll-margin-top:6rem}@media(max-width:760px){.content [id]{scroll-margin-top:13rem}}</style>
 <section class="page-hero"><div><h1>История версий BROray</h1></div></section>
 <!-- BEGIN CHANGELOG -->
+<section id="release-3-5-13" aria-labelledby="title-3-5-13">
+<h2 id="title-3-5-13">BROray 3.5.13</h2>
+<h3>Новое</h3>
+<ul>
+<li>Управляемые профили Xray поддерживают балансировку между несколькими выходами, наблюдателя и резерв.</li>
+<li>Готовые списки «Домены и IP» проверяются и обновляются по расписанию с сохранением рабочего списка при сбое.</li>
+</ul>
+<h3>Улучшено</h3>
+<ul>
+<li>Карточки WebUI стали компактнее на ПК и телефоне. Номер узла используется для сортировки серверов, если его передаёт подписка.</li>
+<li>Расширен импорт совместимых настроек Happ и Mihomo. Изменения активного подключения ожидают применения.</li>
+<li>Добавлены DNS.SB с TLS-именем dot.sb и автопроверка установленных серверов DNS-over-TLS.</li>
+</ul>
+<h3>Исправлено</h3>
+<ul>
+<li>В проверенных профилях VLESS WebSocket с числовым IPv4 или IPv6 и статическим ECH первый UDP/443 использует XUDP.</li>
+<li>В r6 исправлено восстановление прерванного обновления подписок. Отчёт показывает причину отказа и доступность штатного восстановления.</li>
+<li>В r5 исправлена потеря сведений о предыдущей версии при переустановке, из-за которой штатная очистка могла её пропустить.</li>
+</ul>
+<p>Для чистой установки нужен Entware. Подписанное обновление доступно через WebUI.</p>
+<p><a href="https://docs.brovibe.cloud/broray/start/">Чистая установка</a> · <a href="https://docs.brovibe.cloud/broray/update/">Обновление</a> · <a href="https://github.com/BROadmin/BROray/releases/tag/v3.5.13-r6">Файлы релиза</a> · <a href="https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.13.md">Подробности выпуска</a></p>
+</section>
 <section id="release-3-5-12" aria-labelledby="title-3-5-12">
 <h2 id="title-3-5-12">BROray 3.5.12</h2>
 <h3>Новое</h3>
@@ -60,7 +82,7 @@
 <li>Установщик распознаёт архитектуру Entware, когда в выводе opkg встречаются основное имя и вариант с суффиксом _kn.</li>
 </ul>
 <p><strong>Важно.</strong> Для чистой установки нужен Entware. Обновление через WebUI доступно с 3.5.0 и новее.</p>
-<p><a href="https://docs.brovibe.cloud/broray/start/">Чистая установка</a> · <a href="https://docs.brovibe.cloud/broray/update/">Обновление</a> · <a href="https://github.com/BROadmin/BROray/releases/tag/v3.5.12">Файлы релиза</a> · <a href="https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.12.md">Подробности выпуска</a></p>
+<p><a href="https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.12.md">Подробности выпуска</a></p>
 </section>
 <section id="release-3-5-11" aria-labelledby="title-3-5-11">
 <h2 id="title-3-5-11">BROray 3.5.11</h2>
