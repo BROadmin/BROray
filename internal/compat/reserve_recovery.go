@@ -1,6 +1,7 @@
 package compat
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -280,7 +281,7 @@ func (g *GlobalLock) reconcileDaemonReserve(root platform.Root, guard *platform.
 			return fail
 		}
 		switch key {
-		case "scope", "action", "bundleId", "pending", "resumable", "startedAt", "updatedAt", "daemonOwnedXray", "daemonOwnedPolicy", "daemonOwnedReserve":
+		case "scope", "action", "bundleId", "pending", "resumable", "startedAt", "updatedAt", "daemonOwnedXray", "daemonOwnedPolicy", "daemonOwnedReserve", "reserveSwitchPreApply":
 		default:
 			return fail
 		}
@@ -291,8 +292,12 @@ func (g *GlobalLock) reconcileDaemonReserve(root platform.Root, guard *platform.
 	if sourceCatalog && h.Action != SourceProfileApplyAction && h.Action != SourceRefreshAction {
 		return fail
 	}
+	if h.ReserveSwitchPreApply && h.Action != ReserveSwitchAction {
+		return fail
+	}
+	abandonedMonitor := !pending && h.Action == ReserveSwitchAction && h.ReserveSwitchPreApply && !h.Pending
 	// Absence is not a commit/rollback receipt for a retained selection owner.
-	if !pending && !profile && !sourceCatalog && (h.Action == ReserveModeAction || h.Action == ReserveSelectAction || h.Action == ReserveSwitchAction) {
+	if !pending && !profile && !sourceCatalog && !abandonedMonitor && (h.Action == ReserveModeAction || h.Action == ReserveSelectAction || h.Action == ReserveSwitchAction) {
 		return errors.New("reserve recovery journal absent; retained owner requires diagnosis")
 	}
 	if g.cur != nil {
@@ -302,11 +307,23 @@ func (g *GlobalLock) reconcileDaemonReserve(root platform.Root, guard *platform.
 	} else if !g.ambiguous {
 		return fail
 	}
-	if !hasRecovery || g.externalBusyLocked() {
+	if g.externalBusyLocked() {
 		return fail
 	}
-	if err := runRecovery(st, data, h.Action, h.StartedAt); err != nil {
-		return err
+	if abandonedMonitor {
+		if err := reserve.CheckProbeWorkspaces(root); err != nil {
+			return err
+		}
+		if exists, err := reserve.TransactionPending(context.Background(), root); err != nil || exists {
+			return errors.Join(fail, err)
+		}
+	} else {
+		if !hasRecovery {
+			return fail
+		}
+		if err := runRecovery(st, data, h.Action, h.StartedAt); err != nil {
+			return err
+		}
 	}
 	if err := CheckSourceSyncWorkspaces(root); err != nil {
 		return err

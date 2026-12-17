@@ -160,7 +160,6 @@ func (s *svc) switchReserve(ctx context.Context, m *reserveMonitor, result reser
 		}
 	}
 	nextRevision := reservePreferencesRevision(nextBytes, true)
-	rollbackOwner, _ := s.d.Lock.Current()
 	j, err := reserve.OpenTransactionJournal(s.d.Root)
 	if err != nil {
 		return err
@@ -172,6 +171,7 @@ func (s *svc) switchReserve(ctx context.Context, m *reserveMonitor, result reser
 	})
 	var replaced xray.RuntimeSnapshot
 	var rollbackRecord reserve.TransactionRecord
+	var rollbackOwner compat.Holder
 	hot := guard.plan.hotSlot != "" && next.hotSlot != "" && bytes.Equal(guard.plan.config, next.config) &&
 		guard.process.RuntimeSnapshot() == guard.snapshot
 	if id != "" {
@@ -212,6 +212,10 @@ func (s *svc) switchReserve(ctx context.Context, m *reserveMonitor, result reser
 	m.recovery = &reserveSwitchRecovery{record: r, previous: guard}
 	if !current() || !sameReceipt() {
 		return errReserveRuntime
+	}
+	rollbackOwner, err = s.d.Lock.MarkReserveSwitchApplying()
+	if err != nil {
+		return err
 	}
 	rollbackRecord = r
 	snapshot := guard.snapshot

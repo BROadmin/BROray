@@ -21,6 +21,13 @@ func reserveSwitchFixture(t *testing.T) (reserveRuntimeFixture, *reserveMonitor,
 
 func reserveSwitchFixtureFromRuntime(t *testing.T, f reserveRuntimeFixture) (reserveRuntimeFixture, *reserveMonitor, reserveMonitorResult) {
 	t.Helper()
+	reserveQueueAuthority(t, f)
+	release, ok := f.e.d.Lock.TryAcquire("operations", compat.ReserveSwitchAction, compat.ReserveOperationTarget)
+	if !ok {
+		t.Fatal("fixture reserve switch owner")
+	}
+	f.release = release
+	t.Cleanup(release)
 	m := &reserveMonitor{}
 	if _, err := f.e.s.monitorReserveWith(f.ctx, m, reserveVerifiedOutcome); err != nil {
 		t.Fatal(err)

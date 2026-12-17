@@ -40,18 +40,19 @@ type GlobalLock struct {
 
 // Holder describes the current owner (3.x globalOperation fields).
 type Holder struct {
-	Scope              string    `json:"scope"`  // routes | custom | dot | servers | subscriptions | xray | keenetic | system
-	Action             string    `json:"action"` // e.g. "export", "dot:apply"
-	BundleID           string    `json:"bundleId,omitempty"`
-	RouteRollback      string    `json:"routeRollback,omitempty"`
-	Pending            bool      `json:"pending"`   // stopped, waiting for resume
-	Resumable          bool      `json:"resumable"` // pending and resumable
-	StartedAt          time.Time `json:"startedAt"`
-	UpdatedAt          time.Time `json:"updatedAt"`
-	DaemonOwnedXray    bool      `json:"daemonOwnedXray,omitempty"`
-	DaemonOwnedPolicy  bool      `json:"daemonOwnedPolicy,omitempty"`
-	DaemonOwnedReserve bool      `json:"daemonOwnedReserve,omitempty"`
-	token              uint64
+	Scope                 string    `json:"scope"`  // routes | custom | dot | servers | subscriptions | xray | keenetic | system
+	Action                string    `json:"action"` // e.g. "export", "dot:apply"
+	BundleID              string    `json:"bundleId,omitempty"`
+	RouteRollback         string    `json:"routeRollback,omitempty"`
+	Pending               bool      `json:"pending"`   // stopped, waiting for resume
+	Resumable             bool      `json:"resumable"` // pending and resumable
+	StartedAt             time.Time `json:"startedAt"`
+	UpdatedAt             time.Time `json:"updatedAt"`
+	DaemonOwnedXray       bool      `json:"daemonOwnedXray,omitempty"`
+	DaemonOwnedPolicy     bool      `json:"daemonOwnedPolicy,omitempty"`
+	DaemonOwnedReserve    bool      `json:"daemonOwnedReserve,omitempty"`
+	ReserveSwitchPreApply bool      `json:"reserveSwitchPreApply,omitempty"`
+	token                 uint64
 }
 
 // BATRollbackPending distinguishes a protected static-route transaction
@@ -203,6 +204,7 @@ func (g *GlobalLock) takeLocked(scope, action, bundleID string) (Release, error)
 	g.cur.DaemonOwnedXray = g.daemonOwned && daemonXrayHolder(g.cur)
 	g.cur.DaemonOwnedPolicy = g.daemonOwned && daemonPolicyHolder(g.cur)
 	g.cur.DaemonOwnedReserve = g.daemonOwned && daemonReserveHolder(g.cur)
+	g.cur.ReserveSwitchPreApply = g.cur.DaemonOwnedReserve && action == ReserveSwitchAction
 	if err := g.persistLocked(); err != nil {
 		g.ambiguous = true
 		return nil, fmt.Errorf("persist global lock owner: %w", err)

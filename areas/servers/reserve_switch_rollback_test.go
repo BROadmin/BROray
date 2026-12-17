@@ -173,7 +173,7 @@ func TestReserveSwitchLiveRollbackQueueRetainsConfirmedState(t *testing.T) {
 	m.state.Samples[m.state.ActiveID] = prior
 	lastSwitch := m.state.LastSwitchAt
 	f.e.s.reserveMon = m
-	reserveQueueAuthority(t, f)
+	f.release()
 	verify := f.e.d.Svc.KeeneticVerifyInterfaceTarget
 	f.e.d.Svc.KeeneticVerifyInterfaceTarget = func(ctx context.Context, description string) (compat.OwnedInterfaceTarget, error) {
 		if ActiveID(f.e.d) == f.backup {
