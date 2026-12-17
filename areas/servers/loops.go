@@ -114,7 +114,7 @@ func (s *svc) enqueueDue() error {
 		interval := intervalOf(ac.raw)
 		qr, _ := state["qualityRefresh"].(map[string]any)
 		next, okN := num(get(qr, "nextCheckEpoch"))
-		due := !(jsonEq(get(qr, "intervalMinutes"), interval) && okN && next > float64(now) &&
+		due := !(jsonEq(get(qr, "intervalMinutes"), interval) && okN && next > float64(now) && next <= float64(now+interval*60) &&
 			in(asString(get(qr, "status")), "success", "scheduled", "partial", "error"))
 		if due {
 			context, err := s.qualityContext("all", "SERVER_CHECK_AUTO")

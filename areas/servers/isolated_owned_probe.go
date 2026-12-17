@@ -50,7 +50,7 @@ func (s *svc) runIsolatedOwnedProbe(ctx context.Context, id, fingerprint string,
 		return unknown(), errReserveRuntime
 	}
 	defer parent.Close()
-	name, err := platform.MkdirTempAtNoFollow(parent, "reserve-probe-", 0700)
+	name, err := reserve.CreateProbeWorkspace(parent)
 	if err != nil {
 		return unknown(), errReserveProbeCleanup
 	}

@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"github.com/BROadmin/broray/modules/reserve"
 	"net"
 	"net/http"
 	"os"
@@ -29,6 +31,14 @@ func runRecoveryConsole(ctx context.Context, a *app.App, d *compat.Deps, reason 
 	a.Xray.RecordBootDecision("skipped", "recovery_required")
 	status := func() map[string]any {
 		next := "Сохраните диагностический отчёт. Требуется штатное восстановление исходной транзакции; удаление блокировки не подтверждает откат."
+		if len(attempt) > 0 {
+			switch {
+			case errors.Is(attempt[0], reserve.ErrProbeWorkspaceUnconfirmed):
+				next = "Не удалось подтвердить остановку проверки сервера. Сохраните отчёт. Если проверка зависла, перезагрузите роутер для повторного автоматического восстановления."
+			case errors.Is(attempt[0], compat.ErrSourceSyncRecoveryPending):
+				next = "Не удалось подтвердить состояние подписки и резерва. Скачайте отчёт для проверки данных восстановления. Сохраните блокировку и рабочие файлы."
+			}
+		}
 		if reason == "UPDATE_MAINTENANCE_RECOVERY_REQUIRED" {
 			next = "Обновление ожидает подтверждения исходной транзакции. Проверьте квитанцию запроса обновления и скачайте отчёт. Повторное выполнение исходного действия заблокировано."
 		}

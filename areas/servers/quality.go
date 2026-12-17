@@ -89,25 +89,12 @@ func defaultQuality() map[string]any {
 		"measurementMethod": "https-proxy+icmp", "measurementSource": "unknown"}
 }
 
-// qualityView is the summary row quality (server-service.sh:281-305):
-// defaults + file (unparseable → {}) + freshness from the file mtime.
+// Use the same freshness decision for the list and the detail panel.
 func (s *svc) qualityView(id string, stale, expired int64) map[string]any {
 	q := defaultQuality()
-	freshness, age := "unknown", any(nil)
-	raw, mtime, ok := readQualityRaw(s.d, id)
-	var file map[string]any
-	if ok {
-		file, _ = decodeObject(raw)
-		a := s.age(mtime)
-		age, freshness = a, Freshness(a, stale, expired)
-	}
-	for k, v := range file {
+	for k, v := range s.detailsQuality(id, stale, expired) {
 		q[k] = v
 	}
-	q["freshness"], q["ageSeconds"] = freshness, age
-	q["stale"] = freshness == "stale" || freshness == "expired"
-	q["measurementMethod"] = alt(file["measurementMethod"], "https-proxy+icmp")
-	q["measurementSource"] = alt(file["measurementSource"], "unknown")
 	return q
 }
 
@@ -118,7 +105,7 @@ func (s *svc) detailsQuality(id string, stale, expired int64) map[string]any {
 	if ok {
 		file, ok = decodeObject(raw)
 	}
-	if !ok {
+	if !ok || mtime.Unix() > s.now().Unix() {
 		q := defaultQuality()
 		q["freshness"], q["ageSeconds"], q["stale"] = "unknown", nil, true
 		return q

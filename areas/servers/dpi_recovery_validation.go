@@ -178,7 +178,7 @@ func (s *svc) testDPIRecoveryConfigs(ctx context.Context, configs [][]byte, vali
 		return errDPIRecoveryValidation
 	}
 	defer parent.Close()
-	name, err := platform.MkdirTempAtNoFollow(parent, "reserve-probe-", 0700)
+	name, err := reserve.CreateProbeWorkspace(parent)
 	if err != nil {
 		return errReserveProbeCleanup
 	}

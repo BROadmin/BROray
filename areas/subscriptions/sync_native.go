@@ -494,6 +494,11 @@ func (s *svc) syncCatalogCommit(ctx context.Context, subID string, stage []serve
 	pending := func(cause error) (*syncResult, error) {
 		return nil, errors.Join(fail("SERVER_SYNC_ROLLBACK_FAILED", "Обновление требует восстановления. Резервная копия сохранена: "+workPath), compat.ErrReserveTransactionPending, cause)
 	}
+	if protected && s.d.Lock != nil {
+		if err := s.d.Lock.MarkSourceCatalogStarted(); err != nil {
+			return pending(err)
+		}
+	}
 	sameWork := func() bool {
 		current, e := platform.OpenDirAtNoFollow(tmp, name)
 		if e != nil {
@@ -687,7 +692,34 @@ func (s *svc) syncCatalogCommit(ctx context.Context, subID string, stage []serve
 		}
 	}
 	if protected && apply == nil {
-		if err := s.d.Svc.PrepareSourceRefreshCatalog(ctx, subID, p.changed); err != nil {
+		changeCtx := ctx
+		if preparedSnapshot != nil {
+			owner, held := s.d.Lock.Current()
+			if held && owner.Action == compat.SourceRefreshAction && owner.SourceOperation != "" {
+				changeCtx = reserve.WithSourceDisable(ctx, refreshBinding(owner.SourceOperation, preparedSnapshot), func(r reserve.TransactionRecord) error {
+					// Bridge the crash window between the native commit and catalogue writes.
+					current, e := readWork(sourceRecoveryMarker, markerBytes)
+					start, ownerErr := s.d.Lock.SourceRefreshOwnerStart()
+					if e != nil || ownerErr != nil || !start.Equal(owner.StartedAt) || !sameWork() || !os.SameFile(markerInfo, current) || !verify(p.active) {
+						return compat.ErrSourceSyncRecoveryPending
+					}
+					if _, e := readWork(sourceRefreshPreparedFile, preparedSnapshot); e != nil {
+						return e
+					}
+					var pub sourceRefreshPublication
+					if e := json.Unmarshal(preparedSnapshot, &pub.sourceRefreshPrepared); e != nil {
+						return e
+					}
+					pub.Snapshot, e = s.sourceRefreshSnapshot(subID, p.active, p.members)
+					if e != nil {
+						return e
+					}
+					pub.ReservePending, pub.ReserveBefore = true, r.Previous.Preferences.Data
+					return s.writeSourceRefreshPublication(pub)
+				})
+			}
+		}
+		if err := s.d.Svc.PrepareSourceRefreshCatalog(changeCtx, subID, p.changed); err != nil {
 			if errors.Is(err, compat.ErrServiceUnavailable) {
 				return rollback(err)
 			}

@@ -158,6 +158,14 @@ func runDaemon(root platform.Root) int {
 				recoveryCtx, cancel := context.WithTimeout(compat.WithFence(ctx), 60*time.Second)
 				defer cancel()
 				if authority.Action == compat.SourceRefreshAction {
+					if pendingReserve {
+						restore := func(ctx context.Context, r reserve.TransactionRecord, current []byte, check func() error) error {
+							return keeneticArea.RestoreReserveInterface(ctx, deps, lock, r, current, check)
+						}
+						if err := subscriptions.RecoverRefreshDisable(recoveryCtx, deps, lock, authority, restore); err != nil {
+							return err
+						}
+					}
 					return subscriptions.RecoverSourceRefresh(recoveryCtx, deps, lock, authority, true)
 				}
 				return subscriptions.RecoverPendingProfileCatalog(recoveryCtx, deps, lock, restoreReserve)

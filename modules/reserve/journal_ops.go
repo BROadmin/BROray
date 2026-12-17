@@ -116,6 +116,12 @@ func (j *TransactionJournal) Begin(ctx context.Context, next TransactionFiles, i
 		}
 		r := TransactionRecord{SchemaVersion: 1, ID: hex.EncodeToString(token[:]), Phase: "prepared", Intent: intent, Receipt: receipt, Previous: previous,
 			Next: TransactionState{Config: transactionImage(next.Config), Preferences: transactionImage(next.Preferences), Active: transactionImage(next.Active)}}
+		if outer, ok := ctx.Value(sourceDisableKey{}).(sourceDisable); ok && (intent.Action == "disable" || intent.Action == "exit-switch") {
+			if !transactionHashPattern.MatchString(outer.binding) {
+				return ErrTransactionUnconfirmed
+			}
+			r.Intent.Authority = disableDigest(r, outer.binding)
+		}
 		if err := r.validate(); err != nil {
 			return err
 		}
@@ -197,6 +203,17 @@ func (j *TransactionJournal) confirm(ctx context.Context, id string, retainSourc
 		}
 		if err := j.current(r.Next); err != nil {
 			return err
+		}
+		if outer, ok := ctx.Value(sourceDisableKey{}).(sourceDisable); ok && outer.publish != nil && (r.Intent.Action == "disable" || r.Intent.Action == "exit-switch") {
+			if !MatchesSourceDisable(r, outer.binding) {
+				return ErrTransactionUnconfirmed
+			}
+			if err := outer.publish(cloneTransactionRecord(r)); err != nil {
+				return err
+			}
+			if err := j.current(r.Next); err != nil {
+				return err
+			}
 		}
 		r.Phase = "committed"
 		committed, err := j.persist(r, owner)
@@ -518,6 +535,9 @@ func (j *TransactionJournal) persist(r TransactionRecord, previous TransactionIm
 }
 func (j *TransactionJournal) clear(owner TransactionImage) error {
 	if err := j.checkRoots(); err != nil {
+		return err
+	}
+	if err := j.recordSwitchDecision(owner); err != nil {
 		return err
 	}
 	if err := replaceTransactionImage(j.dirs[j.root.Config()], TransactionJournalFile, TransactionImage{}, owner, maxTransactionJournalBytes); err != nil {

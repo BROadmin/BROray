@@ -2,12 +2,15 @@ package compat
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -52,6 +55,9 @@ type Holder struct {
 	DaemonOwnedPolicy     bool      `json:"daemonOwnedPolicy,omitempty"`
 	DaemonOwnedReserve    bool      `json:"daemonOwnedReserve,omitempty"`
 	ReserveSwitchPreApply bool      `json:"reserveSwitchPreApply,omitempty"`
+	SourceOperation       string    `json:"sourceOperation,omitempty"`
+	SourcePreCatalog      bool      `json:"sourcePreCatalog,omitempty"`
+	SwitchJournalID       string    `json:"switchJournalId,omitempty"`
 	token                 uint64
 }
 
@@ -205,6 +211,15 @@ func (g *GlobalLock) takeLocked(scope, action, bundleID string) (Release, error)
 	g.cur.DaemonOwnedPolicy = g.daemonOwned && daemonPolicyHolder(g.cur)
 	g.cur.DaemonOwnedReserve = g.daemonOwned && daemonReserveHolder(g.cur)
 	g.cur.ReserveSwitchPreApply = g.cur.DaemonOwnedReserve && action == ReserveSwitchAction
+	if g.cur.DaemonOwnedReserve && sourceOperation(action) {
+		var nonce [32]byte
+		if _, err := rand.Read(nonce[:]); err != nil {
+			g.cur = nil
+			return nil, err
+		}
+		g.cur.SourceOperation = hex.EncodeToString(nonce[:])
+		g.cur.SourcePreCatalog = action != SourceRemovalAction
+	}
 	if err := g.persistLocked(); err != nil {
 		g.ambiguous = true
 		return nil, fmt.Errorf("persist global lock owner: %w", err)
@@ -244,7 +259,7 @@ func (g *GlobalLock) releaseLocked() bool {
 		g.ambiguous = true
 		return false
 	}
-	if _, err := os.Lstat(g.file); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Lstat(g.file); !errors.Is(err, os.ErrNotExist) || platform.SyncDir(filepath.Dir(g.file)) != nil {
 		g.ambiguous = true
 		return false
 	}

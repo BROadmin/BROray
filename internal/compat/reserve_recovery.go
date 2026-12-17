@@ -3,6 +3,7 @@ package compat
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"os"
@@ -147,10 +148,41 @@ func (g *GlobalLock) ReconcileDaemonReserve(root platform.Root, guard *platform.
 	return g.reconcileDaemonReserve(root, guard, pending, false, false, recoverReserve)
 }
 
+func sourceOperation(action string) bool {
+	return action == SourceRefreshAction || action == SourceProfileApplyAction || action == SourceRemovalAction
+}
+func validBinding(v string) bool {
+	if len(v) != 64 {
+		return false
+	}
+	raw, err := hex.DecodeString(v)
+	return err == nil && v == hex.EncodeToString(raw)
+}
+
+// A durable rollback marker now guards subsequent catalogue changes.
+func (g *GlobalLock) MarkSourceCatalogStarted() error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.cur == nil || !g.cur.SourcePreCatalog {
+		return nil
+	}
+	if _, err := g.reserveQueueOwnerLocked(g.cur.Action, 0); err != nil {
+		return err
+	}
+	g.cur.SourcePreCatalog = false
+	if err := g.persistLocked(); err != nil {
+		g.ambiguous = true
+		return err
+	}
+	return nil
+}
+
 type ReserveRecoveryAuthority struct {
-	Action    string
-	StartedAt time.Time
-	Check     func() error
+	SourceOperation string
+	SwitchJournalID string
+	Action          string
+	StartedAt       time.Time
+	Check           func() error
 }
 
 // ValidateIntent preserves each action's actual journal contract. Mode's hot
@@ -165,10 +197,13 @@ func (a ReserveRecoveryAuthority) ValidateIntent(r reserve.TransactionRecord) er
 	case ReserveSelectAction:
 		allowed = r.Intent.Action == "enable" || r.Intent.Action == "exit-switch"
 	case ReserveSwitchAction:
-		allowed = r.Intent.Action == "switch"
+		allowed = r.Intent.Action == "switch" && (a.SwitchJournalID == "" || a.SwitchJournalID == r.ID)
 	case SourceReserveRearmAction:
 		allowed = r.Intent.Action == "enable"
 	case SourceRemovalAction, SourceRefreshAction, SourceProfileApplyAction:
+		if a.Action == SourceRemovalAction && reserve.MatchesSourceDisable(r, a.SourceOperation) && a.Check != nil {
+			return a.Check()
+		}
 		allowed = r.Intent.Action == "source-withdraw" || r.Intent.Action == "source-replace" || r.Intent.Action == reserve.SourceProfileTransactionAction || r.Intent.Action == reserve.SourceEmergencyProfileTransactionAction
 	}
 	if !allowed || a.Check == nil {
@@ -202,6 +237,7 @@ func (g *GlobalLock) reconcileDaemonReserve(root platform.Root, guard *platform.
 		return fail
 	}
 	hasRecovery := recoverReserve != nil || len(bound) == 1
+	var h Holder
 	runRecovery := func(expected os.FileInfo, raw []byte, action string, startedAt time.Time) error {
 		if len(bound) == 0 {
 			return recoverReserve()
@@ -225,7 +261,7 @@ func (g *GlobalLock) reconcileDaemonReserve(root platform.Root, guard *platform.
 		if err := check(); err != nil {
 			return err
 		}
-		return bound[0](ReserveRecoveryAuthority{Action: action, StartedAt: startedAt, Check: check})
+		return bound[0](ReserveRecoveryAuthority{Action: action, StartedAt: startedAt, Check: check, SourceOperation: h.SourceOperation, SwitchJournalID: h.SwitchJournalID})
 	}
 	if !guard.Owns(root.DaemonLock()) || filepath.Clean(g.file) != filepath.Join(root.Run(), "global-operation.json") {
 		return fail
@@ -262,7 +298,6 @@ func (g *GlobalLock) reconcileDaemonReserve(root platform.Root, guard *platform.
 	if err != nil {
 		return err
 	}
-	var h Holder
 	if json.Unmarshal(data, &h) != nil {
 		return fail
 	}
@@ -281,7 +316,7 @@ func (g *GlobalLock) reconcileDaemonReserve(root platform.Root, guard *platform.
 			return fail
 		}
 		switch key {
-		case "scope", "action", "bundleId", "pending", "resumable", "startedAt", "updatedAt", "daemonOwnedXray", "daemonOwnedPolicy", "daemonOwnedReserve", "reserveSwitchPreApply":
+		case "scope", "action", "bundleId", "pending", "resumable", "startedAt", "updatedAt", "daemonOwnedXray", "daemonOwnedPolicy", "daemonOwnedReserve", "reserveSwitchPreApply", "sourceOperation", "sourcePreCatalog", "switchJournalId":
 		default:
 			return fail
 		}
@@ -295,9 +330,19 @@ func (g *GlobalLock) reconcileDaemonReserve(root platform.Root, guard *platform.
 	if h.ReserveSwitchPreApply && h.Action != ReserveSwitchAction {
 		return fail
 	}
+	if h.SourceOperation != "" && (!sourceOperation(h.Action) || !validBinding(h.SourceOperation)) ||
+		h.SourcePreCatalog && (h.SourceOperation == "" || h.Action != SourceRefreshAction && h.Action != SourceProfileApplyAction) ||
+		h.SwitchJournalID != "" && (h.Action != ReserveSwitchAction || h.ReserveSwitchPreApply || !validBinding(h.SwitchJournalID)) {
+		return fail
+	}
+	if h.SourcePreCatalog && pending && !sourceCatalog {
+		return fail
+	}
+	earlySource := !pending && !sourceCatalog && h.SourcePreCatalog && !h.Pending
+	settledSwitch := !pending && !h.Pending && h.SwitchJournalID != ""
 	abandonedMonitor := !pending && h.Action == ReserveSwitchAction && h.ReserveSwitchPreApply && !h.Pending
 	// Absence is not a commit/rollback receipt for a retained selection owner.
-	if !pending && !profile && !sourceCatalog && !abandonedMonitor && (h.Action == ReserveModeAction || h.Action == ReserveSelectAction || h.Action == ReserveSwitchAction) {
+	if !pending && !profile && !sourceCatalog && !abandonedMonitor && !settledSwitch && (h.Action == ReserveModeAction || h.Action == ReserveSelectAction || h.Action == ReserveSwitchAction) {
 		return errors.New("reserve recovery journal absent; retained owner requires diagnosis")
 	}
 	if g.cur != nil {
@@ -310,7 +355,12 @@ func (g *GlobalLock) reconcileDaemonReserve(root platform.Root, guard *platform.
 	if g.externalBusyLocked() {
 		return fail
 	}
-	if abandonedMonitor {
+	if abandonedMonitor || earlySource || settledSwitch {
+		if settledSwitch {
+			if err := reserve.VerifySwitchSettlement(root, guard, h.SwitchJournalID); err != nil {
+				return err
+			}
+		}
 		if err := reserve.CheckProbeWorkspaces(root); err != nil {
 			return err
 		}

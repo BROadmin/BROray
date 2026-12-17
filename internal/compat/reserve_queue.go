@@ -55,7 +55,7 @@ func (g *GlobalLock) SourceRefreshOwnerStart() (time.Time, error) {
 
 // MarkReserveSwitchApplying is called with the prepared journal in place.
 // The earlier recovery proof must be removed durably before any switch writes.
-func (g *GlobalLock) MarkReserveSwitchApplying() (Holder, error) {
+func (g *GlobalLock) MarkReserveSwitchApplying(journalID ...string) (Holder, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if _, err := g.reserveQueueOwnerLocked(ReserveSwitchAction, 0); err != nil {
@@ -63,6 +63,12 @@ func (g *GlobalLock) MarkReserveSwitchApplying() (Holder, error) {
 	}
 	if !g.cur.ReserveSwitchPreApply {
 		return *g.cur, nil
+	}
+	if len(journalID) > 1 || len(journalID) == 1 && !validBinding(journalID[0]) {
+		return Holder{}, ErrReserveTransactionPending
+	}
+	if len(journalID) == 1 {
+		g.cur.SwitchJournalID = journalID[0]
 	}
 	g.cur.ReserveSwitchPreApply = false
 	if err := g.persistLocked(); err != nil {

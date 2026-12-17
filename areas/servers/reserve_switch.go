@@ -213,7 +213,7 @@ func (s *svc) switchReserve(ctx context.Context, m *reserveMonitor, result reser
 	if !current() || !sameReceipt() {
 		return errReserveRuntime
 	}
-	rollbackOwner, err = s.d.Lock.MarkReserveSwitchApplying()
+	rollbackOwner, err = s.d.Lock.MarkReserveSwitchApplying(id)
 	if err != nil {
 		return err
 	}

@@ -13,6 +13,7 @@ import (
 	"github.com/BROadmin/broray/internal/compat"
 	"github.com/BROadmin/broray/internal/platform"
 	"github.com/BROadmin/broray/internal/strictjson"
+	"github.com/BROadmin/broray/modules/reserve"
 )
 
 func (s *svc) defineSourceRemovalAction() {
@@ -203,7 +204,11 @@ func (s *svc) sourceRemovalStep(t *compat.Task) error {
 	for _, c := range candidates {
 		candidateIDs = append(candidateIDs, c.id)
 	}
-	chosen, err := s.d.Svc.PrepareSourceRemoval(t.Ctx, id, removedIDs, candidateIDs)
+	changeCtx := t.Ctx
+	if owner, held := s.d.Lock.Current(); held && owner.Action == compat.SourceRemovalAction && owner.SourceOperation != "" {
+		changeCtx = reserve.WithSourceDisable(changeCtx, owner.SourceOperation, nil)
+	}
+	chosen, err := s.d.Svc.PrepareSourceRemoval(changeCtx, id, removedIDs, candidateIDs)
 	if err != nil {
 		return refuse(err)
 	}

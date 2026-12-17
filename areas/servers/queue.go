@@ -277,6 +277,10 @@ func (s *svc) qualityStep(t *compat.Task) error {
 		if c, err := s.qualityContext(t.Target, origin); err != nil || c != t.Context {
 			return changed(t)
 		}
+		// A single measurement already published its own quality file. It cannot certify a full scan.
+		if t.Target != "all" {
+			return nil
+		}
 		now := s.now()
 		progress := map[string]any{"status": status, "backgroundOperationId": t.Op.ID, "requestId": t.RequestID,
 			"intervalMinutes": interval, "runStartedAt": nil, "lastCompletedAt": nil, "nextCheckEpoch": 0,

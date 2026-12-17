@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"regexp"
 	"strings"
 
 	"github.com/BROadmin/broray/internal/platform"
@@ -19,10 +20,11 @@ func CheckProbeWorkspaces(root platform.Root) error {
 		return err
 	}
 	defer dir.Close()
-	for count := 0; count < 4096; count += 128 {
+	boot := probeBootID()
+	for {
 		names, err := dir.Readdirnames(128)
 		for _, name := range names {
-			if strings.HasPrefix(name, "reserve-probe-") {
+			if strings.HasPrefix(name, probePrefix) && !previousBootProbe(dir, name, boot) {
 				return ErrProbeWorkspaceUnconfirmed
 			}
 		}
@@ -43,5 +45,41 @@ func CheckProbeWorkspaces(root platform.Root) error {
 			return err
 		}
 	}
-	return ErrProbeWorkspaceUnconfirmed
+}
+
+const probePrefix = "reserve-probe-"
+
+var probeBootPattern = regexp.MustCompile("^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
+var probeSuffixPattern = regexp.MustCompile("^[0-9a-f]{32}$")
+
+func probeBootID() string {
+	raw, err := os.ReadFile("/proc/sys/kernel/random/boot_id")
+	boot := strings.TrimSpace(string(raw))
+	if err != nil || !probeBootPattern.MatchString(boot) {
+		return ""
+	}
+	return boot
+}
+
+func CreateProbeWorkspace(parent *os.File) (string, error) {
+	prefix := probePrefix
+	if boot := probeBootID(); boot != "" {
+		prefix += boot + "."
+	}
+	return platform.MkdirTempAtNoFollow(parent, prefix, 0700)
+}
+
+// Never remove entries here. Only the exact private layout from another
+// kernel boot excludes a surviving process. Unmarked legacy names still block.
+func previousBootProbe(dir *os.File, name, boot string) bool {
+	old, nonce, ok := strings.Cut(strings.TrimPrefix(name, probePrefix), ".")
+	if boot == "" || !ok || old == boot || !probeBootPattern.MatchString(old) || !probeSuffixPattern.MatchString(nonce) {
+		return false
+	}
+	held, err := platform.OpenDirAtNoFollow(dir, name)
+	if err != nil {
+		return false
+	}
+	info, err := held.Stat()
+	return held.Close() == nil && err == nil && info.IsDir() && info.Mode().Perm() == 0700
 }

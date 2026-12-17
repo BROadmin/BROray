@@ -45,7 +45,7 @@ func sourceRefreshImageDigest(image deletionImage) string {
 // sourceRefreshSnapshot covers the catalogue and persistent runtime inputs
 // modified by ordinary source refresh. Its field labels are fixed or derived
 // from locally verified catalogue members, never by reading snapshot paths.
-func (s *svc) sourceRefreshSnapshot(subID string, active deletionImage, members []deletionMember) (string, error) {
+func (s *svc) sourceRefreshSnapshot(subID string, active deletionImage, members []deletionMember, prior ...reserve.TransactionRecord) (string, error) {
 	source, err := readDeletionImage(s.recPath(subID), false)
 	if err != nil {
 		return "", err
@@ -76,6 +76,13 @@ func (s *svc) sourceRefreshSnapshot(subID string, active deletionImage, members 
 			return "", err
 		}
 		fields[file.name] = sourceRefreshImageDigest(image)
+	}
+	// Rebuild the pre-disable digest only from a separately bound journal.
+	if len(prior) == 1 {
+		r := prior[0]
+		fields["xray-config"] = r.Previous.Config.SHA256
+		fields["reserve-preferences"] = r.Previous.Preferences.SHA256
+		fields["interface"] = r.Receipt.SHA256
 	}
 	for _, member := range members {
 		location := "live/"
@@ -425,7 +432,7 @@ func readSourceRefreshProof(recipe deletionImage, authority compat.ReserveRecove
 	return r, true
 }
 
-func (s *svc) sourceRefreshProofMatches(r sourceRefreshPrepared) bool {
+func (s *svc) sourceRefreshProofMatches(r sourceRefreshPrepared, prior ...reserve.TransactionRecord) bool {
 	active, err := readDeletionImageLimit(servers.ActiveFile(s.d), true, 4096)
 	if err != nil {
 		return false
@@ -434,6 +441,60 @@ func (s *svc) sourceRefreshProofMatches(r sourceRefreshPrepared) bool {
 	if err != nil {
 		return false
 	}
-	actual, err := s.sourceRefreshSnapshot(r.SourceID, active, members)
+	actual, err := s.sourceRefreshSnapshot(r.SourceID, active, members, prior...)
 	return err == nil && actual == r.Snapshot
+}
+
+func refreshBinding(operation string, prepared []byte) string {
+	if operation == "" {
+		return ""
+	}
+	return compat.SHA256Hex([]byte(operation + ":" + compat.SHA256Hex(prepared)))
+}
+
+// RecoverRefreshDisable runs under the outer queue owner's fence. A prepared
+// disable restores the old state. A committed one must already have a durable
+// publication for the unchanged catalogue and the disabled reserve.
+func RecoverRefreshDisable(ctx context.Context, d *compat.Deps, guard *platform.Lock, a compat.ReserveRecoveryAuthority, restore func(context.Context, reserve.TransactionRecord, []byte, func() error) error) error {
+	fail := newSourceRefreshFailure("REFRESH_DISABLE_UNCONFIRMED")
+	if a.Action != compat.SourceRefreshAction || a.Check == nil || a.Check() != nil || a.SourceOperation == "" || a.StartedAt.IsZero() {
+		return fail
+	}
+	marker, err := sourceCatalogRecoveryMarker(d.Root)
+	if err != nil {
+		return fail
+	}
+	recipe, err := readDeletionImageLimit(filepath.Join(filepath.Dir(marker.path), sourceRefreshPreparedFile), false, 1024)
+	if err != nil || !os.SameFile(marker.parent, recipe.parent) {
+		return fail
+	}
+	prior, ok := readSourceRefreshProof(recipe, a, false)
+	if !ok || string(marker.raw) != prior.SourceID+"\n" {
+		return fail
+	}
+	s := newSvc(d)
+	var publication *deletionImage
+	check := func() error {
+		if a.Check() != nil || !marker.unchanged() || !recipe.unchanged() || publication != nil && !publication.unchanged() {
+			return fail
+		}
+		return nil
+	}
+	validate := func(r reserve.TransactionRecord) error {
+		if !reserve.MatchesSourceDisable(r, refreshBinding(a.SourceOperation, recipe.raw)) || !s.sourceRefreshProofMatches(prior.sourceRefreshPrepared, r) {
+			return fail
+		}
+		if r.Phase == "committed" {
+			i, err := s.inspectSourceRefresh(a, true)
+			if err != nil || i.method != "published" || !i.proof.ReservePending || len(i.proof.Prune) != 0 || !bytes.Equal(i.proof.ReserveBefore, r.Previous.Preferences.Data) {
+				return fail
+			}
+			publication = &i.recipe
+		}
+		return check()
+	}
+	if err := reserve.RecoverRequiredTransactionChecked(ctx, d.Root, guard, reserve.RecoveryAuthority{Check: check, ValidateIntent: validate, Restore: restore}); err != nil {
+		return errors.Join(fail, err)
+	}
+	return check()
 }
