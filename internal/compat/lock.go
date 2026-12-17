@@ -377,6 +377,14 @@ func (g *GlobalLock) Ambiguous() bool {
 	return g.ambiguous
 }
 
+// ExternalBusy checks detached updater leases without treating the retained
+// global operation being recovered as a competing external worker.
+func (g *GlobalLock) ExternalBusy() bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.externalBusyLocked()
+}
+
 // Busy reports in-process, ambiguous and detached updater owners.
 func (g *GlobalLock) Busy() bool {
 	g.mu.Lock()

@@ -4,12 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/BROadmin/broray/modules/reserve"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"strconv"
+	"sync"
 	"syscall"
 	"time"
 
@@ -18,6 +18,7 @@ import (
 	"github.com/BROadmin/broray/internal/control"
 	"github.com/BROadmin/broray/internal/keenetic"
 	"github.com/BROadmin/broray/internal/web"
+	"github.com/BROadmin/broray/modules/reserve"
 )
 
 // runRecoveryConsole retains runDaemon's kernel guard and serves only
@@ -25,10 +26,27 @@ import (
 // It never starts normal areas, their loops, or Xray;
 // a management listener is deliberately not normal daemon readiness.
 func runRecoveryConsole(ctx context.Context, a *app.App, d *compat.Deps, reason string, attempt ...error) int {
+	// A separate repair worker must never promote itself into the daemon.
+	return startupRecoveryConsole(ctx, a, d, 0, reason, attempt...)
+}
+
+const retryStartup = -1
+
+func startupRecoveryConsole(ctx context.Context, a *app.App, d *compat.Deps, delay time.Duration, reason string, attempt ...error) int {
 	if !d.DaemonGuard.Owns(a.Root.DaemonLock()) {
 		return 1
 	}
 	a.Xray.RecordBootDecision("skipped", "recovery_required")
+	var admission sync.Mutex
+	var restarting bool
+	var lastRequest time.Time
+	var tick <-chan time.Time
+	var timer *time.Timer
+	if delay > 0 {
+		timer = time.NewTimer(delay)
+		defer timer.Stop()
+		tick = timer.C
+	}
 	status := func() map[string]any {
 		next := "Сохраните диагностический отчёт. Требуется штатное восстановление исходной транзакции; удаление блокировки не подтверждает откат."
 		if len(attempt) > 0 {
@@ -42,11 +60,24 @@ func runRecoveryConsole(ctx context.Context, a *app.App, d *compat.Deps, reason 
 		if reason == "UPDATE_MAINTENANCE_RECOVERY_REQUIRED" {
 			next = "Обновление ожидает подтверждения исходной транзакции. Проверьте квитанцию запроса обновления и скачайте отчёт. Повторное выполнение исходного действия заблокировано."
 		}
+		if delay > 0 {
+			next += " BROray автоматически повторит восстановление. Если данные повреждены, сохраните отчёт и используйте проверенную резервную копию."
+		}
 		return map[string]any{"recoveryRequired": true, "managementReady": true, "runtimeReady": false,
 			"reason": reason, "globalOperation": d.Lock.JSON(), "version": app.Version,
 			"nextStep": next}
 	}
 	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/operations/recovery-start.cgi" && r.Method == http.MethodPost {
+			// Do not race an admitted manual repair while its worker is starting.
+			admission.Lock()
+			defer admission.Unlock()
+			if restarting {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
+			defer func() { lastRequest = time.Now() }()
+		}
 		if compat.ServeOperatorRecovery(w, r) {
 			return
 		}
@@ -92,6 +123,13 @@ func runRecoveryConsole(ctx context.Context, a *app.App, d *compat.Deps, reason 
 	listener, err := net.Listen("tcp", net.JoinHostPort(bind, strconv.Itoa(a.Cfg.WebPort)))
 	if err != nil {
 		a.Log.Printf("recovery management listen: %v", err)
+		if tick != nil {
+			select {
+			case <-ctx.Done():
+			case <-tick:
+				return retryStartup
+			}
+		}
 		return 1
 	}
 	defer listener.Close()
@@ -146,14 +184,46 @@ func runRecoveryConsole(ctx context.Context, a *app.App, d *compat.Deps, reason 
 	sig := make(chan os.Signal, 2)
 	signal.Notify(sig, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
 	defer signal.Stop(sig)
-	select {
-	case <-ctx.Done():
-	case <-stop:
-	case <-sig:
+	retry := false
+waiting:
+	for {
+		select {
+		case <-ctx.Done():
+			break waiting
+		case <-stop:
+			break waiting
+		case <-sig:
+			break waiting
+		case <-tick:
+			if !admission.TryLock() {
+				timer.Reset(delay)
+				continue
+			}
+			// The manual worker has a three-minute deadline and holds both
+			// installer and launcher exclusions before requesting shutdown.
+			if time.Since(lastRequest) < 3*time.Minute || d.Lock.ExternalBusy() {
+				admission.Unlock()
+				timer.Reset(delay)
+				continue
+			}
+			restarting = true
+			admission.Unlock()
+			retry = true
+			break waiting
+		}
 	}
 	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	_ = server.Shutdown(shutdown)
-	_ = controlServer.Shutdown(shutdown)
+	lanErr := server.Shutdown(shutdown)
+	ctlErr := controlServer.Shutdown(shutdown)
+	if retry && lanErr == nil && ctlErr == nil && d.DaemonGuard.Owns(a.Root.DaemonLock()) {
+		select {
+		case <-ctx.Done():
+		case <-stop:
+		case <-sig:
+		default:
+			return retryStartup
+		}
+	}
 	return 1
 }

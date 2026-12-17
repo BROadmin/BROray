@@ -86,6 +86,18 @@ func runDaemon(root platform.Root) int {
 		return 1
 	}
 	defer lock.Release()
+	// Keep the kernel lease through every pass. Only the diagnostic-only path
+	// can request another attempt, before any normal workers have started.
+	for delay := 15 * time.Second; lock.Owns(root.DaemonLock()); delay = min(15*time.Minute, delay*4) {
+		result := daemonAttempt(root, lock, delay)
+		if result != retryStartup {
+			return result
+		}
+	}
+	return 1
+}
+
+func daemonAttempt(root platform.Root, lock *platform.Lock, delay time.Duration) int {
 	cfg, err := platform.LoadConfig(root)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "broray: config: "+err.Error())
@@ -100,6 +112,7 @@ func runDaemon(root platform.Root) int {
 	logger := log.New(out, "", log.LstdFlags)
 	logger.Printf("BROray %s starting (root %s, transport %s)", app.Version, root.Dir, cfg.Keenetic.WriteTransport)
 	a := app.New(root, cfg, logger)
+	defer a.HTTP.CloseIdleConnections()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	deps := compat.NewDeps(ctx, a)
@@ -109,7 +122,7 @@ func runDaemon(root platform.Root) int {
 	updateJournal, err := installer.LoadJournal(root)
 	if err != nil {
 		logger.Printf("update journal not confirmed: %v", err)
-		return runRecoveryConsole(ctx, a, deps, "UPDATE_JOURNAL_UNCONFIRMED")
+		return startupRecoveryConsole(ctx, a, deps, delay, "UPDATE_JOURNAL_UNCONFIRMED")
 	}
 	if updateJournal != nil && updateJournal.Maintenance != nil && !updateJournal.Terminal() {
 		maintenance, err = openLegacyMaintenance(root, updateJournal, lock)
@@ -119,7 +132,7 @@ func runDaemon(root platform.Root) int {
 		}
 		if err != nil {
 			logger.Printf("maintenance recovery not confirmed: %v", err)
-			return runRecoveryConsole(ctx, a, deps, "UPDATE_MAINTENANCE_RECOVERY_REQUIRED")
+			return startupRecoveryConsole(ctx, a, deps, delay, "UPDATE_MAINTENANCE_RECOVERY_REQUIRED")
 		}
 	}
 	// Restore an interrupted reserve decision before any area's background
@@ -203,19 +216,19 @@ func runDaemon(root platform.Root) int {
 	}
 	if reserveErr != nil {
 		logger.Printf("reserve recovery required; startup retained pending state: %v", reserveErr)
-		return runRecoveryConsole(ctx, a, deps, "RESERVE_TRANSACTION_RECOVERY_REQUIRED", reserveErr)
+		return startupRecoveryConsole(ctx, a, deps, delay, "RESERVE_TRANSACTION_RECOVERY_REQUIRED", reserveErr)
 	}
 	xrayOwnershipErr := deps.Lock.ReconcileDaemonXray(root, lock)
 	pendingPolicy, err := routepolicy.RecoveryPending(ctx, root)
 	if err != nil {
 		logger.Printf("policy journal check: %v", err)
-		return runRecoveryConsole(ctx, a, deps, "POLICY_JOURNAL_UNCONFIRMED")
+		return startupRecoveryConsole(ctx, a, deps, delay, "POLICY_JOURNAL_UNCONFIRMED")
 	}
 	if err := deps.Lock.ReconcileDaemonPolicy(root, lock, pendingPolicy, func() error {
 		return routepolicy.RecoverPolicy(ctx, root, lock)
 	}); err != nil {
 		logger.Printf("policy recovery aborted startup: %v", errors.Join(xrayOwnershipErr, err))
-		return runRecoveryConsole(ctx, a, deps, "POLICY_RECOVERY_REQUIRED")
+		return startupRecoveryConsole(ctx, a, deps, delay, "POLICY_RECOVERY_REQUIRED")
 	}
 	// Register all area endpoints before opening the listener.
 	if err := compat.StartAreas(deps); err != nil {
