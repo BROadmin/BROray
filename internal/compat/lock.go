@@ -439,6 +439,14 @@ func (g *GlobalLock) persistLocked() error {
 		return errors.New("persisted global lock record differs from owner")
 	}
 	g.ownerInfo, g.ownerHash = st, sha256.Sum256(got)
+	// A missing mirror must not turn a successful transaction into an
+	// ambiguous one on filesystems without hard links. The original owner
+	// remains mandatory. Recovery never uses an unbound older checkpoint.
+	if g.daemonOwned {
+		if err := g.checkpointOwner(got); err != nil {
+			return g.ownerMatchesLocked()
+		}
+	}
 	return nil
 }
 

@@ -3,6 +3,7 @@
     const status = document.getElementById("recovery-state");
     const refreshButton = document.getElementById("recovery-refresh");
     const startButton = document.getElementById("recovery-start");
+    const retryButton = document.getElementById("recovery-retry");
     const homeLink = document.getElementById("recovery-home");
     const reportLink = document.getElementById("recovery-report");
     if (window.location.search === "?from=servers") reportLink.href = "/api/operations/report.cgi";
@@ -43,6 +44,7 @@
     }
 
     function setBusy(busy) {
+        retryButton.disabled = busy;
         refreshButton.disabled = busy;
         startButton.disabled = busy;
     }
@@ -78,6 +80,7 @@
 
     async function refresh() {
         setBusy(true);
+        retryButton.hidden = true;
         startButton.hidden = true;
         homeLink.hidden = true;
         plan = null;
@@ -100,6 +103,7 @@
             const diagnostics = await request("/api/recovery/status.cgi");
             if (diagnostics && diagnostics.success === true && diagnostics.data?.recoveryRequired === true) {
                 reportLink.href = "/api/recovery/report.cgi";
+                retryButton.hidden = diagnostics.data.canRetry !== true;
                 status.textContent = diagnostics.data.nextStep || "BROray не смог подтвердить состояние операции.";
             } else {
                 reportLink.href = "/api/operations/report.cgi";
@@ -153,6 +157,23 @@
     }
 
     refreshButton.addEventListener("click", refresh);
+    retryButton.addEventListener("click", async () => {
+        setBusy(true);
+        try {
+            const result = await request("/api/recovery/retry.cgi", {});
+            if (result?.accepted) {
+                retryButton.hidden = true;
+                homeLink.hidden = false;
+                status.textContent = "Проверка запущена. Через несколько секунд откройте BROray, чтобы узнать результат.";
+            } else {
+                status.textContent = "Повторный запуск сейчас недоступен. Проверьте состояние операции.";
+            }
+        } catch (_) {
+            status.textContent = "Связь со службой прервалась. Проверьте состояние ещё раз.";
+        } finally {
+            setBusy(false);
+        }
+    });
     startButton.addEventListener("click", start);
     refresh();
 }());

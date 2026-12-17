@@ -17,6 +17,7 @@ import (
 	"github.com/BROadmin/broray/internal/compat"
 	"github.com/BROadmin/broray/internal/control"
 	"github.com/BROadmin/broray/internal/keenetic"
+	"github.com/BROadmin/broray/internal/platform"
 	"github.com/BROadmin/broray/internal/web"
 	"github.com/BROadmin/broray/modules/reserve"
 )
@@ -38,6 +39,7 @@ func startupRecoveryConsole(ctx context.Context, a *app.App, d *compat.Deps, del
 	}
 	a.Xray.RecordBootDecision("skipped", "recovery_required")
 	var admission sync.Mutex
+	retryNow := make(chan struct{}, 1)
 	var restarting bool
 	var lastRequest time.Time
 	var tick <-chan time.Time
@@ -51,6 +53,10 @@ func startupRecoveryConsole(ctx context.Context, a *app.App, d *compat.Deps, del
 		next := "Сохраните диагностический отчёт. Требуется штатное восстановление исходной транзакции; удаление блокировки не подтверждает откат."
 		if len(attempt) > 0 {
 			switch {
+			case errors.Is(attempt[0], platform.ErrLocked):
+				next = "Другая операция ещё удерживает доступ. Дождитесь её завершения."
+			case errors.Is(attempt[0], compat.ErrOwnerCheckpoint):
+				next = "Не удалось подтвердить копию записи о прерванной операции. Исходные данные сохранены. Скачайте диагностический отчёт."
 			case errors.Is(attempt[0], reserve.ErrProbeWorkspaceUnconfirmed):
 				next = "Не удалось подтвердить остановку проверки сервера. Сохраните отчёт. Если проверка зависла, перезагрузите роутер для повторного автоматического восстановления."
 			case errors.Is(attempt[0], compat.ErrSourceSyncRecoveryPending):
@@ -65,9 +71,27 @@ func startupRecoveryConsole(ctx context.Context, a *app.App, d *compat.Deps, del
 		}
 		return map[string]any{"recoveryRequired": true, "managementReady": true, "runtimeReady": false,
 			"reason": reason, "globalOperation": d.Lock.JSON(), "version": app.Version,
-			"nextStep": next}
+			"nextStep": next, "canRetry": delay > 0}
 	}
 	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/recovery/retry.cgi" {
+			if r.Method != http.MethodPost || r.Header.Get("X-BROray-Request") != "operations" || !compat.OriginAllowed(r) {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+			admission.Lock()
+			defer admission.Unlock()
+			if delay <= 0 || restarting || time.Since(lastRequest) < 3*time.Minute || d.Lock.ExternalBusy() {
+				w.WriteHeader(http.StatusConflict)
+				return
+			}
+			restarting = true
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusAccepted)
+			_ = json.NewEncoder(w).Encode(map[string]bool{"accepted": true})
+			retryNow <- struct{}{}
+			return
+		}
 		if r.URL.Path == "/api/operations/recovery-start.cgi" && r.Method == http.MethodPost {
 			// Do not race an admitted manual repair while its worker is starting.
 			admission.Lock()
@@ -193,6 +217,9 @@ waiting:
 		case <-stop:
 			break waiting
 		case <-sig:
+			break waiting
+		case <-retryNow:
+			retry = true
 			break waiting
 		case <-tick:
 			if !admission.TryLock() {

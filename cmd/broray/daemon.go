@@ -135,6 +135,14 @@ func daemonAttempt(root platform.Root, lock *platform.Lock, delay time.Duration)
 			return startupRecoveryConsole(ctx, a, deps, delay, "UPDATE_MAINTENANCE_RECOVERY_REQUIRED")
 		}
 	}
+	if maintenance == nil && (updateJournal == nil || updateJournal.Terminal()) {
+		if restored, checkpointErr := deps.Lock.RestoreOwnerCheckpoint(root, lock); checkpointErr != nil {
+			logger.Printf("operation checkpoint unavailable: %v", checkpointErr)
+			return startupRecoveryConsole(ctx, a, deps, delay, "OWNER_CHECKPOINT_UNCONFIRMED", checkpointErr)
+		} else if restored {
+			logger.Print("operation record restored, verifying transaction before startup")
+		}
+	}
 	// Restore an interrupted reserve decision before any area's background
 	// work can start a child or reconcile the interface against partial state.
 	pendingReserve, pendingProfile, reserveErr := reserve.PendingTransactions(ctx, root)

@@ -22,6 +22,14 @@ import (
 )
 
 func TestReservePowerLossBeforeJournalRestartsDaemon(t *testing.T) {
+	runPowerLossStartup(t, false)
+}
+
+func TestOwnerGenerationStartup(t *testing.T) {
+	runPowerLossStartup(t, true)
+}
+
+func runPowerLossStartup(t *testing.T, torn bool) {
 	core := os.Getenv("BRORAY_XRAY_BIN")
 	if core == "" {
 		t.Skip("requires the pinned Xray fixture")
@@ -84,6 +92,11 @@ func TestReservePowerLossBeforeJournalRestartsDaemon(t *testing.T) {
 	}
 	// A power cut releases kernel leases and listeners and leaves the disk state.
 	guard.Release()
+	if torn {
+		if err := os.Truncate(path, 1); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	cmd := exec.Command(os.Args[0], "-test.run=^TestAvailabilityDaemonHelper$")
 	cmd.Env = append(os.Environ(), "BRORAY_AVAILABILITY_CHILD=1", "BRORAY_AVAILABILITY_ROOT="+root.Dir,
@@ -129,6 +142,15 @@ func TestReservePowerLossBeforeJournalRestartsDaemon(t *testing.T) {
 	}
 	if _, err := os.Lstat(path); !os.IsNotExist(err) {
 		t.Fatal("interrupted reserve owner was not released", err)
+	}
+	if torn {
+		files, err := filepath.Glob(filepath.Join(root.Run(), "owner-damaged-*"))
+		if err != nil || len(files) != 1 {
+			t.Fatal("missing recovery evidence")
+		}
+		if b, err := os.ReadFile(files[0]); err != nil || string(b) != "{" {
+			t.Fatal("damaged bytes lost")
+		}
 	}
 	for path, want := range map[string][]byte{root.XrayConfig(): xrayConfig, active: []byte("previous\n")} {
 		if got, err := os.ReadFile(path); err != nil || !bytes.Equal(got, want) {
