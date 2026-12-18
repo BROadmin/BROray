@@ -32,7 +32,7 @@
 <main class="content" id="content">
 <style>.content [id]{scroll-margin-top:6rem}@media(max-width:760px){.content [id]{scroll-margin-top:13rem}}</style>
 <section class="page-hero"><div><p class="eyebrow">BROray · 3.5.13 · Stable</p><h1>WebUI BROray</h1><p class="lead">Что показывает каждый экран и где выполнить нужное действие.</p></div></section>
-<p><a href="/broray/releases/#release-3-5-13">Что нового в 3.5.13</a> · <a href="/broray/start/">Установка</a> · <a href="/broray/update/">Обновление</a> · <a href="https://github.com/BROadmin/BROray/releases/tag/v3.5.13-r10">Релиз на GitHub</a></p>
+<p><a href="/broray/releases/#release-3-5-13">Что нового в 3.5.13</a> · <a href="/broray/start/">Установка</a> · <a href="/broray/update/">Обновление</a> · <a href="https://github.com/BROadmin/BROray/releases/tag/v3.5.13-r11">Релиз на GitHub</a></p>
 <nav aria-label="На этой странице"><div class="link-list">
 <a href="#login">Вход и навигация</a>
 <a href="#home">Главная</a>
@@ -206,7 +206,7 @@
 
 <h3 id="maintenance-354">Обслуживание ядра</h3>
 
-<p>Можно установить совместимую официальную версию ядра или переустановить текущую. Проверьте архитектуру роутера и отметку совместимости. Для предварительной версии или понижения версии интерфейс выводит отдельное подтверждение. При нехватке места интерфейс может предложить установку с временной копией в RAM. Удаление Xray оставляет настройки BROray, но VPN требует повторной установки ядра. <a href="https://docs.brovibe.cloud/broray/maintenance/#xray-maintenance">Обслуживание Xray по шагам</a>.</p>
+<p>Можно установить совместимую официальную версию ядра или переустановить текущую. Проверьте архитектуру роутера и отметку совместимости. Для предварительной версии или понижения версии интерфейс выводит отдельное подтверждение. В r11 BROray сам выбирает способ замены ядра. BROray загружает архив Xray в RAM. Если на накопителе хватает места, прежнее ядро остаётся там до проверки нового. При нехватке места BROray готовит новое ядро в RAM и сохраняет на накопителе сжатую копию прежнего ядра для отката. Если создать и проверить копию не удаётся, замена не начинается. Удаление Xray оставляет настройки BROray, но VPN требует повторной установки ядра. <a href="https://docs.brovibe.cloud/broray/maintenance/#xray-maintenance">Обслуживание Xray по шагам</a>.</p>
 
 <h2 id="operations">BROray</h2>
 
