@@ -8,21 +8,21 @@ function harness(accept=true,diagnostics){
  const document={getElementById(id){if(!nodes.has(id))nodes.set(id,element());return nodes.get(id)},createElement:element};
  const window={setInterval(){},setTimeout(){return 1},clearTimeout(){},BROrayUI:{apiRequest:async(url,opt)=>{calls.push({url,body:opt.body});if(url.endsWith('/diagnostics.cgi'))return {data:diagnostics};if(url.includes('operation-status'))return {data:{operationRunning:false}};if(url.includes('status.cgi'))return {data:{installed:true,version:'26.11.9',configExists:true,configValid:true}};return {success:true,data:{accepted:true,operationId:'fixture-op'}}},toast(){}},BROrayDialogs:{confirm:async d=>{dialogs.push(d);return accept}}};
  let source=fs.readFileSync(path.join(__dirname,'../../webui/static/assets/js/xray.js'),'utf8');
- source=source.replace('    bindEvents();\n    initialize();',`    bindEvents(); window.fixture={renderStatus,installRelease,applyControlState,spaceReady,releaseWarnings,setState:function(s,u,rows){latestStatus=s;Object.assign(latestUpdate,u);releaseCatalog=rows;catalogCurrentVersion=s.version||"";selectedTag=rows[0].tagName;}};`);
+ source=source.replace('    bindEvents();\n    initialize();',`    bindEvents(); window.fixture={renderStatus,installRelease,applyControlState,spaceReady,storagePlan,renderStoragePlan,releaseWarnings,setState:function(s,u,rows){latestStatus=s;Object.assign(latestUpdate,u);releaseCatalog=rows;catalogCurrentVersion=s.version||"";selectedTag=rows[0].tagName;}};`);
  vm.runInNewContext(source,{window,document,setTimeout(){return 1},clearTimeout(){},console});
  const row={tagName:'v26.11.9',version:'26.11.9',available:true,installed:true,archiveSha256:'a'.repeat(64),prerelease:false,asset:{size:10},compatibility:{status:'compatible'}};
  window.fixture.setState({installed:true,version:'26.11.9',configExists:true,configValid:true},{checked:true,storageOk:true,reinstallAllowed:true,ramVerified:true,freeBytes:1e9,requiredBytes:1,lowSpaceAllowed:true,lowSpaceRequiredBytes:1,optFreeBytes:1e9,optRequiredBytes:1},[row]);
  return {api:window.fixture,row,nodes,calls,dialogs,document};
 }
-test('low-space confirmation describes volatile rollback before sending consent',async()=>{
- const h=harness(false);h.document.getElementById('xray-low-space').checked=true;
+test('R11 confirmation keeps rollback on disk',async()=>{
+ const h=harness(false);
  h.api.installRelease(h.row,h.document.getElementById('xray-update-install'));await tick();
- assert.equal(h.dialogs.length,1);assert.match(h.dialogs[0].message,/питани/);assert.match(h.dialogs[0].message,/RAM/);assert.equal(h.calls.length,0);
+ assert.equal(h.dialogs.length,1);assert.match(h.dialogs[0].message,/отката останется на накопителе/);assert.match(h.dialogs[0].message,/RAM/);assert.equal(h.calls.length,0);
 });
-test('low-space request contains explicit consent and is sent once',async()=>{
- const h=harness();h.document.getElementById('xray-low-space').checked=true;
+test('R11 automatic request is sent once without a storage override',async()=>{
+ const h=harness();
  h.api.installRelease(h.row,h.document.getElementById('xray-update-install'));await tick();
- const sent=h.calls.filter(x=>x.url.endsWith('/install.cgi'));assert.equal(sent.length,1);assert.equal(sent[0].body.allowLowSpace,true);
+ const sent=h.calls.filter(x=>x.url.endsWith('/install.cgi'));assert.equal(sent.length,1);assert.equal(sent[0].body.allowLowSpace,undefined);
 });
 test('core removal has its own confirmation and preserves-data explanation',async()=>{
  const h=harness(false);const button=h.document.getElementById('xray-uninstall');
@@ -71,4 +71,21 @@ test('Xray diagnostics omits the device trial from the cards and totals', async 
   ['SOCKS', 'Свободное место /opt', 'Проверка конфигурации']);
  assert.equal(h.document.getElementById('diagnostics-summary').textContent,
   'Успешно: 1 · Предупреждения: 1 · Ошибки: 1');
+});
+
+test('R11 automatic preparation, refusal and ordinary disk plan',()=>{
+ const h=harness(),mb=1048576;
+ const state={installed:true,version:h.row.version,binarySizeBytes:40*mb};
+ h.row.asset.size=10*mb;
+ h.api.setState(state,{freeBytes:100*mb,optFreeBytes:25*mb},[h.row]);
+ assert.equal(h.api.storagePlan(h.row),'ram-staging');
+ h.api.renderStoragePlan();
+ assert.match(h.document.getElementById('xray-storage-plan').textContent,/Сжатая копия/);
+ h.api.setState(state,{freeBytes:65*mb},[h.row]);
+ assert.equal(h.api.spaceReady(h.row),false);
+ h.api.renderStoragePlan();
+ assert.match(h.document.getElementById('update-message').textContent,/Безопасную очистку/);
+ h.api.setState(state,{optFreeBytes:60*mb},[h.row]);
+ assert.equal(h.api.storagePlan(h.row),'normal');
+ assert.equal(h.nodes.has('xray-low-space'),false);
 });

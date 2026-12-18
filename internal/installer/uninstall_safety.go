@@ -101,7 +101,10 @@ func checkOwnedUninstallInit(root platform.Root) error {
 // Installation and journal recovery must accept the same exact legacy bytes.
 // A header or partial signature does not establish ownership.
 func isOwnedInitTemplate(root platform.Root, b []byte) bool {
-	if string(b) == renderInitScript(root) {
+	current := renderInitScript(root)
+	// Preserve exact ownership of the pre-r11 template during upgrade/rollback.
+	previous := strings.Replace(current, `  case "$(journal_field state)" in switching|rolling-back) ;; *) return 1 ;; esac`, `  [ "$(journal_field state)" = switching ] || return 1`, 1)
+	if string(b) == current || string(b) == previous {
 		return true
 	}
 	for _, template := range []string{dev5InitScriptTemplate, dev7InitScriptTemplate} {

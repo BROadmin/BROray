@@ -455,7 +455,7 @@
                 return;
             }
             cleanupSuggested = cleanupSuggested || report.status === "insufficient";
-            row.textContent = item[2] + " · " + report.filesystems.map(function (fs) {
+            row.textContent = item[2] + (report.storageMode === "ram" ? " · Установщик в RAM · " : report.storageMode === "disk" && report.status === "available" ? " · Установщик на накопителе · " : " · ") + report.filesystems.map(function (fs) {
                 return fs.paths.join(" и ") + " · свободно " + formatBytes(fs.freeBytes)
                     + ", требуется " + formatBytes(fs.requiredBytes)
                     + (fs.shortfallBytes > 0 ? ", не хватает " + formatBytes(fs.shortfallBytes) : "");

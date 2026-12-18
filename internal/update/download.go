@@ -25,6 +25,27 @@ import (
 // the regular member a.Entry is extracted, so absolute paths, ".." and
 // links inside the archive have no effect.
 func (f *Fetcher) Download(ctx context.Context, a Artifact, manifestURL, dir string, progress func(done, total int64)) (string, error) {
+	return f.download(ctx, a, manifestURL, dir, false, progress)
+}
+
+func checkRAM(dir string, needed int64) error {
+	free, err := platform.ExecutableRAM(dir)
+	if err != nil || free-platform.RAMReserve < needed {
+		return fail(ErrSpaceRequired, err, "Недостаточно RAM для безопасной установки BROray. Рабочая версия сохранена.")
+	}
+	return nil
+}
+
+func (f *Fetcher) download(ctx context.Context, a Artifact, manifestURL, dir string, ram bool, progress func(done, total int64)) (string, error) {
+	if ram {
+		need := a.Size
+		if a.Format == "tar.gz" {
+			need += a.UnpackedSize
+		}
+		if err := checkRAM(dir, need); err != nil {
+			return "", err
+		}
+	}
 	u, err := resolve(manifestURL, a.URL)
 	if err != nil {
 		return "", fail(ErrArtifactInvalid, err, "Адрес установщика в манифесте недопустим.")
@@ -64,6 +85,11 @@ func (f *Fetcher) Download(ctx context.Context, a Artifact, manifestURL, dir str
 	}
 	bin := filepath.Join(dir, "broray")
 	if a.Format == "tar.gz" {
+		if ram {
+			if err := checkRAM(dir, a.UnpackedSize); err != nil {
+				return "", err
+			}
+		}
 		if err := extractEntry(part, a.Entry, a.UnpackedSize, bin); err != nil {
 			return "", fail(ErrArtifactInvalid, err, "Архив установщика повреждён или не содержит %s.", a.Entry)
 		}
@@ -151,6 +177,7 @@ type SpaceFilesystem struct {
 }
 
 type SpaceReport struct {
+	StorageMode string            `json:"storageMode,omitempty"`
 	Status      string            `json:"status"`
 	Filesystems []SpaceFilesystem `json:"filesystems,omitempty"`
 }
@@ -161,6 +188,10 @@ type spaceRequest struct {
 }
 
 func artifactSpaceFilesystems(root platform.Root, art Artifact, version string, reinstall bool) ([]SpaceFilesystem, error) {
+	return planFilesystems(root, art, version, reinstall, false)
+}
+
+func planFilesystems(root platform.Root, art Artifact, version string, reinstall, ram bool) ([]SpaceFilesystem, error) {
 	root.Dir = filepath.Clean(root.Dir)
 	stagingDir := root.Versions()
 	if reinstall {
@@ -191,12 +222,44 @@ func artifactSpaceFilesystems(root platform.Root, art Artifact, version string, 
 	}
 	// The verified archive is removed before the installer stages the second
 	// copy. The previous binary already occupies space at the start.
-	return spaceFilesystems([]spaceRequest{
-		working,
+	requests := []spaceRequest{
 		{dir: destination, files: [2][]uint64{nil, {installed}}},
-		{dir: root.Dir}, // control files and journal
-		{dir: state},
-	})
+		{dir: root.Dir}, {dir: state},
+	}
+	if !ram {
+		return spaceFilesystems(append([]spaceRequest{working}, requests...))
+	}
+	disks, err := spaceFilesystems(requests)
+	if err != nil {
+		return nil, err
+	}
+	available, err := platform.ExecutableRAM("/tmp")
+	if err != nil {
+		return nil, err
+	}
+	var tmp syscall.Stat_t
+	if err := syscall.Stat("/tmp", &tmp); err != nil {
+		return nil, err
+	}
+	for _, d := range disks {
+		var st syscall.Stat_t
+		if err := syscall.Stat(d.Paths[0], &st); err != nil {
+			return nil, err
+		}
+		if st.Dev == tmp.Dev {
+			return nil, fmt.Errorf("RAM and target share capacity")
+		}
+	}
+	working.dir = "/tmp"
+	mem, err := spaceFilesystems([]spaceRequest{working})
+	if err != nil {
+		return nil, err
+	}
+	// RAMAvailable already limits tmpfs to its quota and handles unbounded ramfs.
+	mem[0].FreeBytes = uint64(available)
+	mem[0].RequiredBytes += uint64(platform.RAMReserve) - SpaceMargin
+	mem[0].ShortfallBytes = max(mem[0].RequiredBytes, mem[0].FreeBytes) - mem[0].FreeBytes
+	return append(disks, mem[0]), nil
 }
 
 // Missing staging directories will be created on their nearest existing
@@ -223,7 +286,14 @@ func InspectArtifactSpace(root platform.Root, art Artifact, version string, rein
 	if err != nil {
 		return &SpaceReport{Status: "unknown"}
 	}
-	report := &SpaceReport{Status: "available", Filesystems: filesystems}
+	report := &SpaceReport{Status: "available", StorageMode: "disk", Filesystems: filesystems}
+	if requireSpace(filesystems, nil) != nil {
+		if alt, err := planFilesystems(root, art, version, reinstall, true); err == nil && requireSpace(alt, nil) == nil {
+			report.Filesystems = alt
+			report.StorageMode = "ram"
+			return report
+		}
+	}
 	for _, fs := range filesystems {
 		if fs.ShortfallBytes > 0 {
 			report.Status = "insufficient"

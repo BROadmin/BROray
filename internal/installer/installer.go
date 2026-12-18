@@ -94,11 +94,13 @@ func Preflight(root platform.Root, version string) (Report, error) {
 		}
 	}
 	var st syscall.Statfs_t
-	if err := syscall.Statfs(Opt, &st); err == nil {
+	if err := syscall.Statfs(Opt, &st); err != nil {
+		return rep, fmt.Errorf("INSTALL_SPACE_UNKNOWN: %w", err)
+	} else {
 		free := st.Bavail * uint64(st.Bsize)
 		rep.step("free space in /opt: %d MiB", free>>20)
 		if free < 60<<20 {
-			return rep, fmt.Errorf("INSTALL_SPACE_REQUIRED: %d MiB free in /opt, need 60 MiB (BROray + Xray + download)", free>>20)
+			return rep, fmt.Errorf("INSTALL_SPACE_REQUIRED: %d MiB free in /opt, need 60 MiB (BROray + Xray)", free>>20)
 		}
 	}
 	return rep, nil
@@ -207,7 +209,7 @@ select_recovery() {
   schema=$(sed -n 's/^  "schemaVersion": \([0-9]*\),$/\1/p' /proc/self/fd/4)
   [ "$schema" = 1 ] || return 1
   [ "$(journal_field mode)" = replace ] || return 1
-  [ "$(journal_field state)" = switching ] || return 1
+  case "$(journal_field state)" in switching|rolling-back) ;; *) return 1 ;; esac
   [ "$(journal_field from)" = "$version" ] || return 1
   [ "$(journal_field to)" = "$version" ] || return 1
   [ "$(journal_field previousTarget)" = "$slot" ] || return 1
@@ -358,6 +360,12 @@ func install(root platform.Root, version string, start, firstOnly bool) (Report,
 	if err := os.Rename(bin+".new", bin); err != nil {
 		return rep, err
 	}
+	// The boot link must never become durable before its executable.
+	for _, dir := range []string{verDir, root.Versions(), root.Dir} {
+		if err := platform.SyncDir(dir); err != nil {
+			return rep, err
+		}
+	}
 	rep.step("binary: %s", bin)
 	// current -> versions/<version> (atomic symlink swap)
 	tmpLink := root.Current() + ".new"
@@ -367,7 +375,9 @@ func install(root platform.Root, version string, start, firstOnly bool) (Report,
 	if err := os.Rename(tmpLink, root.Current()); err != nil {
 		return rep, err
 	}
-	_ = platform.SyncDir(root.Dir)
+	if err := platform.SyncDir(root.Dir); err != nil {
+		return rep, err
+	}
 	rep.step("current -> versions/%s", version)
 	if err := os.MkdirAll(filepath.Dir(BinLink()), 0o755); err != nil {
 		return rep, err

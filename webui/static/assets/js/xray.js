@@ -198,8 +198,6 @@
         latestUpdate.requiredBytes = Number(data.temporaryStorage && data.temporaryStorage.requiredBytes || 0);
         latestUpdate.freeBytes = Number(data.temporaryStorage && data.temporaryStorage.freeBytes || 0);
         latestUpdate.shortfallBytes = Number(data.temporaryStorage && data.temporaryStorage.shortfallBytes || 0);
-        latestUpdate.lowSpaceAllowed = Boolean(data.temporaryStorage && data.temporaryStorage.lowSpaceAllowed);
-        latestUpdate.lowSpaceRequiredBytes = Number(data.temporaryStorage && data.temporaryStorage.lowSpaceRequiredBytes || 0);
         latestUpdate.ramVerified = Boolean(data.temporaryStorage && data.temporaryStorage.verified);
         latestUpdate.memoryReserve = Number(data.temporaryStorage && data.temporaryStorage.reserveBytes || 33554432);
 
@@ -257,33 +255,34 @@
             versionMatches);
     }
 
-    function spaceReady(row) {
-        var archive = Number(row.asset && row.asset.size || 0);
+    function storagePlan(row) {
+        var archive = Number(row && row.asset && row.asset.size || 0);
         var current = Number(latestStatus && latestStatus.binarySizeBytes || 0);
         var reserve = Number(latestUpdate.memoryReserve || 33554432);
-        if (!latestUpdate.checked || latestUpdate.ramVerified !== true) return false;
-        if (byId("xray-low-space").checked) {
-            return latestUpdate.optFreeBytes >= 8388608 && latestUpdate.freeBytes >= archive + current + reserve;
-        }
-        return latestUpdate.freeBytes >= archive + reserve && latestUpdate.optFreeBytes >= Math.max(current, archive) + 8388608;
+        if (!latestUpdate.checked || !latestUpdate.ramVerified || !(archive > 0) ||
+            !(latestUpdate.freeBytes >= archive + reserve)) return "";
+        if (latestUpdate.optFreeBytes >= Math.max(current, archive) + 8388608) return "normal";
+        if (current > 0 && latestUpdate.optFreeBytes > 8388608 &&
+            latestUpdate.freeBytes >= archive + current + reserve) return "ram-staging";
+        return "";
+    }
+
+    function spaceReady(row) {
+        return Boolean(storagePlan(row));
     }
 
     function renderStoragePlan() {
         var note = byId("xray-storage-plan");
-        if (!note) return;
-        var low = byId("xray-low-space").checked;
-        note.textContent = (latestUpdate.checked ? "/opt: свободно " + formatBytes(latestUpdate.optFreeBytes) + "; RAM: доступно " + formatBytes(latestUpdate.freeBytes) + ". " : "") +
-            (low ? "Копия старого ядра хранится в RAM. При отключении питания она пропадёт; может потребоваться повторная установка Xray. " :
-                "Архив загружается в RAM; старое ядро сохраняется в /opt до успешной проверки нового. ") +
-            "Точный размер нового ядра проверяется после загрузки архива, до изменения установленного Xray.";
-        if (latestUpdate.checked) {
-            var row = selectedRelease();
-            byId("update-message").textContent = latestUpdate.ramVerified !== true
-                ? "Не удалось подтвердить RAM-хранилище или доступную память. Установка не будет начата."
-                : row && spaceReady(row)
-                ? "Предварительная проверка ресурсов пройдена для выбранной версии. Точный размер ядра будет проверен после загрузки."
-                : "Для выбранной версии или режима недостаточно свободных ресурсов. Измените режим либо освободите место.";
-        }
+        if (!note || !latestUpdate.checked) return;
+        var plan = storagePlan(selectedRelease());
+        note.textContent = "Свободно в /opt " + formatBytes(latestUpdate.optFreeBytes) +
+            ", доступно RAM " + formatBytes(latestUpdate.freeBytes) + ". " +
+            (plan === "ram-staging" ? "Предварительный выбор — подготовка Xray в RAM. Сжатая копия для отката останется на накопителе."
+            : plan ? "Предварительный выбор — установка на накопителе. Архив загружается в RAM." : "");
+        byId("update-message").textContent = latestUpdate.ramVerified !== true
+            ? "Не удалось подтвердить доступную оперативную память. Установка приостановлена."
+            : plan ? "После загрузки BROray уточнит размер ядра и автоматически выберет безопасный способ установки."
+            : "Недостаточно места или RAM. Откройте «Безопасную очистку» на странице BROray и повторите проверку версий.";
     }
 
     function isDowngrade(row) {
@@ -393,17 +392,14 @@
         if (controlsLocked || catalogLoading || !installable(row)) return;
         var body = {tag: row.tagName, currentVersion: catalogCurrentVersion, archiveSha256: row.archiveSha256,
             allowUntested: compatibilityStatus(row) === "untested", allowPrerelease: row.prerelease === true,
-            allowDowngrade: isDowngrade(row), allowPartial: compatibilityStatus(row) === "incompatible",
-            allowLowSpace: byId("xray-low-space").checked === true};
+            allowDowngrade: isDowngrade(row), allowPartial: compatibilityStatus(row) === "incompatible"};
         runAction("install.cgi", button, {
             body: body, busyLabel: "Запуск…", background: true, operation: "install",
             successMessage: "Установка выбранной версии запущена.",
             confirm: {title: (row.installed ? "Переустановить Xray " : "Установить Xray ") + row.version + "?",
-                message: releaseWarnings(row) + (body.allowLowSpace
-                    ? " Архив проверяется до остановки VPN. Старая копия Xray будет сохранена в RAM, затем удалена из /opt. Проверка новой конфигурации выполняется после освобождения места. При ошибке будет попытка отката. При отключении питания копия в RAM пропадёт: может потребоваться повторная установка ядра."
-                    : " Архив и действующая конфигурация будут проверены. Соединение кратковременно прервётся, если Xray запущен. Старое ядро сохраняется в /opt до успешной проверки нового; при ошибке выполняется откат."),
+                message: releaseWarnings(row) + " BROray автоматически выберет накопитель или RAM для подготовки Xray. При замене копия для отката останется на накопителе до проверки нового ядра. Работающий VPN кратковременно прервётся.",
                 acceptLabel: body.allowDowngrade ? "Подтвердить понижение" : "Подтвердить установку",
-                danger: body.allowLowSpace || body.allowDowngrade || body.allowPrerelease || body.allowUntested || body.allowPartial}
+                danger: body.allowDowngrade || body.allowPrerelease || body.allowUntested || body.allowPartial}
         }).catch(function (error) { window.BROrayUI.toast(errorMessage(error), "error"); });
     }
 
@@ -439,7 +435,6 @@
         var update = byId("xray-update-install");
         var reinstall = byId("xray-reinstall");
         var uninstall = byId("xray-uninstall");
-        byId("xray-low-space").disabled = controlsLocked || catalogLoading;
         var configCheck = byId("xray-check-config");
         var updateCheck = byId("xray-update-check");
         var diagnostics = byId("xray-diagnostics");
@@ -809,7 +804,6 @@
     }
 
     function bindEvents() {
-        byId("xray-low-space").addEventListener("change", function () { renderStoragePlan(); applyControlState(); });
         byId("xray-uninstall").addEventListener("click", function (event) {
             if (controlsLocked || !latestStatus || !latestStatus.installed || !latestStatus.version) return;
             runAction("uninstall.cgi", event.currentTarget, {

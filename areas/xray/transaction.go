@@ -84,8 +84,12 @@ func copyCore(source, dest, want string) error {
 	return nil
 }
 
-func (s *service) prepareCore(ctx context.Context, inst *mxray.Installer, archive *mxray.Archive, tag string) (string, string, error) {
-	candidate, version, err := inst.ExtractArchive(ctx, archive)
+func (s *service) prepareCore(ctx context.Context, inst *mxray.Installer, archive *mxray.Archive, tag string, ram bool) (string, string, error) {
+	extract := inst.ExtractArchive
+	if ram {
+		extract = inst.ExtractTemporary
+	}
+	candidate, version, err := extract(ctx, archive)
 	if err != nil {
 		return "", "", err
 	}
@@ -102,12 +106,12 @@ func (s *service) prepareCore(ctx context.Context, inst *mxray.Installer, archiv
 	return candidate, version, nil
 }
 
-func (s *service) installStaged(ctx context.Context, op *compat.Operation, log *jobLog, mode string, req installRequest, inst *mxray.Installer, archive *mxray.Archive, tag, previous string, oldSize int64) (result map[string]any, resultErr error) {
+func (s *service) installStaged(ctx context.Context, op *compat.Operation, log *jobLog, mode string, inst *mxray.Installer, archive *mxray.Archive, tag, previous string, oldSize int64) (result map[string]any, resultErr error) {
 	before, err := s.readMaintenance()
 	if err != nil {
 		return nil, jerr("Повреждён журнал обслуживания Xray; установка не начата.")
 	}
-	if before.Status == "installing" || before.Status == "removing" {
+	if before.Status == "installing" || before.Status == "removing" || before.Mode == ramStaging && (before.Status == "interrupted" || before.Phase == "committed") {
 		return nil, jerr("Сначала завершите восстановление предыдущей операции Xray.")
 	}
 	bin := s.d.Root.XrayBinary()
@@ -128,15 +132,26 @@ func (s *service) installStaged(ctx context.Context, op *compat.Operation, log *
 	if err != nil {
 		return nil, jerr("Не удалось подтвердить доступную оперативную память для установки Xray.")
 	}
-	if err := checkStorage(resources, archive.BinarySize, oldSize, req.AllowLowSpace, false); err != nil {
+	if oldSize > 0 && previous == "" {
+		return nil, jerr("Не удалось определить версию установленного Xray.")
+	}
+	// Prefer the ordinary two-file swap. The client cannot force volatile rollback.
+	ram := oldSize > 0 && resources.FlashFree < archive.BinarySize+installReserve
+	if err := checkStorage(resources, archive.BinarySize, oldSize, ram, false); err != nil {
 		return nil, err
 	}
 	m := maintenanceState{Status: "installing", Mode: "normal", Phase: "staging", PreviousVersion: previous, PreviousStatus: before.Status, TargetVersion: strings.TrimPrefix(tag, "v"), BackupSHA256: coreSHA256(bin), StagingOwned: true, RecoveryOwned: true, WasRunning: s.d.App.Xray.Running()}
-	if req.AllowLowSpace {
-		m.Mode = "ram-rollback"
-		if oldSize > 0 {
-			m.BackupPath = filepath.Join(filepath.Dir(archive.Path), "rollback")
+	if oldSize > 0 && m.BackupSHA256 == "" {
+		return nil, errBackup
+	}
+	if ram {
+		m.Mode = ramStaging
+		m.BackupPath = rollbackName(bin)
+		m.BackupSize = oldSize
+		if _, err := os.Lstat(m.BackupPath); !os.IsNotExist(err) {
+			return nil, errBackup
 		}
+		log.printf("Подготовка Xray в RAM. Сжатая копия для отката останется на накопителе до подтверждения запуска.")
 	}
 	// The paths were absent under the operation fence. Record their ownership
 	// before writing even the first byte, including an explicit reinstall from removed.
@@ -148,34 +163,49 @@ func (s *service) installStaged(ctx context.Context, op *compat.Operation, log *
 		if switching {
 			return
 		}
-		if err := s.clearOwnedStaging(m); err != nil {
-			resultErr = err
-			return
+		// During RAM preparation this transaction has not created either
+		// reserved file on disk. Never remove an unexpected one.
+		if !ram {
+			if err := s.clearOwnedStaging(m); err != nil {
+				resultErr = err
+				return
+			}
 		}
-		if m.BackupPath != "" {
-			_ = os.Remove(m.BackupPath)
+		if ram {
+			if err := s.retireCompressed(m); err != nil {
+				resultErr = err
+				return
+			}
 		}
 		if err := s.writeMaintenance(before); err != nil {
 			resultErr = jerr("Не удалось завершить подготовку Xray. Сохранён журнал восстановления.")
 		}
 	}()
-	candidate := ""
-	version := m.TargetVersion
-	if !req.AllowLowSpace {
-		candidate, version, err = s.prepareCore(ctx, inst, archive, tag)
-		if err != nil {
-			return nil, err
+	candidate, version, err := s.prepareCore(ctx, inst, archive, tag, ram)
+	if err != nil {
+		return nil, err
+	}
+	if ram {
+		defer os.Remove(filepath.Dir(candidate))
+	}
+	defer os.Remove(candidate)
+	hash := coreSHA256(candidate)
+	if hash == "" {
+		return nil, jerr("Не удалось проверить файл Xray.")
+	}
+	if ram {
+		// Releasing the verified ZIP reduces peak RAM before compression.
+		_ = archive.Close()
+		resources, err = s.storageResources()
+		if err != nil || resources.RAMFree < mxray.MemoryReserve {
+			return nil, errBackup
 		}
-		defer os.Remove(candidate)
-		m.CandidateSHA256 = coreSHA256(candidate)
+		budget := resources.FlashFree - installReserve - maxInt(0, archive.BinarySize-oldSize)
+		if err = saveCompressed(bin, m, budget); err != nil {
+			return nil, jerr("Не удалось сохранить копию Xray для отката. Проверьте свободное место через «Безопасную очистку». Ядро сохранено.")
+		}
 	} else {
-		m.Mode = "ram-rollback"
-		if oldSize > 0 {
-			m.BackupPath = filepath.Join(filepath.Dir(archive.Path), "rollback")
-			if err := copyCore(bin, m.BackupPath, m.BackupSHA256); err != nil {
-				return nil, jerr("Не удалось создать проверенную копию Xray в RAM. Ядро сохранено.")
-			}
-		}
+		m.CandidateSHA256 = hash
 	}
 	// lifeMu protects the process throughout the destructive window. The global
 	// operation fence also prevents activation/config changes while downloading.
@@ -186,29 +216,20 @@ func (s *service) installStaged(ctx context.Context, op *compat.Operation, log *
 	resources, err = s.storageResources()
 	checkErr := err
 	if checkErr == nil {
-		if req.AllowLowSpace {
+		if ram {
 			checkErr = checkStorage(resources, archive.BinarySize, oldSize, true, true)
 		} else if resources.FlashFree < installReserve || resources.RAMFree < mxray.MemoryReserve {
 			checkErr = errors.New("Недостаточно свободного места или RAM перед заменой. Рабочее ядро сохранено.")
 		}
 	}
 	if checkErr != nil {
-		if m.BackupPath != "" {
-			_ = os.Remove(m.BackupPath)
-		}
 		return nil, jerr(checkErr.Error())
 	}
 	m.WasRunning = s.d.App.Xray.Running()
 	if err := ctx.Err(); err != nil {
-		if m.BackupPath != "" {
-			_ = os.Remove(m.BackupPath)
-		}
 		return nil, err
 	}
 	if err := s.writeMaintenance(m); err != nil {
-		if m.BackupPath != "" {
-			_ = os.Remove(m.BackupPath)
-		}
 		return nil, jerr("Не удалось сохранить журнал установки Xray. Ядро сохранено.")
 	}
 	switching = true
@@ -227,12 +248,10 @@ func (s *service) installStaged(ctx context.Context, op *compat.Operation, log *
 		return map[string]any{"success": false, "rolledBack": true, "rollbackSuccess": restored, "error": message}, jerr(message)
 	}
 	if err := s.d.App.Xray.StopFor(ctx, mxray.StopCoreChange); err != nil || !s.waitStopped(ctx) {
-		if s.writeMaintenance(before) == nil && m.BackupPath != "" {
-			_ = os.Remove(m.BackupPath)
-		}
+		switching = false
 		return nil, jerr("Не удалось остановить Xray перед заменой. Файл ядра сохранён.")
 	}
-	if req.AllowLowSpace {
+	if ram {
 		resources, err = s.storageResources()
 		if err != nil {
 			return fail("Не удалось повторно проверить RAM.")
@@ -240,6 +259,9 @@ func (s *service) installStaged(ctx context.Context, op *compat.Operation, log *
 		if err := checkStorage(resources, archive.BinarySize, oldSize, true, true); err != nil {
 			return fail(err.Error())
 		}
+	}
+	if ram && unpackBackup(bin, m, io.Discard) != nil {
+		return fail("Не удалось подтвердить копию Xray для отката.")
 	}
 	m.Phase = "switching"
 	if err := s.writeMaintenance(m); err != nil {
@@ -249,7 +271,7 @@ func (s *service) installStaged(ctx context.Context, op *compat.Operation, log *
 		if st, ok := coreFileInfo(bin); !ok || st.Size() != oldSize || coreSHA256(bin) != m.BackupSHA256 {
 			return fail("Исходный Xray изменился перед заменой.")
 		}
-		if req.AllowLowSpace {
+		if ram {
 			err = os.Remove(bin)
 		} else {
 			err = os.Rename(bin, bin+".old")
@@ -261,13 +283,14 @@ func (s *service) installStaged(ctx context.Context, op *compat.Operation, log *
 			return fail("Не удалось подтвердить запись каталога Xray.")
 		}
 	}
-	if req.AllowLowSpace {
-		candidate, version, err = s.prepareCore(ctx, inst, archive, tag)
-		if err != nil {
-			return fail("Не удалось распаковать и проверить выбранный Xray: " + err.Error())
+	if ram {
+		staged := bin + ".new"
+		if err := copyCore(candidate, staged, hash); err != nil {
+			return fail("Не удалось записать проверенное ядро Xray.")
 		}
-		defer os.Remove(candidate)
-		m.CandidateSHA256 = coreSHA256(candidate)
+		_ = os.Remove(candidate)
+		candidate = staged
+		m.CandidateSHA256 = hash
 		if err := s.writeMaintenance(m); err != nil {
 			return fail("Не удалось сохранить результат проверки Xray.")
 		}
@@ -288,15 +311,12 @@ func (s *service) installStaged(ctx context.Context, op *compat.Operation, log *
 			return fail("Новый Xray не запустился.")
 		}
 	}
-	if err := s.writeMaintenance(maintenanceState{Status: "ready", PreviousVersion: version, TargetVersion: version}); err != nil {
+	if err := s.finishMaintenance(m, maintenanceState{Status: "ready", PreviousVersion: version, TargetVersion: version}); err != nil {
 		return fail("Не удалось зафиксировать успешную установку Xray.")
 	}
 	if m.Mode == "normal" {
 		_ = os.Remove(bin + ".old")
 		_ = platform.SyncDir(s.d.Root.Runtime())
-	} else if m.BackupPath != "" {
-		_ = os.Remove(m.BackupPath)
-		_ = os.Remove(filepath.Dir(m.BackupPath))
 	}
 	if m.WasRunning {
 		s.recordDeviceTrial(version, coreSHA256(bin), mode)
@@ -321,6 +341,22 @@ func safeRAMBackup(path string) bool {
 
 func (s *service) restoreMaintenance(ctx context.Context, m maintenanceState) error {
 	bin := s.d.Root.XrayBinary()
+	if m.Mode == ramStaging {
+		if !validRollback(bin, m) || !m.RecoveryOwned || !m.StagingOwned || m.PreviousVersion == "" || m.BackupSize <= 0 || m.BackupSize > mxray.BinaryLimit || len(m.BackupSHA256) != 64 || (m.Phase != "switching" && m.Phase != "staging") {
+			return errBackup
+		}
+		if m.Phase == "staging" && (exists(bin+".new") || exists(bin+".recover")) {
+			return errBackup
+		}
+		if coreSHA256(bin) != m.BackupSHA256 {
+			if m.Phase != "switching" || unpackBackup(bin, m, io.Discard) != nil {
+				return errBackup
+			}
+			if _, err := os.Lstat(bin); !os.IsNotExist(err) && (err != nil || m.CandidateSHA256 == "" || coreSHA256(bin) != m.CandidateSHA256) {
+				return errBackup
+			}
+		}
+	}
 	if err := s.d.App.Xray.StopFor(ctx, mxray.StopCoreChange); err != nil || !s.waitStopped(ctx) {
 		return errors.New("XRAY_ROLLBACK_STOP_FAILED")
 	}
@@ -330,7 +366,11 @@ func (s *service) restoreMaintenance(ctx context.Context, m maintenanceState) er
 		return err
 	}
 	oldAlreadyPresent := m.BackupSHA256 != "" && coreSHA256(bin) == m.BackupSHA256
-	if !oldAlreadyPresent && m.PreviousVersion != "" {
+	if !oldAlreadyPresent && m.Mode == ramStaging {
+		if err := restoreCompressed(bin, m); err != nil {
+			return err
+		}
+	} else if !oldAlreadyPresent && m.PreviousVersion != "" {
 		backup := bin + ".old"
 		if m.Mode == "ram-rollback" {
 			backup = m.BackupPath
@@ -390,6 +430,11 @@ func (s *service) restoreMaintenance(ctx context.Context, m maintenanceState) er
 	if status == "" {
 		status = "ready"
 	}
+	if m.Mode == ramStaging {
+		if err := s.retireCompressed(m); err != nil {
+			return err
+		}
+	}
 	if err := s.writeMaintenance(maintenanceState{Status: status, PreviousVersion: m.PreviousVersion}); err != nil {
 		return err
 	}
@@ -425,6 +470,17 @@ func (s *service) clearOwnedStaging(m maintenanceState) error {
 func (s *service) recoverTransaction() bool {
 	m, err := s.readMaintenance()
 	if err != nil {
+		return true
+	}
+	if m.Mode == ramStaging && m.Status == "ready" && m.Phase == "committed" {
+		if m.CandidateSHA256 == "" || coreSHA256(s.d.Root.XrayBinary()) != m.CandidateSHA256 {
+			// A foreign file after commit must not be started or overwritten.
+			m.Status = "interrupted"
+			_ = s.writeMaintenance(m)
+			s.d.Log.Printf("xray: committed binary changed before cleanup")
+		} else if s.retireCompressed(m) == nil {
+			_ = s.writeMaintenance(maintenanceState{Status: "ready", PreviousVersion: m.TargetVersion, TargetVersion: m.TargetVersion})
+		}
 		return true
 	}
 	if m.Status != "installing" && m.Status != "interrupted" {

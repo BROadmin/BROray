@@ -48,6 +48,9 @@ func (s *service) recoverDownload() {
 	} else if !os.IsNotExist(err) {
 		return
 	}
+	if err := removeOwnedStage(filepath.Join(dir, "xray.new"), true, ""); err != nil {
+		return
+	}
 	_ = os.Remove(dir) // a RAM rollback may still exist here; never recursive
 	_ = os.Remove(s.downloadPath())
 }

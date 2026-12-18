@@ -56,8 +56,8 @@ func TestMaintenanceStorageBudgets(t *testing.T) {
 		{"low-exact", 8, 72, 40, 40, true, false, true},
 		{"low-ram-short", 8, 71, 40, 40, true, false, false},
 		{"low-copy-already-charged", 8, 32, 40, 40, true, true, true},
-		{"low-larger-target", 28, 72, 60, 40, true, false, true},
-		{"low-larger-short", 27, 72, 60, 40, true, false, false},
+		{"low-larger-target", 28, 92, 60, 40, true, false, true},
+		{"low-larger-short", 27, 92, 60, 40, true, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := checkStorage(storageResources{FlashFree: tc.flash << 20, RAMFree: tc.ram << 20}, tc.newSize<<20, tc.oldSize<<20, tc.low, tc.backup)
@@ -118,9 +118,22 @@ func TestMaintenanceSymlinkCoreRejected(t *testing.T) {
 	}
 }
 
-func TestMaintenanceLowSpaceStartupFailureRestoresRunning(t *testing.T) {
+func TestR11RAMFailedStartRestoresRunning(t *testing.T) {
 	h := newHarness(t, true)
 	bin := h.d.Root.XrayBinary()
+	f, err := os.OpenFile(bin, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.WriteString("\n#" + string(bytes.Repeat([]byte("a"), 1<<20))); err != nil {
+		t.Fatal(err)
+	}
+	if err = f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	h.s.resourceProbe = func() (storageResources, error) {
+		return storageResources{FlashFree: installReserve + 512*1024, RAMFree: 96 << 20}, nil
+	}
 	old := fileSHA256(bin)
 	if err := h.d.App.Xray.Start(context.Background()); err != nil {
 		t.Fatal(err)
@@ -131,10 +144,11 @@ func TestMaintenanceLowSpaceStartupFailureRestoresRunning(t *testing.T) {
 	z := zip.NewWriter(&b)
 	w, _ := z.Create("xray")
 	_, _ = w.Write([]byte("#!/bin/sh\ncase \"$1\" in\nversion) echo 'Xray 26.12.1';exit 0;;\nrun) if [ \"$2\" = '-test' ]; then echo 'Configuration OK.';exit 0;fi;exit 45;;\nesac\n"))
+	_, _ = w.Write(append([]byte("\n#"), bytes.Repeat([]byte("b"), 1<<20)...))
 	_ = z.Close()
 	archive := b.Bytes()
 	fakeGitHub(t, []fakeRel{{tag: "v26.12.1", published: "2026-12-01T00:00:00Z", archive: archive}})
-	body, _ := json.Marshal(map[string]any{"tag": "v26.12.1", "currentVersion": "26.10.31", "archiveSha256": fmt.Sprintf("%x", sha256.Sum256(archive)), "allowUntested": true, "allowPrerelease": false, "allowDowngrade": false, "allowLowSpace": true})
+	body, _ := json.Marshal(map[string]any{"tag": "v26.12.1", "currentVersion": "26.10.31", "archiveSha256": fmt.Sprintf("%x", sha256.Sum256(archive)), "allowUntested": true, "allowPrerelease": false, "allowDowngrade": false})
 	if r := h.call("POST", "/api/xray/install.cgi", string(body)); r.Status != 202 {
 		t.Fatal(r)
 	}
@@ -160,7 +174,7 @@ func TestMaintenanceCatalogShowsRAM(t *testing.T) {
 	}
 }
 
-func TestMaintenanceLowSpaceInstall(t *testing.T) {
+func TestR11LegacyConsentCannotForceRAM(t *testing.T) {
 	h := newHarness(t, true)
 	archive := zipWith(t, "26.12.1")
 	fakeGitHub(t, []fakeRel{{tag: "v26.12.1", published: "2026-12-01T00:00:00Z", archive: archive}})
@@ -173,8 +187,8 @@ func TestMaintenanceLowSpaceInstall(t *testing.T) {
 	if final["success"] != true {
 		t.Fatal(final)
 	}
-	if result := final["result"].(map[string]any); result["storageMode"] != "ram-rollback" {
-		t.Fatalf("confirmed mode not executed: %v", result)
+	if result := final["result"].(map[string]any); result["storageMode"] != "normal" {
+		t.Fatalf("legacy option changed the automatic plan: %v", result)
 	}
 	if h.d.App.Xray.Running() {
 		t.Fatal("previously stopped core was started")

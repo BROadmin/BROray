@@ -2,7 +2,6 @@ package xray
 
 import (
 	"archive/zip"
-	"bufio"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -11,13 +10,11 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strconv"
-	"strings"
 
-	"golang.org/x/sys/unix"
+	"github.com/BROadmin/broray/internal/platform"
 )
 
-const MemoryReserve = int64(32 << 20)
+const MemoryReserve = platform.RAMReserve
 const ArchiveLimit = int64(128 << 20)
 const BinaryLimit = int64(256 << 20)
 
@@ -43,56 +40,7 @@ func (a *Archive) Close() error {
 	return err
 }
 
-// RAMAvailable measures both the actual filesystem limit and currently
-// available memory. /tmp is not assumed to be a RAM filesystem by its name.
-func RAMAvailable(path string) (int64, error) {
-	var fs unix.Statfs_t
-	if err := unix.Statfs(path, &fs); err != nil {
-		return 0, err
-	}
-	if uint32(fs.Type) != uint32(unix.TMPFS_MAGIC) && uint32(fs.Type) != uint32(unix.RAMFS_MAGIC) {
-		return 0, errors.New("XRAY_RAM_FILESYSTEM_REQUIRED")
-	}
-	f, err := os.Open("/proc/meminfo")
-	if err != nil {
-		return 0, err
-	}
-	defer f.Close()
-	var available, free int64
-	var hasAvailable bool
-	scan := bufio.NewScanner(f)
-	for scan.Scan() {
-		fields := strings.Fields(scan.Text())
-		if len(fields) != 3 || fields[2] != "kB" {
-			continue
-		}
-		n, err := strconv.ParseInt(fields[1], 10, 64)
-		if err != nil || n < 0 || n > 1<<50 {
-			continue
-		}
-		switch fields[0] {
-		case "MemAvailable:":
-			available, hasAvailable = n*1024, true
-		case "MemFree:":
-			free = n * 1024
-		}
-	}
-	if err := scan.Err(); err != nil {
-		return 0, err
-	}
-	// Old kernels without MemAvailable: use free pages only, not an optimistic
-	// cache estimate that could include unreclaimable tmpfs pages.
-	if !hasAvailable {
-		available = free
-	}
-	if fs.Type == unix.TMPFS_MAGIC {
-		limit := uint64(fs.Bavail) * uint64(fs.Bsize)
-		if limit < uint64(available) {
-			available = int64(limit)
-		}
-	}
-	return available, nil
-}
+func RAMAvailable(path string) (int64, error) { return platform.RAMAvailable(path) }
 
 func selectedMember() string {
 	if runtime.GOARCH == "mips" || runtime.GOARCH == "mipsle" {
@@ -258,6 +206,23 @@ func validateCoreELF(h []byte) error {
 }
 
 func (i *Installer) ExtractArchive(ctx context.Context, a *Archive) (string, string, error) {
+	return i.extractAt(ctx, a, i.CandidatePath())
+}
+
+// ExtractTemporary checks the candidate while the working binary is still on disk.
+func (i *Installer) ExtractTemporary(ctx context.Context, a *Archive) (string, string, error) {
+	if a == nil || a.BinarySize <= 0 || a.BinarySize > BinaryLimit {
+		return "", "", errors.New("XRAY_ARCHIVE_INVALID")
+	}
+	dir := filepath.Dir(a.Path)
+	available, err := platform.ExecutableRAM(dir)
+	if err != nil || available-MemoryReserve < a.BinarySize {
+		return "", "", errors.New("XRAY_RAM_INSUFFICIENT")
+	}
+	return i.extractAt(ctx, a, filepath.Join(dir, "xray.new"))
+}
+
+func (i *Installer) extractAt(ctx context.Context, a *Archive, path string) (string, string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", "", err
 	}
@@ -268,7 +233,6 @@ func (i *Installer) ExtractArchive(ctx context.Context, a *Archive) (string, str
 		return "", "", err
 	}
 	i.report("extract", 0, a.BinarySize)
-	path := i.CandidatePath()
 	if err := extractMember(a.Path, a.Member, path); err != nil {
 		return "", "", err
 	}

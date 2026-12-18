@@ -242,7 +242,14 @@ func Apply(o ApplyOptions) (res ApplyResult) {
 			return failed(JFailed, errors.Join(err, cleanupStaged(o.Root, j)))
 		}
 	}
-	_ = platform.SyncDir(verDir)
+	if err := platform.SyncDir(verDir); err != nil {
+		return failed(JFailed, errors.Join(err, cleanupStaged(o.Root, j)))
+	}
+	if j.CreatedDir {
+		if err := platform.SyncDir(o.Root.Versions()); err != nil {
+			return failed(JFailed, errors.Join(err, cleanupStaged(o.Root, j)))
+		}
+	}
 	if err := j.set(o.Root, JPrepared); err != nil {
 		return failed(JFailed, errors.Join(err, cleanupStaged(o.Root, j)))
 	}
@@ -754,6 +761,9 @@ func switchForward(root platform.Root, j *Journal) error {
 		}
 		dir := filepath.Join(root.Versions(), j.To)
 		if err := os.Rename(filepath.Join(dir, "broray"), filepath.Join(dir, "broray.old")); err != nil {
+			return err
+		}
+		if err := platform.SyncDir(dir); err != nil {
 			return err
 		}
 		if err := os.Rename(filepath.Join(dir, "broray.new"), filepath.Join(dir, "broray")); err != nil {

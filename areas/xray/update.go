@@ -129,17 +129,27 @@ func (s *service) updateCheck(ctx context.Context) (map[string]any, string) {
 	resources, resourceErr := s.storageResources()
 	optFree, tmpFree := resources.FlashFree, resources.RAMFree
 	optRequired := xrayStorageRequired(curSize, latest.Zip.Size)
-	storage := map[string]any{"freeBytes": optFree, "requiredBytes": optRequired, "shortfallBytes": maxInt(0, optRequired-optFree), "ok": optFree >= optRequired}
 	tmpRequired := latest.Zip.Size + mxray.MemoryReserve
+	ramRequired := tmpRequired + curSize
+	// Only the ZIP size is known before download. This is a lower bound:
+	// the tested core and the actual compressed backup must still fit.
+	mode := "normal"
+	canStage := resourceErr == nil && curSize > 0 && tmpFree >= ramRequired && optFree > installReserve
+	if optFree < optRequired && canStage {
+		mode = ramStaging
+		tmpRequired = ramRequired
+		optRequired = installReserve + 1
+	}
+	storage := map[string]any{"mode": mode, "freeBytes": optFree, "requiredBytes": optRequired, "shortfallBytes": maxInt(0, optRequired-optFree), "ok": optFree >= optRequired}
 	reinstallAllowed := tmpFree >= tmpRequired && optFree >= optRequired
 	temporary := map[string]any{"kind": "ram", "reserveBytes": mxray.MemoryReserve, "verified": resourceErr == nil, "freeBytes": tmpFree, "requiredBytes": tmpRequired, "shortfallBytes": maxInt(0, tmpRequired-tmpFree), "reinstallAllowed": reinstallAllowed && resourceErr == nil,
-		"lowSpaceRequiredBytes": tmpRequired + curSize, "lowSpaceAllowed": resourceErr == nil && tmpFree >= tmpRequired+curSize && optFree >= installReserve}
+		"lowSpaceRequiredBytes": ramRequired, "lowSpaceAllowed": canStage}
 	storage["estimate"] = true
 	storage["exactAfterDownload"] = true
 	message := "Установлена актуальная версия Xray."
 	switch {
 	case optFree < optRequired:
-		message = "Недостаточно свободного места в /opt для безопасной установки Xray."
+		message = "Недостаточно свободного места в /opt для безопасной установки Xray. Откройте «Безопасную очистку»."
 	case tmpFree < tmpRequired:
 		message = "Недостаточно временной памяти для безопасной установки Xray."
 	case missing:

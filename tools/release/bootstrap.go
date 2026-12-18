@@ -176,7 +176,7 @@ arch=$(printf '%s\n' "$arch_list" | awk '
 const bootstrapFooter = `    *) fail "Архитектура Entware не поддерживается: $arch" ;;
 esac
 
-stage=$(mktemp -d /tmp/broray-package.XXXXXXXX) || fail 'Не удалось создать временный каталог.'
+` + bootstrapStorage + `
 trap 'rm -f "$stage/archive.tar.gz" "$stage/broray"; rmdir "$stage"' 0
 archive=$stage/archive.tar.gz
 binary=$stage/broray
@@ -195,3 +195,29 @@ fi
 "$binary" installer install --first-install
 printf 'BROray %s\n' "$release_version"
 `
+
+// Shared with the multi-mirror Stable bootstrap generator.
+const bootstrapStorage = `# Sizes from the pinned release. The native installer checks /opt again.
+free_kib() {
+    report=$(df -k "$1") || return 1
+    printf '%s\n' "$report" | awk 'END { if (NF < 5 || $(NF-2) !~ /^[0-9]+$/) exit 1; print $(NF-2) }'
+}
+opt_kib=$(free_kib /opt/.) || fail 'Не удалось определить свободное место в /opt.'
+work_kib=$(((size + unpacked + 1023) / 1024))
+[ "$opt_kib" -ge 61440 ] || fail 'Для установки BROray и Xray нужно не менее 60 МиБ свободного места в /opt.'
+if [ "$opt_kib" -ge $((61440 + work_kib)) ]; then
+    work=/opt
+else
+    kind=$(awk '$2 == "/tmp" { fs=$3; flags=$4 } END { if (fs !~ /^(tmpfs|ramfs)$/ || flags ~ /(^|,)(noexec|ro)(,|$)/) exit 1; print fs }' /proc/mounts) ||
+        fail 'Для установки из RAM нужен доступный для запуска временный раздел /tmp.'
+    mem_kib=$(awk '$1=="MemAvailable:" { a=$2 } $1=="MemFree:" { f=$2 } END { if (a=="") a=f; if (a !~ /^[0-9]+$/) exit 1; print a }' /proc/meminfo) ||
+        fail 'Не удалось проверить доступную RAM.'
+    [ "$mem_kib" -ge $((32768 + work_kib)) ] || fail 'Недостаточно RAM с резервом 32 МиБ.'
+    if [ "$kind" = tmpfs ]; then
+        tmp_kib=$(free_kib /tmp) || fail 'Не удалось проверить /tmp.'
+        [ "$tmp_kib" -ge $((32768 + work_kib)) ] || fail 'Недостаточно места в /tmp с резервом 32 МиБ.'
+    fi
+    work=/tmp
+fi
+printf 'Подготовка установщика BROray в %s\n' "$work"
+stage=$(mktemp -d "$work/broray-package.XXXXXXXX") || fail 'Не удалось создать временный каталог.'`

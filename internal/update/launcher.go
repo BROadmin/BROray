@@ -117,21 +117,28 @@ func Apply(ctx context.Context, o ApplyOptions) (err error) {
 	}
 	e.Log(fmt.Sprintf("Манифест канала %s подтверждён (ключ %s, SHA-256 %s); %s: %s → %s, сборка %s, %d байт.",
 		o.Source.Channel, chk.KeyID, chk.SHA256[:16], op, o.Current, rel.Version, platformKey, art.Size))
-	tmp := o.Root.Tmp()
-	if err := os.MkdirAll(tmp, 0o700); err != nil {
+	plan := InspectArtifactSpace(o.Root, art, rel.Version, o.Reinstall)
+	if plan.Status == "unknown" {
+		return fail(ErrSpaceRequired, nil, "Не удалось проверить место для установки BROray.")
+	}
+	if err := requireSpace(plan.Filesystems, nil); err != nil {
 		return err
 	}
-	// Check the selected version's staging mount before downloading it.
-	if err := requireSpace(artifactSpaceFilesystems(o.Root, art, rel.Version, o.Reinstall)); err != nil {
+	tmp, prefix := o.Root.Tmp(), "update-"
+	ram := plan.StorageMode == "ram"
+	if ram {
+		tmp, prefix = "/tmp", "broray-update-"
+		e.Stage("storage", 8, "Установщик BROray будет запущен из RAM. Предыдущая версия останется на накопителе.")
+	} else if err := os.MkdirAll(tmp, 0700); err != nil {
 		return err
 	}
-	dir, err := os.MkdirTemp(tmp, "update-")
+	dir, err := os.MkdirTemp(tmp, prefix)
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(dir)
 	e.Stage("download", 10, fmt.Sprintf("Скачивается установщик BROray %s.", rel.Version))
-	bin, err := f.Download(ctx, art, chk.URL, dir, func(done, total int64) {
+	bin, err := f.download(ctx, art, chk.URL, dir, ram, func(done, total int64) {
 		e.Emit(Event{Event: "stage", Stage: "download", Progress: 10 + int(18*done/max64(total, 1)),
 			Message: fmt.Sprintf("Скачивается установщик BROray %s: %d из %d КБ.", rel.Version, done>>10, total>>10)})
 	})
@@ -139,6 +146,11 @@ func Apply(ctx context.Context, o ApplyOptions) (err error) {
 		return err
 	}
 	e.Stage("verify", 30, "Размер и SHA-256 установщика совпали с подписанным манифестом.")
+	if ram {
+		if err := checkRAM(dir, 0); err != nil {
+			return err
+		}
+	}
 	var authorize func() (func(), error)
 	if o.Scheduled != nil {
 		authorize = func() (func(), error) { return o.claimScheduleStart(ctx, chk, now) }

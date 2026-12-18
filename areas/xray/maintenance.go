@@ -22,6 +22,7 @@ type maintenanceState struct {
 	TargetVersion   string `json:"targetVersion,omitempty"`
 	PreviousStatus  string `json:"previousStatus,omitempty"`
 	WasRunning      bool   `json:"wasRunning,omitempty"`
+	BackupSize      int64  `json:"backupSize,omitempty"`
 	BackupPath      string `json:"backupPath,omitempty"`
 	BackupSHA256    string `json:"backupSha256,omitempty"`
 	CandidateSHA256 string `json:"candidateSha256,omitempty"`
@@ -79,7 +80,10 @@ func (s *service) writeMaintenance(m maintenanceState) error {
 
 func (s *service) maintenanceBlocksAuto() bool {
 	m, err := s.readMaintenance()
-	return err != nil || m.Status != "ready"
+	if err != nil || m.Status != "ready" {
+		return true
+	}
+	return m.Mode == ramStaging && m.Phase == "committed" && (m.CandidateSHA256 == "" || coreSHA256(s.d.Root.XrayBinary()) != m.CandidateSHA256)
 }
 
 func (s *service) removeCore(ctx context.Context, op *compat.Operation, log *jobLog, req installRequest) (map[string]any, error) {
@@ -95,7 +99,7 @@ func (s *service) removeCore(ctx context.Context, op *compat.Operation, log *job
 		return nil, jerr("Версия Xray изменилась. Обновите страницу перед удалением.")
 	}
 	previous, err := s.readMaintenance()
-	if err != nil || previous.Status == "installing" || previous.Status == "interrupted" || exists(bin+".old") || exists(bin+".new") {
+	if err != nil || previous.Status == "installing" || previous.Status == "interrupted" || previous.Mode == ramStaging && previous.Phase == "committed" || exists(bin+".old") || exists(bin+".new") {
 		return nil, jerr("Сначала завершите восстановление прерванной установки Xray.")
 	}
 	if err := ctx.Err(); err != nil {

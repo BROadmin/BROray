@@ -46,7 +46,6 @@ type installRequest struct {
 	AllowPrerelease bool
 	AllowUntested   bool
 	AllowPartial    bool
-	AllowLowSpace   bool
 }
 
 func parseInstallRequest(body []byte) (installRequest, bool) {
@@ -90,7 +89,9 @@ func parseInstallRequest(body []byte) (installRequest, bool) {
 	if _, has := m["allowPartial"]; has && !boolean("allowPartial", &r.AllowPartial) {
 		return r, false
 	}
-	if _, has := m["allowLowSpace"]; has && !boolean("allowLowSpace", &r.AllowLowSpace) {
+	// Older WebUIs may still send this field. Never let it override the storage plan.
+	var legacy bool
+	if _, has := m["allowLowSpace"]; has && !boolean("allowLowSpace", &legacy) {
 		return r, false
 	}
 	return r, true
@@ -385,7 +386,7 @@ func (s *service) install(ctx context.Context, op *compat.Operation, log *jobLog
 		return nil, &jobError{msg: "Не удалось загрузить и проверить официальный архив Xray.", details: err.Error()}
 	}
 	defer archive.Close()
-	return s.installStaged(ctx, op, log, mode, req, inst, archive, tag, previous, curSize)
+	return s.installStaged(ctx, op, log, mode, inst, archive, tag, previous, curSize)
 }
 
 func (s *service) restartIf(ctx context.Context, running bool) {
