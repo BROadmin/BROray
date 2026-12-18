@@ -6,7 +6,7 @@
 [Как выбрать VPN-клиент](https://docs.brovibe.cloud/broray/compare/) · [Проверенные модели и сценарии](https://docs.brovibe.cloud/broray/reference/#verified-models)
 
 
-**Текущий выпуск — BROray 3.5.13-r7 в Stable.** [Манифест Stable](https://api.brovibe.cloud/releases/broray/channels/stable/manifest.json) · [Руководство по выпуску](docs/RELEASE-3.5.13.md) · [Релиз на GitHub](https://github.com/BROadmin/BROray/releases/tag/v3.5.13-r7)
+**Текущий выпуск — BROray 3.5.13-r10 в Stable.** [Манифест Stable](https://api.brovibe.cloud/releases/broray/channels/stable/manifest.json) · [Руководство по выпуску](docs/RELEASE-3.5.13.md) · [Релиз на GitHub](https://github.com/BROadmin/BROray/releases/tag/v3.5.13-r10)
 
 
 > **Перед установкой** BROray теперь работает на Go. Пользователю не нужно устанавливать Go или менять привычные способы работы в WebUI. Для перехода с 3.2 требуется чистая установка; обновитель и резервная копия 3.2 для этого не используются.
@@ -26,6 +26,8 @@
 <a id="changes"></a>
 ## Что нового в 3.5.13
 
+В r10 вошли все изменения после r7. Улучшено восстановление подписок и резервирования после сбоя. Исправлено расписание проверок серверов. Добавлены повторный запуск восстановления из WebUI, очистка устаревших данных и автоматическое ограничение истории GeoIP и GeoSite.
+
 В r7 исправлен запуск после отключения питания, если проверка резервирования прервалась до применения изменений.
 
 В r6 исправлено восстановление прерванного обновления подписок. Отчёт показывает причину отказа и доступность штатного восстановления.
@@ -44,8 +46,8 @@
 Установка предназначена для роутера с подготовленным Entware, на котором BROray ещё нет. Откройте терминал Entware с правами root и выполните обе строки в одном сеансе. Первая задаёт основной Stable и резервный GitHub. Вторая проверяет SHA-256 скрипта перед запуском. Установщик выбирает архив для вашей архитектуры и проверяет его SHA-256.
 
 ```sh
-export BRORAY_REPOS='https://api.brovibe.cloud/releases/broray/channels/stable https://github.com/BROadmin/BROray/releases/download/v3.5.13-r7'
-(set -f; f=$(mktemp /tmp/broray.XXXXXX) || exit; trap 'rm -f "$f"' 0; for u in $BRORAY_REPOS; do curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 8 -m 25 -o "$f" -- "$u/install-broray-3.5.13-983c41fb9bee.sh" && echo "bafcfc3448c5966cf0e63154696a7dcde4ffedd7890c729b9058668890f6fd00  $f" | sha256sum -c - && { /opt/bin/ash "$f"; exit $?; }; done; echo 'Нет установщика с верным SHA-256.' >&2; exit 1)
+export BRORAY_REPOS='https://api.brovibe.cloud/releases/broray/channels/stable https://github.com/BROadmin/BROray/releases/download/v3.5.13-r10'
+(set -f; f=$(mktemp /tmp/broray.XXXXXX) || exit; trap 'rm -f "$f"' 0; for u in $BRORAY_REPOS; do curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 8 -m 25 -o "$f" -- "$u/install-broray-3.5.13-83c1296d9283.sh" && echo "f247a8274a48593dc9a4d51790f3be1aedd6e57d1cbed8b9866a90889c140e09  $f" | sha256sum -c - && { /opt/bin/ash "$f"; exit $?; }; done; echo 'Нет установщика с верным SHA-256.' >&2; exit 1)
 ```
 
 [Подготовка Entware и первый запуск](docs/installation.md)
@@ -54,7 +56,7 @@ export BRORAY_REPOS='https://api.brovibe.cloud/releases/broray/channels/stable h
 
 С любой версии от **3.5.0 до 3.5.12** включительно можно обновиться до **3.5.13** напрямую через WebUI. На странице «BROray» в карточке «Обновление и переустановка» нажмите «Проверить обновление», затем «Установить обновление». После завершения войдите снова и проверьте версию 3.5.13 и статус VPN.
 
-Если BROray уже показывает 3.5.13, нажмите «Проверить обновление», затем «Переустановить текущую версию». Stable загрузит r7, а номер версии в WebUI останется 3.5.13. Обновление и переустановка BROray сохраняют Xray, базы GeoIP и GeoSite, подписки, профили, маршруты и настройки. Во время запуска новой версии WebUI и VPN могут быть кратковременно недоступны.
+Если BROray уже показывает 3.5.13, нажмите «Проверить обновление», затем «Переустановить текущую версию». Stable загрузит r10, а номер версии в WebUI останется 3.5.13. Обновление и переустановка BROray сохраняют Xray, базы GeoIP и GeoSite, подписки, профили, маршруты и настройки. Во время запуска новой версии WebUI и VPN могут быть кратковременно недоступны.
 
 [Порядок обновления](docs/update.md)
 
