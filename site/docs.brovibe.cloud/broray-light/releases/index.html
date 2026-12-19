@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>История версий BROray-Light</title>
-<meta name="description" content="Stable 3.5.10 на Go и исторические выпуски BROray-Light.">
+<meta name="description" content="Stable 3.5.13 на Go и исторические выпуски BROray-Light.">
 <link rel="canonical" href="https://docs.brovibe.cloud/broray-light/releases/">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
@@ -32,7 +32,21 @@
 <main class="content" id="content">
 <section class="page-hero"><div><p class="eyebrow">Релизы</p><h1>История версий BROray-Light</h1><p class="lead">Текущий Stable и предыдущие выпуски.</p></div></section>
 
-<section id="release-3-5-10"><h2>3.5.10 Stable</h2>
+<section id="release-3-5-13"><h2>3.5.13 Stable</h2>
+<p>Для перехода с 3.5.10 сохраните резервную копию настроек. На Главной в разделе <strong>BROray-Light</strong> нажмите <strong>Проверить обновление</strong>, затем <strong>Обновить</strong>. После перезапуска войдите снова. Настройки и установленное ядро Xray сохраняются. <a href="/broray-light/maintenance/#guide-8">Как проверить обновление</a>.</p>
+<h3>Что изменилось</h3>
+<ul>
+<li>При первой настройке Light создаёт свободный <a href="/broray-light/troubleshooting/#light-proxy">интерфейс ProxyN</a>, проверяет его появление и метку владельца, затем настраивает и дожидается сохранения конфигурации.</li>
+<li>Первая ручная загрузка <a href="/broray-light/webui/#light-subscriptions">смешанной подписки</a> принимает корректные записи и показывает пропуски. Повторная загрузка с ошибками сохраняет каталог и активное подключение.</li>
+<li>Light отклоняет неполные ответы HTTP. После перевода часов назад дата последней загрузки в будущем больше не блокирует автоматическую проверку.</li>
+<li>Расширена поддержка WebSocket для VLESS и Trojan, описаний Happ в VLESS, переключения портов Hysteria2 и параметров Gecko.</li>
+<li>Установщик Xray учитывает свободную память и место на накопителе. Для MIPS и MIPSEL он выбирает <a href="/broray-light/reference/#xray">ядро softfloat</a>.</li>
+</ul>
+<h3>Что проверили на роутере</h3>
+<p>На Keenetic Hopper SE KN-3812 с KeeneticOS 5.2.2 в отдельном каталоге проверили переход с 3.5.10 без выбранного активного профиля. Файл состояния сохранился. При занятом <code>Proxy0</code> Light создал <code>Proxy1</code>. Повторная настройка сохранила интерфейс, а отключение удалило только его.</p>
+<p>В тексте и Base64 первая ручная загрузка приняла 299 из 300 записей с предупреждением о строке 162. После исправления загрузились все 300 записей. При повторной ошибке активная запись 162 и соединение сохранились. Трафик проверяли через локальный VLESS с Xray 26.11.9. Внешние серверы и трафик клиентских устройств через политики в этот тест не входили.</p>
+<p><a href="https://github.com/BROadmin/BROray-Light/releases/tag/v3.5.13">Релиз 3.5.13 на GitHub</a> · <a href="https://github.com/BROadmin/BROray-Light/blob/v3.5.13/docs/VALIDATION-GO.md">Протокол проверок</a> · <a href="/broray-light/start/">Установка</a></p></section>
+<section id="release-3-5-10"><h2>3.5.10</h2>
 <ul>
 <li>Переход на один статический Go-бинарник со встроенным WebUI. Четыре сборки Linux для Entware.</li>
 <li>Порт 8080 и автоматический HTTPS через зарегистрированный KeenDNS или CrazeDNS. Сохранены три страницы и нативный вход Keenetic.</li>
@@ -42,7 +56,6 @@
 <li>Установки и обновления учитываются в статистике после подтверждения. <a href="/broray-light/maintenance/#statistics">Какие данные отправляются</a>.</li>
 </ul>
 <p>Проверенный исходный коммит приложения <a href="https://github.com/BROadmin/BROray-Light/commit/5a4f32ded35b4ecbd57a59dda7e64d4646fc654d"><code>5a4f32ded35b</code></a>. Исходник донора BROray <a href="https://github.com/BROadmin/BROray/commit/92dc010ebad5fd21dff9e625925e9847b3714640"><code>92dc010ebad5</code></a>. Сборки воспроизведены побайтно. Обновлённая сборка прошла Linux-тесты с race detector, браузерную проверку и тест живого VLESS-трафика. Аппаратная приёмка ARM64 выполнена для исходной сборки 3.5.10.</p>
-<p>Если у вас уже установлен Go-выпуск 3.5.10, повторите <a href="/broray-light/start/#install">ручную установку из Entware</a>, чтобы получить блок «Проект и поддержка».</p>
 <p><a href="https://github.com/BROadmin/BROray-Light/releases/tag/v3.5.10">Релиз и файлы на GitHub</a> · <a href="/broray-light/start/">Установка и переход со старой версии</a> · <a href="/broray-light/reference/#xray">Ограничения Xray</a></p></section>
 <h2 id="guide-11">Поддержка</h2><p><a href="https://github.com/BROadmin/BROray-Light/issues">Сообщить о проблеме на GitHub</a> · <a href="https://t.me/myBROvibe">Обсуждение</a></p>
 <h2 id="guide-12">Предыдущие выпуски</h2>
@@ -69,5 +82,5 @@
 <span>BROvibe Docs · BROray-Light · История версий</span>
 <div class="link-list footer-links"><a href="https://t.me/myBROvibe" target="_blank" rel="noopener noreferrer">Telegram @myBROvibe</a><a href="#content">Наверх ↑</a></div>
 </div></footer>
-<script src="/site.js?v=20261127-light-3.5.10"></script>
+<script src="/site.js?v=20261220-light-3.5.13"></script>
 </body></html>

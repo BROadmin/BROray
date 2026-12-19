@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Обслуживание BROray-Light 3.5.10</title>
+<title>Обслуживание BROray-Light 3.5.13</title>
 <meta name="description" content="Подписанное обновление BROray-Light, проверка Xray, резервные копии, полное удаление и статистика установок.">
 <link rel="canonical" href="https://docs.brovibe.cloud/broray-light/maintenance/">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
@@ -33,11 +33,12 @@
 <section class="page-hero"><div><p class="eyebrow">Обслуживание</p><h1>Обновление, восстановление и удаление</h1><p class="lead"><a href="#guide-8">Обновить Light</a> · <a href="#copy-state">Сохранить настройки</a> · <a href="#light-terminal-full-remove">Полностью удалить Light</a></p></div></section>
 
 <section id="guide-8"><h2>Обновление приложения Go</h2>
-<p>Сохраните резервную копию. На Главной откройте <strong>BROray-Light → Проверить обновление</strong>. Когда доступна новая версия, нажмите <strong>Обновить</strong> и дождитесь завершения. Light проверяет подпись манифеста <code>light-go-release.json</code>, срок его действия и SHA-256 архива для вашей архитектуры.</p>
+<p>Для перехода с Go 3.5.10 сохраните закрытую копию <code>/opt/broray-light/state</code> и исходные ссылки. На Главной откройте <strong>BROray-Light → Проверить обновление</strong>. Когда доступна новая версия, нажмите <strong>Обновить</strong> и дождитесь завершения. Light проверяет подпись манифеста <code>light-go-release.json</code>, срок его действия и SHA-256 архива для вашей архитектуры.</p>
 <p>После обновления повторно откройте WebUI. Проверьте новую версию и выбранный сервер. Если у активного соединения не проходит проверка готовности, установщик возвращает прежнюю версию. Для <a href="/broray-light/start/#migration">перехода с shell Light</a> используется отдельная ручная установка.</p>
+<p>Повторная установка Go 3.5.13 поверх той же версии доступна через <a href="/broray-light/start/#install">команду Entware</a>. Для ручного переноса скачайте <a href="https://github.com/BROadmin/BROray-Light/releases/download/v3.5.13/BROray-Light-3.5.13-Entware.zip">комплект с архивами и инструкцией</a>.</p>
 <p>Когда WebUI недоступен, проверьте состояние службы в Entware shell.</p>
 <div class="command-copy-block">
-  <pre tabindex="0" aria-label="Команда в терминале"><code class="language-sh">/opt/broray-light/bin/broray-light ready --version 3.5.10</code></pre>
+  <pre tabindex="0" aria-label="Команда в терминале"><code class="language-sh">/opt/broray-light/bin/broray-light ready --version 3.5.13</code></pre>
   <button class="copy" type="button" aria-label="Скопировать команды" title="Скопировать команды"><span class="copy-mark" aria-hidden="true"></span></button>
   <span class="command-copy-status" role="status"></span>
 </div>
@@ -46,12 +47,12 @@
 <section id="xray"><h2>Xray</h2><p>В карточке <strong>Ядро Xray</strong> можно проверить и установить закреплённую версию 26.11.9. Light скачивает архив отдельно от приложения, проверяет его и сохраняет предыдущее ядро, пока новый экземпляр не пройдёт проверку. <a href="/broray-light/reference/#xray">Совместимость ядра</a>.</p></section>
 <section id="copy-state"><h2>Резервная копия</h2><p>Долговременное состояние Go-версии находится в <code>/opt/broray-light/state</code>. Перед изменениями сохраните его и исходные ссылки в закрытом хранилище. Каталог может содержать учётные данные серверов и токены подписок. Журнал службы находится в <code>/tmp/broray-light/run/daemon.log</code>.</p></section>
 <section id="guide-10"><h2 class="install-command" id="light-terminal-full-remove">Полное удаление BROray-Light</h2>
-<p><strong>Только для стандартной установки Go 3.5.10.</strong> Команда удалит службу, автозапуск, собственное ядро Xray приложения, настройки, серверы, подписки и журналы. Entware и другие приложения останутся. Для пакетной версии 2.0 используйте <a href="https://github.com/BROadmin/BROray-Light/blob/v2.0.0/docs/beginner-installation.md#10-удаление">инструкцию к ней</a>.</p>
+<p><strong>Только для стандартной установки Go 3.5.13.</strong> Команда удалит службу, автозапуск, собственное ядро Xray приложения, настройки, серверы, подписки и журналы. Entware и другие приложения останутся. Для Go 3.5.10 есть <a href="https://github.com/BROadmin/BROray-Light/blob/526a751244f07ef6d3551607433549d73f2ebd97/docs/INSTALL-GO.md#remove">отдельная инструкция</a>. Для пакетной версии 2.0 используйте <a href="https://github.com/BROadmin/BROray-Light/blob/v2.0.0/docs/beginner-installation.md#10-удаление">инструкцию к ней</a>.</p>
 <ol id="light-keenetic-after-remove">
 <li>Сохраните нужные ссылки и резервную копию <code>/opt/broray-light/state</code> за пределами роутера. В копии могут быть пароли и токены.</li>
 <li>Переведите устройства и политики, использующие Light, на другое подключение. Проверьте доступ в интернет.</li>
 <li>В локальном WebUI Light откройте <strong>Главная → Keenetic</strong>. Если управление включено, нажмите <strong>Отключить</strong>. Если появится <strong>Повторить очистку</strong>, сначала уберите интерфейс Light из политик роутера. Повторите очистку и дождитесь статуса <strong>Управление выключено</strong>.</li>
-<li>Дождитесь окончания обновлений. Откройте терминал Entware от <code>root</code> в домашней сети и вставьте блок целиком. Он скачает <a href="https://github.com/BROadmin/BROray-Light/blob/1d310ee89b7f67dbd4e5be2cbfcb4b8a8b03d7e0/tools/remove-light-3.5.10.sh">скрипт удаления</a> и проверит SHA-256 перед запуском.</li>
+<li>Дождитесь окончания обновлений. Откройте терминал Entware от <code>root</code> в домашней сети и вставьте блок целиком. Он скачает <a href="https://github.com/BROadmin/BROray-Light/blob/v3.5.13/tools/remove-light-3.5.13.sh">скрипт удаления</a> и проверит SHA-256 перед запуском.</li>
 </ol>
 <div class="command-copy-block">
   <pre tabindex="0" aria-label="Команда удаления BROray-Light"><code class="language-sh">(
@@ -59,8 +60,8 @@
   umask 077
   work=$(mktemp -d /tmp/broray-light-remove.XXXXXX) || exit 1
   trap &apos;rm -f &quot;$work/remove.sh&quot;; rmdir &quot;$work&quot;&apos; 0
-  url=https://raw.githubusercontent.com/BROadmin/BROray-Light/1d310ee89b7f67dbd4e5be2cbfcb4b8a8b03d7e0/tools/remove-light-3.5.10.sh
-  sha=85e3ee9d0c04cce67ff82e7a493cf6c473788d409d59537a844c458d88a8a060
+  url=https://raw.githubusercontent.com/BROadmin/BROray-Light/v3.5.13/tools/remove-light-3.5.13.sh
+  sha=8f761f4dfd15ecb7758203e848bdf203aa129822b82ecff1c8ed0ba785cff49f
   curl -q -fsS --proto &apos;=https&apos; --connect-timeout 10 --max-time 60 -o &quot;$work/remove.sh&quot; &quot;$url&quot; || exit 1
   printf &apos;%s  %s\n&apos; &quot;$sha&quot; &quot;$work/remove.sh&quot; | sha256sum -c - || exit 1
   sh &quot;$work/remove.sh&quot;
@@ -71,7 +72,7 @@
 <ol start="5">
 <li>Введите <strong><code>DELETE</code></strong> и нажмите Enter, только если готовы потерять данные Light. Другой ответ отменит операцию.</li>
 <li>Если скрипт запросит <strong><code>DONE</code></strong>, служба уже остановлена. В панели роутера откройте KeenDNS или CrazeDNS и проверьте доступ к веб-приложениям. Удалите только правило <code>brolight</code>, созданное для Light и ведущее на локальный адрес роутера с портом <code>8080</code>. Сохраните изменения. Если правила Light больше нет, введите <code>DONE</code>. При сомнениях прервите удаление. Чужие правила и сам домен оставьте.</li>
-<li>Дождитесь сообщения <strong>«BROray-Light 3.5.10 удалён»</strong>. Проверьте интернет на устройствах и убедитесь, что для Light не осталось внешнего доступа. Скрипт сам не меняет настройки роутера.</li>
+<li>Дождитесь сообщения <strong>«BROray-Light 3.5.13 удалён»</strong>. Проверьте интернет на устройствах и убедитесь, что для Light не осталось внешнего доступа. Скрипт сам не меняет настройки роутера.</li>
 </ol>
 <p>Если не найден <code>flock</code>, выполните <code>opkg update &amp;&amp; opkg install flock</code> и повторите команду. Если скрипт сообщает о неизвестных файлах, незавершённом обновлении или работающем процессе, сохраните текст ошибки для поддержки. Не стирайте каталоги вручную.</p>
 <p>Чтобы только остановить службу и сохранить данные, выполните <code>/opt/etc/init.d/S24broray-light stop</code>. Для запуска используйте <code>/opt/etc/init.d/S24broray-light start</code>.</p></section>
@@ -82,5 +83,5 @@
 <span>BROvibe Docs · BROray-Light · Обслуживание</span>
 <div class="link-list footer-links"><a href="https://t.me/myBROvibe" target="_blank" rel="noopener noreferrer">Telegram @myBROvibe</a><a href="#content">Наверх ↑</a></div>
 </div></footer>
-<script src="/site.js?v=20261127-light-3.5.10"></script>
+<script src="/site.js?v=20261220-light-3.5.13"></script>
 </body></html>

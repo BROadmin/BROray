@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Справочник BROray-Light 3.5.10</title>
-<meta name="description" content="Архитектуры, протоколы, установка и ограничения Xray для BROray-Light 3.5.10.">
+<title>Справочник BROray-Light 3.5.13</title>
+<meta name="description" content="Архитектуры, протоколы, установка и ограничения Xray для BROray-Light 3.5.13.">
 <link rel="canonical" href="https://docs.brovibe.cloud/broray-light/reference/">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
@@ -33,10 +33,10 @@
 <section class="page-hero"><div><p class="eyebrow">Справочник</p><h1>Технические сведения</h1><p class="lead">Архитектуры, протоколы, хранение данных и границы проверки.</p></div></section>
 
 <section id="guide-1"><h2>Архитектуры и размер</h2><p>Архивы Linux доступны для ARM64, ARMv7, MIPSEL softfloat и MIPS softfloat. Архив приложения занимает примерно 3,1–3,3 МиБ, установленный бинарник — 7,6–8,9 МиБ. Для ядра Xray нужно отдельное место, а при замене ядра требуется запас под загрузку, распаковку и сохранение предыдущей версии.</p>
-<p>Аппаратный тест пройден на KN-3812 (ARM64). Для ARMv7, MIPSEL и MIPS проверены сборки и ELF. <a href="/broray-light/start/#compatibility">Выбрать архив</a>.</p></section>
-<section id="xray"><h2>Ядро Xray</h2><p>Выпуск проверен с Xray 26.11.9. Xray загружается отдельно через «Главная → Ядро Xray». Официальные Xray для MIPSEL и MIPS собраны с <code>hardfloat</code>. На устройствах без такой поддержки нужна совместимая сборка ядра. <a href="https://github.com/XTLS/Xray-core/releases/tag/v26.11.9">Релиз Xray</a>.</p></section>
-<section id="protocols"><h2>Протоколы и форматы импорта</h2><p>Поддерживаются ссылки <code>vless://</code>, <code>vmess://</code>, <code>trojan://</code>, <code>ss://</code>, <code>hysteria2://</code> и <code>hy2://</code>. URL источника подписки должен использовать HTTPS. Приложение принимает список ссылок в обычном тексте или Base64.</p>
-<p>Для VLESS проверены комбинации RAW/TCP, WS, gRPC, HTTPUpgrade, XHTTP и mKCP с допустимыми настройками защиты. Linux-проверка Xray подтверждает принятие тестовых конфигураций и отдельный рабочий VLESS-туннель. Конкретный сервер проверяйте после импорта.</p></section>
+<p><a href="/broray-light/releases/#release-3-5-13">Проверка на роутере</a> выполнена на Keenetic Hopper SE KN-3812 (ARM64) с KeeneticOS 5.2.2. Для ARMv7, MIPSEL и MIPS проверены сборки и ELF. <a href="/broray-light/start/#compatibility">Выбрать архив</a>.</p></section>
+<section id="xray"><h2>Ядро Xray</h2><p>Выпуск проверен с Xray 26.11.9. Xray загружается отдельно через «Главная → Ядро Xray». Для MIPS и MIPSEL установщик Light 3.5.13 извлекает <code>xray_softfloat</code> из архива Xray. Место для загрузки ZIP зависит от свободной памяти и места на накопителе. Обновление самого Light сохраняет установленное ядро. <a href="https://github.com/XTLS/Xray-core/releases/tag/v26.11.9">Релиз Xray</a>.</p></section>
+<section id="protocols"><h2>Протоколы и форматы импорта</h2><p>Поддерживаются ссылки <code>vless://</code>, <code>vmess://</code>, <code>trojan://</code>, <code>ss://</code>, <code>hysteria2://</code> и <code>hy2://</code>. Для подписок доступны HTTP и HTTPS. Выбирайте HTTPS для защиты ссылки при передаче. Light принимает текст и Base64. Лимиты на подписку составляют 2 МиБ и 2048 записей с учётом пропущенных. Общий каталог вмещает до 4096 серверов.</p>
+<p>Для VLESS проверены комбинации RAW/TCP, WS, gRPC, HTTPUpgrade, XHTTP и mKCP с допустимыми настройками защиты. Light 3.5.13 поддерживает <code>heartbeatPeriod</code> для WebSocket в VLESS и Trojan, описания Happ в VLESS, диапазоны портов и интервалы переключения Hysteria2, размеры пакетов Gecko. Конкретный сервер проверяйте после импорта.</p></section>
 <section id="storage"><h2>Файлы</h2><ul><li>Приложение <code>/opt/broray-light/bin/broray-light</code>.</li><li>Постоянное состояние <code>/opt/broray-light/state</code>.</li><li>Служба <code>/opt/etc/init.d/S24broray-light</code>.</li><li>Временные данные и журнал <code>/tmp/broray-light/run</code>.</li></ul></section>
 <section id="guide-11"><h2>Границы редакции</h2><p>Для Routes, DNS-over-TLS и истории качества используйте <a href="/broray/">полный BROray</a>. Light управляет подключением через три страницы. Приложение и Xray распространяются по собственным лицензиям. <a href="/broray-light/releases/">История и проверка выпусков</a>.</p></section>
 </main></div>
@@ -44,5 +44,5 @@
 <span>BROvibe Docs · BROray-Light · Справочник</span>
 <div class="link-list footer-links"><a href="https://t.me/myBROvibe" target="_blank" rel="noopener noreferrer">Telegram @myBROvibe</a><a href="#content">Наверх ↑</a></div>
 </div></footer>
-<script src="/site.js?v=20261127-light-3.5.10"></script>
+<script src="/site.js?v=20261220-light-3.5.13"></script>
 </body></html>
