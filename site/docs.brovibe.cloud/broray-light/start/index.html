@@ -103,7 +103,16 @@
   command -v curl &gt;/dev/null || fail &apos;Сначала выполните шаг «Установите curl и сертификаты».&apos;
 
   arches=$(opkg print-architecture) || fail &apos;Не удалось узнать архитектуру Entware.&apos;
-  arch=$(printf &apos;%s\n&apos; &quot;$arches&quot; | awk &apos;$1 == &quot;arch&quot; &amp;&amp; $2 != &quot;&quot; &amp;&amp; $2 != &quot;all&quot; &amp;&amp; $2 != &quot;noarch&quot; &amp;&amp; !seen[$2]++ { print $2 }&apos;)
+  arch=$(printf &apos;%s\n&apos; &quot;$arches&quot; | awk &apos;
+    $1 == &quot;arch&quot; &amp;&amp; $2 != &quot;&quot; &amp;&amp; $2 != &quot;all&quot; &amp;&amp; $2 != &quot;noarch&quot; { names[$2] = 1 }
+    END {
+      for (name in names) {
+        base = name
+        if (sub(/_kn$/, &quot;&quot;, base) &amp;&amp; base !~ /_kn$/ &amp;&amp; (base in names)) continue
+        print name
+      }
+    }
+  &apos;) || fail &apos;Не удалось обработать список архитектур Entware.&apos;
   case &quot;$arch&quot; in
     aarch64-3.10)
       target=arm64
@@ -154,7 +163,7 @@
 <div class="table-wrap"><table><thead><tr><th scope="col">Что появилось</th><th scope="col">Что сделать</th></tr></thead><tbody>
 <tr><td><code>opkg</code> не найден или виден <code>(config)&gt;</code></td><td>Снова <a href="#guide-2">откройте терминал Entware</a>.</td></tr>
 <tr><td>Архив не скачался или не совпала контрольная сумма</td><td>Проверьте интернет и дату на роутере, затем <a href="#guide-3">обновите сертификаты</a> и повторите установку.</td></tr>
-<tr><td>Не удалось выбрать архив</td><td>Введите <code>opkg print-architecture</code> и сверьте результат с <a href="#compatibility">таблицей архитектур</a>.</td></tr>
+<tr><td>Не удалось выбрать архив</td><td>Скопируйте блок из <a href="#guide-4">шага 4</a> заново и повторите установку. Если ошибка повторится, выполните <code>opkg print-architecture</code> и <a href="#compatibility">сверьте результат с таблицей</a>.</td></tr>
 <tr><td><code>unsafe directory /opt/etc/init.d</code></td><td>Для установки нужен накопитель Entware, где каталог службы принадлежит root и доступен для записи только владельцу. <a href="/broray-light/troubleshooting/#light-webui">Подробнее о проверке</a>.</td></tr>
 </tbody></table></div>
 </section>
@@ -186,6 +195,8 @@
 
 <section id="compatibility"><h2>Архитектуры и ручная установка</h2>
 <p>Готовый блок проверяет архитектуру сам. Таблица нужна, если вы скачиваете файлы вручную или выясняете причину ошибки. Название архитектуры можно посмотреть командой <code>opkg print-architecture</code>.</p>
+<p>Если рядом с именем из таблицы есть такое же имя с суффиксом <code>_kn</code>, скрипт выберет базовую архитектуру. Например, для пары <code>aarch64-3.10</code> и <code>aarch64-3.10_kn</code> он скачает ARM64. Порядок строк и числа в конце строк на выбор не влияют.</p>
+<p>Если есть только запись с <code>_kn</code>, неизвестное имя или несколько разных архитектур, скрипт остановится до скачивания. Не выбирайте архив наугад. Пришлите в поддержку модель роутера и вывод <code>opkg print-architecture</code>.</p>
 <div class="table-wrap"><table><thead><tr><th scope="col">Архитектура пакетов Entware</th><th scope="col">Архив</th></tr></thead><tbody>
 <tr><td><code>aarch64-3.10</code></td><td><a href="https://github.com/BROadmin/BROray-Light/releases/download/v3.5.10/broray-light-3.5.10-linux-arm64.tar.gz">ARM64</a></td></tr>
 <tr><td><code>armv7-3.2</code></td><td><a href="https://github.com/BROadmin/BROray-Light/releases/download/v3.5.10/broray-light-3.5.10-linux-armv7.tar.gz">ARMv7</a></td></tr>

@@ -32,6 +32,9 @@
 <main class="content" id="content">
 <section class="page-hero"><div><p class="eyebrow">Диагностика</p><h1>Решение проблем BROray-Light</h1><p class="lead">Начните с симптома и запишите сообщение приложения.</p></div></section>
 
+<section id="light-archive"><h2>Не удалось выбрать архив</h2>
+<p>Заново скопируйте <a href="/broray-light/start/#guide-4">блок установки из шага 4</a>. Он учитывает парные записи Entware, например <code>aarch64-3.10</code> и <code>aarch64-3.10_kn</code>. Менять настройки <code>opkg</code> не нужно.</p>
+<p>Если ошибка повторится, выполните <code>opkg print-architecture</code> и <a href="/broray-light/start/#compatibility">сверьте вывод с таблицей</a>. Если однозначно определить архитектуру не удалось, отправьте в поддержку модель роутера и вывод команды.</p></section>
 <section id="light-webui"><h2>WebUI не открывается</h2><p>В домашней сети проверьте <code>http://LAN-IP:8080/</code>. Если работал только внешний адрес, проверьте в Keenetic статус зарегистрированного KeenDNS или CrazeDNS и имя публикации <code>brolight</code>. Light оставляет чужое правило на месте, если оно уже использует это имя.</p>
 <p>В Entware shell проверьте <code>/opt/etc/init.d/S24broray-light status</code> и журнал <code>/tmp/broray-light/run/daemon.log</code>. Ошибка <code>unsafe directory /opt/etc/init.d</code> означает, что нужен доверенный том с подходящим владельцем и правами.</p></section>
 <section id="light-server"><h2>Сервер не подключается</h2><p>На Главной убедитесь, что установлено ядро Xray. На вкладке «Серверы» откройте параметры нужного профиля и нажмите <strong>Проверить</strong>. Проверьте часы роутера, рабочий WAN и состояние SOCKS через команду готовности. Возможность разобрать ссылку не гарантирует доступность сервера.</p>
