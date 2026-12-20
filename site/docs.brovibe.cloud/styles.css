@@ -916,3 +916,24 @@ th {
     scroll-margin-top: 13rem;
   }
 }
+
+/* Full BROray manual. Keep the text behind the sticky header out of view. */
+.broray-docs .site-header { background: var(--bg); backdrop-filter: none; }
+.broray-docs .nav { align-items: center; }
+.broray-docs .content [id] { scroll-margin-top: 5.5rem; }
+.broray-docs .content h2, .broray-docs .content code { overflow-wrap: anywhere; }
+.broray-docs .content pre code { overflow-wrap: normal; }
+.broray-docs #verified-models summary { cursor: pointer; color: var(--accent); }
+.broray-docs #verified-models .table-wrap { margin-top: 1rem; }
+.broray-docs #verified-models table { min-width: 62rem; }
+@media (max-width: 760px) {
+    .broray-docs .header-inner { flex-direction: column; align-items: flex-start; gap: 8px; padding: 10px 0; }
+    .broray-docs .nav { gap: 6px 12px; }
+    .broray-docs .content [id] { scroll-margin-top: 7rem; }
+}
+@media (max-width: 490px) {
+    .broray-docs .content [id] { scroll-margin-top: 9.5rem; }
+    .broray-docs .content h1 { font-size: 2rem; }
+    .broray-docs .content h2 { font-size: 1.5rem; }
+    .broray-docs .content ul, .broray-docs .content ol { padding-inline-start: 1.35rem; }
+}

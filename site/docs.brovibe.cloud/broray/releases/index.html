@@ -12,9 +12,9 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="manifest" href="/site-manifest.json">
 <meta name="theme-color" content="#0d1213">
-<link rel="stylesheet" href="/styles.css?v=20260920-docs-r2">
+<link rel="stylesheet" href="/styles.css?v=broray-3514-r4-doc1">
 </head>
-<body>
+<body class="broray-docs">
 <a class="skip-link" href="#content">Перейти к содержанию</a>
 <header class="site-header">
   <div class="header-inner">
@@ -30,9 +30,32 @@
 </header>
 <div class="layout"><aside class="sidebar product-sidebar" aria-label="Разделы документации"><p class="sidebar-title">Документация</p><a href="/broray/">Обзор</a><a href="/broray/start/">Установка</a><a href="/broray/update/">Обновление</a><a href="/broray/webui/">WebUI</a><a href="/broray/scenarios/">Сценарии</a><a href="/broray/maintenance/">Обслуживание</a><a href="/broray/faq/">FAQ</a><a href="/broray/troubleshooting/">Решение проблем</a><a href="/broray/releases/" aria-current="page">История версий</a><a href="/broray/reference/">Справочник</a><a class="sidebar-channel" href="https://t.me/myBROvibe" target="_blank" rel="noopener noreferrer">Telegram @myBROvibe ↗</a></aside>
 <main class="content" id="content">
-<style>.content [id]{scroll-margin-top:6rem}@media(max-width:760px){.content [id]{scroll-margin-top:13rem}}</style>
+
 <section class="page-hero"><div><h1>История версий BROray</h1></div></section>
 <!-- BEGIN CHANGELOG -->
+<section id="release-3-5-14" aria-labelledby="title-3-5-14">
+<h2 id="title-3-5-14">BROray 3.5.14</h2>
+<h3>Новое</h3>
+<ul>
+<li>Перед удалением файлов «Безопасная очистка» показывает, сколько места может освободиться на накопителе. Например, если старый и действующий наборы геоданных используют один и тот же файл, его размер в оценку не входит.</li>
+<li>После очистки видно, на сколько изменился объём свободного места. Если измерить его не удалось, BROray сообщает об этом.</li>
+</ul>
+<h3>Улучшено</h3>
+<ul>
+<li>Перед созданием интерфейса ProxyN BROray проверяет, свободен ли его номер в текущей и сохранённой конфигурациях роутера. Перед настройкой SOCKS5 программа проверяет, что интерфейс действительно создан.</li>
+<li>При переустановке той же версии BROray проверяет, что запустилась новая ревизия. Если на запросы всё ещё отвечает прежняя, BROray сохраняет копию для отката.</li>
+<li>При импорте профилей BROray отклоняет дробные номера портов, даже если при округлении получилось бы допустимое значение. Для порта укажите целое число от 1 до 65535.</li>
+</ul>
+<h3>Исправлено</h3>
+<ul>
+<li>В разделе «Готовые маршруты» снова можно удалить установленный набор, даже если отсутствует файл <code>export-plan.json</code>. BROray сверяет записи об установке с настройками роутера. Общие маршруты остаются, пока их использует хотя бы один набор.</li>
+<li>На Netcraze Ultra NC-1812 BROray мог прервать настройку ProxyN сразу после создания интерфейса. Теперь программа распознаёт начальные параметры, которые задаёт прошивка.</li>
+<li>Если при полном удалении BROray не удалось очистить настройки роутера, программа снимает блокировку своей операции и по возможности снова запускает службу. После устранения причины сбоя удаление можно повторить.</li>
+<li>Исправлена ошибка, из-за которой при чистой установке BROray мог не настроить доступ через KeenDNS.</li>
+</ul>
+<p>Для чистой установки нужен Entware. Обновление через WebUI доступно с версии 3.5.0.</p>
+<p><a href="https://docs.brovibe.cloud/broray/start/">Чистая установка</a> · <a href="https://docs.brovibe.cloud/broray/update/">Обновление</a> · <a href="https://github.com/BROadmin/BROray/releases/tag/v3.5.14-r4">Файлы релиза</a> · <a href="https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.14.md">Подробности выпуска</a></p>
+</section>
 <section id="release-3-5-13" aria-labelledby="title-3-5-13">
 <h2 id="title-3-5-13">BROray 3.5.13</h2>
 <h3>Новое</h3>
@@ -62,7 +85,7 @@
 <li>В проверенных профилях VLESS WebSocket с числовым адресом IPv4 или IPv6 и статическим ECH первый запрос UDP на порт 443 использует XUDP.</li>
 </ul>
 <p>Для чистой установки нужен Entware. Подписанное обновление доступно через WebUI.</p>
-<p><a href="https://docs.brovibe.cloud/broray/start/">Чистая установка</a> · <a href="https://docs.brovibe.cloud/broray/update/">Обновление</a> · <a href="https://github.com/BROadmin/BROray/releases/tag/v3.5.13-r11">Файлы релиза</a> · <a href="https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.13.md">Подробности выпуска</a></p>
+<p><a href="https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.13.md">Подробности выпуска</a></p>
 </section>
 <section id="release-3-5-12" aria-labelledby="title-3-5-12">
 <h2 id="title-3-5-12">BROray 3.5.12</h2>
@@ -515,5 +538,5 @@
 <span>BROvibe Docs · BROray · История версий</span>
 <div class="link-list footer-links"><a href="https://t.me/myBROvibe" target="_blank" rel="noopener noreferrer">Telegram @myBROvibe</a><a href="#content">Наверх ↑</a></div>
 </div></footer>
-<script src="/site.js?v=20261201-r20"></script>
+<script src="/site.js?v=20261220-broray-3514"></script>
 </body></html>

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Обновление BROray через WebUI</title>
-<meta name="description" content="Порядок обновления на BROray 3.5.13 через WebUI и проверка после установки.">
+<meta name="description" content="Порядок обновления на BROray 3.5.14 через WebUI и проверка после установки.">
 <link rel="canonical" href="https://docs.brovibe.cloud/broray/update/">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
@@ -12,9 +12,9 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="manifest" href="/site-manifest.json">
 <meta name="theme-color" content="#0d1213">
-<link rel="stylesheet" href="/styles.css?v=20260920-docs-r2">
+<link rel="stylesheet" href="/styles.css?v=broray-3514-r4-doc1">
 </head>
-<body>
+<body class="broray-docs">
 <a class="skip-link" href="#content">Перейти к содержанию</a>
 <header class="site-header">
   <div class="header-inner">
@@ -30,29 +30,29 @@
 </header>
 <div class="layout"><aside class="sidebar product-sidebar" aria-label="Разделы документации"><p class="sidebar-title">Документация</p><a href="/broray/">Обзор</a><a href="/broray/start/">Установка</a><a href="/broray/update/" aria-current="page">Обновление</a><a href="/broray/webui/">WebUI</a><a href="/broray/scenarios/">Сценарии</a><a href="/broray/maintenance/">Обслуживание</a><a href="/broray/faq/">FAQ</a><a href="/broray/troubleshooting/">Решение проблем</a><a href="/broray/releases/">История версий</a><a href="/broray/reference/">Справочник</a><a class="sidebar-channel" href="https://t.me/myBROvibe" target="_blank" rel="noopener noreferrer">Telegram @myBROvibe ↗</a></aside>
 <main class="content" id="content">
-<section class="page-hero"><div><p class="eyebrow">BROray · 3.5.13 · Stable</p><h1>Обновление BROray через WebUI</h1><p class="lead">Прямое обновление с 3.5.0 и новее через WebUI BROray.</p></div></section>
+<section class="page-hero"><div><p class="eyebrow">BROray · 3.5.14 · Stable</p><h1>Обновление BROray через WebUI</h1><p class="lead">С версий от 3.5.0 до 3.5.13 можно перейти сразу на 3.5.14.</p></div></section>
 <p>Если BROray на роутере ещё нет, <a href="/broray/start/">начните с первой установки</a>.</p>
 <section id="update-351" aria-labelledby="update-359-heading"><h2 id="update-359-heading">Как обновиться через WebUI</h2>
 
-<p>С любой версии от <strong>3.5.0 до 3.5.12</strong> включительно можно обновиться до <strong>3.5.13</strong> напрямую. Обновитель проверяет подпись манифеста Stable и SHA-256 архива для вашей архитектуры.</p>
-<ol><li>Сохраните резервную копию настроек.</li><li>На странице <strong>BROray</strong> откройте «Обновление и переустановка». Нажмите <strong>Проверить обновление</strong>, затем <strong>Установить обновление</strong>.</li><li>После завершения войдите снова. Проверьте версию <strong>3.5.13</strong> и работу VPN.</li></ol>
-<span id="r15-to-r16"></span><span id="r15-to-r17"></span><span id="reinstall-3510"></span><span id="reinstall-3511"></span><h3 id="reinstall-3512">Переустановка той же версии</h3><p>Если BROray уже показывает 3.5.13, нажмите «Проверить обновление», затем «Переустановить текущую версию». Stable загрузит r11, а номер версии в WebUI останется 3.5.13.</p><p>Обновление и переустановка BROray сохраняют Xray, базы GeoIP и GeoSite, подписки, профили, маршруты и настройки. Во время запуска новой версии WebUI и VPN могут быть кратковременно недоступны.</p><p>Если очередь заблокирована, откройте предложенный план на экране «Восстановление». При недоступном WebUI воспользуйтесь <a href="/broray/troubleshooting/#reserve-queue-recovery">инструкцией по диагностике</a>.</p></section>
-<section id="automatic-storage"><h2>Автоматический выбор места в r11</h2>
+<p>С любой версии от <strong>3.5.0 до 3.5.13</strong> включительно можно обновиться до <strong>3.5.14</strong> напрямую. Обновитель проверяет подпись манифеста Stable и SHA-256 архива для вашей архитектуры.</p>
+<ol><li>Сохраните резервную копию настроек.</li><li>На странице <strong>BROray</strong> откройте «Обновление и переустановка». Нажмите <strong>Проверить обновление</strong>, затем <strong>Установить обновление</strong>.</li><li>После завершения войдите снова. Проверьте версию <strong>3.5.14</strong> и работу VPN.</li></ol>
+<span id="r15-to-r16"></span><span id="r15-to-r17"></span><span id="reinstall-3510"></span><span id="reinstall-3511"></span><h3 id="reinstall-3512">Переустановка той же версии</h3><p>Если BROray уже показывает 3.5.14, нажмите «Проверить обновление», затем «Переустановить текущую версию». BROray проверит запуск установленной ревизии. Номер версии в WebUI останется 3.5.14.</p><p>Обновление и переустановка BROray сохраняют Xray, базы GeoIP и GeoSite, подписки, профили, маршруты и настройки. Во время запуска новой версии WebUI и VPN могут быть кратковременно недоступны.</p><p>Если очередь заблокирована, откройте предложенный план на экране «Восстановление». При недоступном WebUI воспользуйтесь <a href="/broray/troubleshooting/#reserve-queue-recovery">инструкцией по диагностике</a>.</p></section>
+<section id="automatic-storage"><h2>Как BROray выбирает место для установки</h2>
 <p>При обновлении BROray сначала проверяет место на накопителе. Если места для временных файлов мало, BROray может загрузить и распаковать установщик в оперативной памяти (RAM). Для самой программы и безопасной замены по-прежнему нужно свободное место в /opt. Выбирать режим вручную не нужно.</p>
 <p>BROray загружает архив Xray в RAM. Если на накопителе хватает места, прежнее ядро остаётся там до проверки нового. При нехватке места BROray готовит новое ядро в RAM и сохраняет на накопителе сжатую копию прежнего ядра для отката. Если создать и проверить копию не удаётся, замена не начинается.</p>
-<p>При переходе на r11 обновление запускает уже установленная версия. Если она сообщает о нехватке места, откройте «BROray» → «Безопасная очистка», нажмите «Проверить очистку» и просмотрите список. Удалите только ненужные файлы и повторите попытку.</p>
+<p>Обновление запускает уже установленная версия BROray. Если она сообщает о нехватке места, откройте «BROray» → «Безопасная очистка», нажмите «Проверить очистку» и просмотрите список. Удалите только ненужные файлы и повторите попытку.</p>
 <p>Не выключайте роутер во время установки. Если питание пропало, после запуска BROray проверит журнал операции и сохранённые файлы. Дождитесь завершения восстановления, затем проверьте версию и подключение. Если WebUI сообщает об ошибке, сохраните диагностический отчёт. Не удаляйте файлы блокировки вручную.</p>
 </section>
 <section id="earlier-revisions"><h2>История и помощь</h2>
-<p><a href="/broray/releases/#release-3-5-13">Все изменения 3.5.13</a> · <a href="/broray/troubleshooting/#power-loss-startup">Что проверить, если BROray не запустился</a> · <a href="/broray/troubleshooting/#subscription-refresh-recovery">Как восстановить обновление подписки</a></p></section>
+<p><a href="/broray/releases/#release-3-5-14">Все изменения 3.5.14</a> · <a href="/broray/troubleshooting/#power-loss-startup">Что проверить, если BROray не запустился</a> · <a href="/broray/troubleshooting/#subscription-refresh-recovery">Как восстановить обновление подписки</a></p></section>
 <p>После успешного применения правил с новыми геоданными BROray автоматически сохраняет текущий набор GeoIP и GeoSite и один предыдущий для отката. Набор, ожидающий применения, защищён. Когда файлы более ранних наборов удалены, откат к ним недоступен.</p>
 <section id="auto-update"><h2>Автообновление по расписанию</h2><p>На странице «BROray» выберите режим в блоке «Автообновление» и нажмите «Сохранить настройки».</p><ul><li>«Выключено» отключает расписание.</li><li>«Только проверять» проверяет Stable обычно раз в 24 часа. Установку можно запустить вручную.</li><li>«Проверять и устанавливать» проверяет Stable каждые пять минут внутри заданного окна по часам роутера. При сетевой ошибке повтор запланирован примерно через минуту.</li></ul></section>
 <section id="restore-3513"><h2>Восстановление</h2><p>Перед обновлением скачайте резервную копию настроек. При ошибке запуска обновитель восстанавливает предыдущую сборку. Проверьте версию и действующий VPN в WebUI, прежде чем запускать обновление снова. Для возврата на предыдущую версию используйте копию, созданную на совместимой версии BROray. Копия с управляемым профилем балансировки может не открыться в прежней версии.</p></section>
-<section id="remote-webui" aria-labelledby="remote-webui-heading"><h2 id="remote-webui-heading">Где открыть WebUI</h2><p>Используйте привычный адрес BROray в домашней сети или адрес KeenDNS. Для входа нужны данные администратора роутера.</p><p>Если у BROray ещё нет отдельного адреса KeenDNS, откройте локальный WebUI и включите адрес в блоке доступа к WebUI на странице «Keenetic». Проверьте внешний адрес, пока локальная страница открыта. <a href="/broray/scenarios/#keendns">Как открыть BROray через KeenDNS</a>.</p></section><p><a href="/broray/releases/#release-3-5-13">Что изменилось в 3.5.13</a> · <a href="https://github.com/BROadmin/BROray/releases/tag/v3.5.13-r11">Релиз на GitHub</a></p>
+<section id="remote-webui" aria-labelledby="remote-webui-heading"><h2 id="remote-webui-heading">Где открыть WebUI</h2><p>Используйте привычный адрес BROray в домашней сети или адрес KeenDNS. Для входа нужны данные администратора роутера.</p><p>Если у BROray ещё нет отдельного адреса KeenDNS, откройте локальный WebUI и включите адрес в блоке доступа к WebUI на странице «Keenetic». Проверьте внешний адрес, пока локальная страница открыта. <a href="/broray/scenarios/#keendns">Как открыть BROray через KeenDNS</a>.</p></section><p><a href="/broray/releases/#release-3-5-14">Что изменилось в 3.5.14</a> · <a href="https://github.com/BROadmin/BROray/releases/tag/v3.5.14-r4">Релиз на GitHub</a></p>
 </main></div>
 <footer class="site-footer"><div class="footer-inner">
 <span>BROvibe Docs · BROray · Обновление</span>
 <div class="link-list footer-links"><a href="https://t.me/myBROvibe" target="_blank" rel="noopener noreferrer">Telegram @myBROvibe</a><a href="#content">Наверх ↑</a></div>
 </div></footer>
-<script src="/site.js?v=20261201-r20"></script>
+<script src="/site.js?v=20261220-broray-3514"></script>
 </body></html>

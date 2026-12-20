@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Установка BROray-Light 3.5.10 по шагам</title>
+<title>Установка BROray-Light 3.5.13 по шагам</title>
 <meta name="description" content="Как открыть Entware на Keenetic, установить BROray-Light готовой командой и подключить первый сервер.">
 <link rel="canonical" href="https://docs.brovibe.cloud/broray-light/start/">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
@@ -33,9 +33,10 @@
 <style>.content [id]{scroll-margin-top:6rem}@media(max-width:760px){.content [id]{scroll-margin-top:13rem}}</style>
 <section class="page-hero">
   <div>
-    <p class="eyebrow">BROray-Light · 3.5.10 · Stable</p>
-    <h1>Установка BROray-Light 3.5.10 по шагам</h1>
+    <p class="eyebrow">BROray-Light · 3.5.13 · Stable</p>
+    <h1>Установка BROray-Light 3.5.13 по шагам</h1>
     <p class="lead">Откройте терминал Entware на роутере, вставьте готовый блок команд и войдите в BROray-Light.</p>
+    <p>Если у вас уже стоит Go 3.5.10, сохраните резервную копию и выберите <a href="/broray-light/maintenance/#guide-8">Главная → BROray-Light → Проверить обновление → Обновить</a>. Удалять приложение и Xray не нужно. Если запущена отдельная служба <code>S88broray-light-preview</code>, не устанавливайте вторую копию на том же порту.</p>
   </div>
 </section>
 
@@ -43,7 +44,7 @@
 <ul>
 <li><strong>Ставите впервые</strong> — начните с <a href="#prepare">подготовки роутера</a>. Если Entware уже работает, <a href="#guide-2">откройте его терминал</a>.</li>
 <li><strong>Стоит Light 1.x или 2.0</strong> — сначала <a href="#migration">сохраните настройки и подготовьте переход</a>.</li>
-<li><strong>Стоит Light на Go</strong> — откройте <a href="/broray-light/maintenance/#guide-8">инструкцию по обновлению</a>.</li>
+<li><strong>Стоит Light на Go</strong> — откройте <a href="/broray-light/maintenance/#guide-8">инструкцию по обновлению</a> или <a href="/broray-light/maintenance/#light-terminal-full-remove">команду полного удаления</a>.</li>
 </ul>
 </section>
 
@@ -103,34 +104,43 @@
   command -v curl &gt;/dev/null || fail &apos;Сначала выполните шаг «Установите curl и сертификаты».&apos;
 
   arches=$(opkg print-architecture) || fail &apos;Не удалось узнать архитектуру Entware.&apos;
-  arch=$(printf &apos;%s\n&apos; &quot;$arches&quot; | awk &apos;$1 == &quot;arch&quot; &amp;&amp; $2 != &quot;&quot; &amp;&amp; $2 != &quot;all&quot; &amp;&amp; $2 != &quot;noarch&quot; &amp;&amp; !seen[$2]++ { print $2 }&apos;)
+  arch=$(printf &apos;%s\n&apos; &quot;$arches&quot; | awk &apos;
+    $1 == &quot;arch&quot; &amp;&amp; $2 != &quot;&quot; &amp;&amp; $2 != &quot;all&quot; &amp;&amp; $2 != &quot;noarch&quot; { names[$2] = 1 }
+    END {
+      for (name in names) {
+        base = name
+        if (sub(/_kn$/, &quot;&quot;, base) &amp;&amp; base !~ /_kn$/ &amp;&amp; (base in names)) continue
+        print name
+      }
+    }
+  &apos;) || fail &apos;Не удалось обработать список архитектур Entware.&apos;
   case &quot;$arch&quot; in
     aarch64-3.10)
       target=arm64
-      archive_sha=ecbe29a5779fad84b96114cdd24e184c4236bfdc0980ca159f48c6e69c8f508d
-      binary_sha=60c23462d7cd2bb6b2a8087f2722517c2189ec8b1ad01f080046f9841c57f5c8 ;;
+      archive_sha=06078d18571251a8b8665e83c40f248b55a60f63c5937087b1a08da74bb8cb42
+      binary_sha=0d38b775e47769089b97ddfbf5258b513ff9233e7f975737da315bc5354a4cc3 ;;
     armv7-3.2)
       target=armv7
-      archive_sha=ab1c39eeee02938ea97008eab88383975677c6e2b997621cddbec04f04f7fe3f
-      binary_sha=942147ec1e18c09548bea71ab1a302987e05acde0bd578e75937597b674fbccd ;;
+      archive_sha=14f07d6b50805634c3f4cc610190c5a5752491f4dbfea268d0fd93553ea811c6
+      binary_sha=465ed60cf021897b1ec45bc0fadd49d272233471f35f5d9fee30bb3c2990efa6 ;;
     mipsel-3.4)
       target=mipsel
-      archive_sha=e39d6a04ce8887293d44c401fc11f5a48f3076c9aea089b77a04eec13f975846
-      binary_sha=e3311365f78c4ade55e872192bfa9ffe3656dd8e064c98576ae20d512f145b6d ;;
+      archive_sha=c73269119d5c88f2bb6ef1ddc3d167cbf147c9acae4405568522a483e44371d6
+      binary_sha=89eddad85f8f3224c8fc6c41c342ad62dd9dca576348ed30956d8d986482917b ;;
     mips-3.4)
       target=mips
-      archive_sha=f4b1572cd383b826aa6d1216c270affd06d13dd1ee44c93de4a3e2756e136ff6
-      binary_sha=86fd3fa300da1a850011f83c90c1ece8ffd240c20ba02889570098c3e6ac217b ;;
+      archive_sha=ce2090147f8f4ca5d87223bc1ba5308371a579870796045a7a11cf49208fda39
+      binary_sha=1b4cf8db28c9facc67403fade8dd20276e65ba8f3e73035820b5c4723cda25c2 ;;
     *) fail &apos;Не удалось выбрать архив. Выполните opkg print-architecture и сверьтесь с таблицей совместимости.&apos; ;;
   esac
 
   work=$(mktemp -d /tmp/broray-light-install.XXXXXX) || fail &apos;Не удалось создать временный каталог в /tmp.&apos;
   trap &apos;rm -f &quot;$work/release.tar.gz&quot; &quot;$work/broray-light&quot;; rmdir &quot;$work&quot;&apos; 0
   trap &apos;exit 1&apos; HUP INT TERM
-  base=https://github.com/BROadmin/BROray-Light/releases/download/v3.5.10
-  printf &apos;Скачиваем BROray-Light 3.5.10 для %s…\n&apos; &quot;$target&quot;
+  base=https://github.com/BROadmin/BROray-Light/releases/download/v3.5.13
+  printf &apos;Скачиваем BROray-Light 3.5.13 для %s…\n&apos; &quot;$target&quot;
   curl -q -fsSL --proto &apos;=https&apos; --proto-redir &apos;=https&apos; --connect-timeout 10 --max-time 120 \
-    -o &quot;$work/release.tar.gz&quot; &quot;$base/broray-light-3.5.10-linux-$target.tar.gz&quot; ||
+    -o &quot;$work/release.tar.gz&quot; &quot;$base/broray-light-3.5.13-linux-$target.tar.gz&quot; ||
     fail &apos;Не удалось скачать архив. Проверьте интернет и время на роутере.&apos;
   printf &apos;%s  %s\n&apos; &quot;$archive_sha&quot; &quot;$work/release.tar.gz&quot; | sha256sum -c - ||
     fail &apos;Контрольная сумма архива не совпала. Скачанный файл удалён.&apos;
@@ -140,7 +150,7 @@
     fail &apos;Контрольная сумма установщика не совпала.&apos;
   &quot;$work/broray-light&quot; install --sha256 &quot;$binary_sha&quot; ||
     fail &apos;Установщик завершился с ошибкой. Посмотрите сообщение выше.&apos;
-  printf &apos;%s\n&apos; &apos;BROray-Light 3.5.10 установлен. Откройте интерфейс на порту 8080.&apos;
+  printf &apos;%s\n&apos; &apos;BROray-Light 3.5.13 установлен. Откройте интерфейс на порту 8080.&apos;
 )
 </code></pre>
   <button class="copy" type="button" aria-label="Скопировать команды установки BROray-Light" title="Скопировать команды установки BROray-Light"><span class="copy-mark" aria-hidden="true"></span></button>
@@ -150,11 +160,11 @@
 </section>
 
 <section id="result"><h2>5. Дождитесь результата</h2>
-<p>Оставьте терминал открытым. При успехе вы увидите <strong>«BROray-Light 3.5.10 установлен»</strong>. После этого можно открыть WebUI.</p>
+<p>Оставьте терминал открытым. При успехе вы увидите <strong>«BROray-Light 3.5.13 установлен»</strong>. После этого можно открыть WebUI.</p>
 <div class="table-wrap"><table><thead><tr><th scope="col">Что появилось</th><th scope="col">Что сделать</th></tr></thead><tbody>
 <tr><td><code>opkg</code> не найден или виден <code>(config)&gt;</code></td><td>Снова <a href="#guide-2">откройте терминал Entware</a>.</td></tr>
 <tr><td>Архив не скачался или не совпала контрольная сумма</td><td>Проверьте интернет и дату на роутере, затем <a href="#guide-3">обновите сертификаты</a> и повторите установку.</td></tr>
-<tr><td>Не удалось выбрать архив</td><td>Введите <code>opkg print-architecture</code> и сверьте результат с <a href="#compatibility">таблицей архитектур</a>.</td></tr>
+<tr><td>Не удалось выбрать архив</td><td>Скопируйте блок из <a href="#guide-4">шага 4</a> заново и повторите установку. Если ошибка повторится, выполните <code>opkg print-architecture</code> и <a href="#compatibility">сверьте результат с таблицей</a>.</td></tr>
 <tr><td><code>unsafe directory /opt/etc/init.d</code></td><td>Для установки нужен накопитель Entware, где каталог службы принадлежит root и доступен для записи только владельцу. <a href="/broray-light/troubleshooting/#light-webui">Подробнее о проверке</a>.</td></tr>
 </tbody></table></div>
 </section>
@@ -180,25 +190,27 @@
 <ol>
 <li>Сохраните ссылки на серверы и подписки, их порядок, исключения и имя активного сервера. Скопируйте на компьютер каталоги <code>/opt/broray-light/config</code>, <code>/opt/broray-light/servers</code> и <code>/opt/broray-light/subscriptions</code>. Храните резервную копию в закрытом месте.</li>
 <li>Удалите прежний Light по <a href="https://github.com/BROadmin/BROray-Light/blob/v2.0.0/docs/beginner-installation.md">руководству shell-версии</a>. Если удаление остановилось из-за используемого интерфейса, проверьте его в настройках Keenetic и завершите штатную очистку.</li>
-<li><a href="#guide-4">Установите 3.5.10</a>, заново добавьте серверы и подписки и восстановите нужный порядок.</li>
+<li><a href="#guide-4">Установите 3.5.13</a>, заново добавьте серверы и подписки и восстановите нужный порядок.</li>
 </ol>
 </section>
 
 <section id="compatibility"><h2>Архитектуры и ручная установка</h2>
 <p>Готовый блок проверяет архитектуру сам. Таблица нужна, если вы скачиваете файлы вручную или выясняете причину ошибки. Название архитектуры можно посмотреть командой <code>opkg print-architecture</code>.</p>
+<p>Если рядом с именем из таблицы есть такое же имя с суффиксом <code>_kn</code>, скрипт выберет базовую архитектуру. Например, для пары <code>aarch64-3.10</code> и <code>aarch64-3.10_kn</code> он скачает ARM64. Порядок строк и числа в конце строк на выбор не влияют.</p>
+<p>Если есть только запись с <code>_kn</code>, неизвестное имя или несколько разных архитектур, скрипт остановится до скачивания. Не выбирайте архив наугад. Пришлите в поддержку модель роутера и вывод <code>opkg print-architecture</code>.</p>
 <div class="table-wrap"><table><thead><tr><th scope="col">Архитектура пакетов Entware</th><th scope="col">Архив</th></tr></thead><tbody>
-<tr><td><code>aarch64-3.10</code></td><td><a href="https://github.com/BROadmin/BROray-Light/releases/download/v3.5.10/broray-light-3.5.10-linux-arm64.tar.gz">ARM64</a></td></tr>
-<tr><td><code>armv7-3.2</code></td><td><a href="https://github.com/BROadmin/BROray-Light/releases/download/v3.5.10/broray-light-3.5.10-linux-armv7.tar.gz">ARMv7</a></td></tr>
-<tr><td><code>mipsel-3.4</code></td><td><a href="https://github.com/BROadmin/BROray-Light/releases/download/v3.5.10/broray-light-3.5.10-linux-mipsel.tar.gz">MIPSEL</a></td></tr>
-<tr><td><code>mips-3.4</code></td><td><a href="https://github.com/BROadmin/BROray-Light/releases/download/v3.5.10/broray-light-3.5.10-linux-mips.tar.gz">MIPS</a></td></tr>
+<tr><td><code>aarch64-3.10</code></td><td><a href="https://github.com/BROadmin/BROray-Light/releases/download/v3.5.13/broray-light-3.5.13-linux-arm64.tar.gz">ARM64</a></td></tr>
+<tr><td><code>armv7-3.2</code></td><td><a href="https://github.com/BROadmin/BROray-Light/releases/download/v3.5.13/broray-light-3.5.13-linux-armv7.tar.gz">ARMv7</a></td></tr>
+<tr><td><code>mipsel-3.4</code></td><td><a href="https://github.com/BROadmin/BROray-Light/releases/download/v3.5.13/broray-light-3.5.13-linux-mipsel.tar.gz">MIPSEL</a></td></tr>
+<tr><td><code>mips-3.4</code></td><td><a href="https://github.com/BROadmin/BROray-Light/releases/download/v3.5.13/broray-light-3.5.13-linux-mips.tar.gz">MIPS</a></td></tr>
 </tbody></table></div>
-<p>Аппаратная приёмка ARM64 выполнена для исходной сборки 3.5.10. Обновлённая сборка проверена в Linux и браузере. ARMv7 требует VFPv3. Для MIPS и MIPSEL проверьте <a href="/broray-light/reference/#xray">совместимость Xray</a>.</p>
-<p><a href="https://github.com/BROadmin/BROray-Light/blob/main/docs/INSTALL-GO.md#ручное-скачивание-и-совместимость">Ручная установка на GitHub</a> · <a href="https://github.com/BROadmin/BROray-Light/releases/download/v3.5.10/SHA256SUMS">Контрольные суммы архивов</a> · <a href="https://github.com/BROadmin/BROray-Light/releases/download/v3.5.10/SHA256SUMS.binaries">Контрольные суммы бинарников</a></p>
+<p>На ARM64 с KeeneticOS 5.2.2 проверены обновление с 3.5.10, импорт подписок и создание Proxy. Для других архитектур проверены сборка и содержимое архивов. ARMv7 требует VFPv3. Для MIPS и MIPSEL проверьте <a href="/broray-light/reference/#xray">совместимость Xray</a>.</p>
+<p><a href="https://github.com/BROadmin/BROray-Light/blob/main/docs/INSTALL-GO.md#3-загрузите-архив-на-роутер">Ручная установка на GitHub</a> · <a href="https://github.com/BROadmin/BROray-Light/releases/download/v3.5.13/SHA256SUMS">Контрольные суммы архивов</a> · <a href="https://github.com/BROadmin/BROray-Light/releases/download/v3.5.13/SHA256SUMS.binaries">Контрольные суммы бинарников</a></p>
 </section>
 </main></div>
 <footer class="site-footer"><div class="footer-inner">
 <span>BROvibe Docs · BROray-Light · Установка</span>
 <div class="link-list footer-links"><a href="https://t.me/myBROvibe" target="_blank" rel="noopener noreferrer">Telegram @myBROvibe</a><a href="#content">Наверх ↑</a></div>
 </div></footer>
-<script src="/site.js?v=20261127-light-install"></script>
+<script src="/site.js?v=20261220-light-3.5.13"></script>
 </body></html>

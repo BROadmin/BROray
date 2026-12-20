@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Сценарии BROray-Light 3.5.10</title>
+<title>Сценарии BROray-Light 3.5.13</title>
 <meta name="description" content="Как добавить сервер или подписку, настроить резерв и удалить неактивные записи BROray-Light.">
 <link rel="canonical" href="https://docs.brovibe.cloud/broray-light/scenarios/">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
@@ -34,8 +34,9 @@
 
 <section id="guide-6"><h2>Один сервер</h2><ol><li>На странице <strong>Серверы</strong> вставьте ссылку VLESS, VMess, Trojan, Shadowsocks или Hysteria2 и нажмите <strong>Добавить сервер</strong>.</li>
 <li>Откройте параметры, нажмите <strong>Проверить</strong>, затем <strong>Активировать</strong>. Проверьте, что на Главной отображается рабочее соединение.</li>
-<li>Если нужно подключить устройства или трафик через Light, включите управление интерфейсом в карточке <strong>Keenetic</strong>, затем назначьте интерфейс подходящей политике в Keenetic.</li></ol></section>
+<li>Если нужно подключить устройства или трафик через Light, на Главной нажмите <strong>Настроить</strong> в карточке <strong>Keenetic</strong>. Дождитесь сохранения и назначьте созданный интерфейс подходящей политике в панели роутера.</li></ol></section>
 <section id="guide-7"><h2>Подписка и резерв</h2><ol><li>На вкладке <strong>Подписки</strong> укажите имя и HTTPS-ссылку, нажмите <strong>Добавить подписку</strong>, затем <strong>Обновить</strong>.</li>
+<li>Проверьте карточку подписки. Если первая ручная загрузка пропустила строки, уточните у поставщика причину по номеру строки и <a href="/broray-light/troubleshooting/#light-sub">повторите загрузку после исправления</a>.</li>
 <li>На вкладке <strong>Серверы</strong> проверьте профили, выберите активный, задайте порядок и исключите неподходящие записи из резерва.</li>
 <li>На Главной в настройках резерва включите автопереключение, укажите число ошибок и минимальную паузу, затем сохраните.</li></ol>
 <p>При подтверждённом исчезновении активного профиля подписки Light проверяет следующие записи, а после конца списка возвращается к его началу. Исключённые записи и серверы с неудачной проверкой пропускаются. Если замена отсутствует, соединение останавливается.</p></section>
@@ -45,5 +46,5 @@
 <span>BROvibe Docs · BROray-Light · Сценарии</span>
 <div class="link-list footer-links"><a href="https://t.me/myBROvibe" target="_blank" rel="noopener noreferrer">Telegram @myBROvibe</a><a href="#content">Наверх ↑</a></div>
 </div></footer>
-<script src="/site.js?v=20261127-light-3.5.10"></script>
+<script src="/site.js?v=20261220-light-3.5.13"></script>
 </body></html>
