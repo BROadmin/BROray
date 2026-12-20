@@ -24,7 +24,16 @@ func SignedInt64(v any) bool {
 }
 
 func Decode(b []byte) (any, error) {
-	if len(b) > 2*1024*1024 || !utf8.Valid(b) {
+	if len(b) > 2*1024*1024 {
+		return nil, errInvalid
+	}
+	return DecodeLocal(b)
+}
+
+// DecodeLocal checks a document already held in memory by the local store.
+// Network imports must continue to use Decode and its independent size limit.
+func DecodeLocal(b []byte) (any, error) {
+	if !utf8.Valid(b) {
 		return nil, errInvalid
 	}
 	d := json.NewDecoder(bytes.NewReader(b))

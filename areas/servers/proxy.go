@@ -31,9 +31,8 @@ func serverAddressValid(v any) bool {
 }
 
 func basicRecordValid(r Record) bool {
-	p, ok := isInt(r["port"])
 	return jsonEq(r["schemaVersion"], 2) && ValidID(asString(r["id"])) && textValue(r["name"]) && isObject(r["source"]) &&
-		nonEmptyString(get(r, "source", "type")) && serverAddressValid(r["address"]) && ok && p >= 1 && p <= 65535
+		nonEmptyString(get(r, "source", "type")) && serverAddressValid(r["address"]) && endpointPortValid(r["port"])
 }
 
 func queryKeys(q query, allowed ...string) *ParseError {

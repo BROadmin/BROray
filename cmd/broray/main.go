@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/BROadmin/broray/internal/app"
@@ -133,7 +134,17 @@ func runInstaller(root platform.Root, args []string) int {
 				fmt.Fprintln(os.Stderr, "WARNING: uninstall log not created: "+err.Error())
 			}
 		}
-		rep, err := installer.Uninstall(context.Background(), root, contains(args, "--keep-data"))
+		ctx := context.Background()
+		if len(args) > 1 && strings.HasPrefix(args[1], "--web-owner=") {
+			syscall.CloseOnExec(3)
+			owner := os.NewFile(3, "uninstall-owner")
+			if owner == nil {
+				return 1
+			}
+			defer owner.Close()
+			ctx = installer.WithUninstallOwner(ctx, owner, strings.TrimPrefix(args[1], "--web-owner="))
+		}
+		rep, err := installer.Uninstall(ctx, root, contains(args, "--keep-data"))
 		printJSONTo(out, map[string]any{"ok": err == nil, "error": errString(err), "report": rep})
 		return boolExit(err == nil)
 	case "status":

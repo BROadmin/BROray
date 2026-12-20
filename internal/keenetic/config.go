@@ -100,6 +100,12 @@ func waitStableConfigViews(ctx context.Context, t Transport, confirm func([]stri
 	return nil, errors.New("KEENETIC_SAVE_UNCONFIRMED")
 }
 
+// SameConfiguration compares two complete, nonempty NDMS snapshots.
+// Headers and timestamps may differ between running and startup.
+func SameConfiguration(a, b []string) bool {
+	return len(normalize(a)) > 0 && equalConfig(a, b)
+}
+
 // equalConfig compares configurations ignoring volatile leading comment and
 // timestamp lines (the startup-config header differs from running-config).
 func equalConfig(a, b []string) bool {

@@ -490,7 +490,21 @@ func TestReserveModeQueuedMonitorSwitchesUnderSameFence(t *testing.T) {
 	prior.FinishedAt = prior.StartedAt.Add(time.Second)
 	m.state.Samples[m.state.ActiveID] = prior
 	f.e.s.reserveMon = m
-	reserveQueueAuthority(t, f)
+	// reserveSwitchFixture already owns the daemon lock. Return only the
+	// simulated operation to the queue and preserve daemon authority.
+	guard := f.e.d.DaemonGuard
+	checkDaemon := func() {
+		t.Helper()
+		path := f.e.d.Root.DaemonLock()
+		if held, err := platform.HeldChecked(path); err != nil || !held || guard != f.e.d.DaemonGuard || !guard.Owns(path) {
+			t.Fatal("lost fixture daemon authority", err)
+		}
+	}
+	f.release()
+	checkDaemon()
+	if f.e.d.Lock.Busy() {
+		t.Fatal("fixture operation retained")
+	}
 	prefs, _ := readReservePreferences(f.e.d)
 	r, err := f.e.d.Queue.Enqueue(compat.ReserveSwitchAction, compat.ReserveOperationTarget, "RESERVE_MONITOR", prefs.Revision)
 	if err != nil {
@@ -498,6 +512,7 @@ func TestReserveModeQueuedMonitorSwitchesUnderSameFence(t *testing.T) {
 	}
 	go f.e.d.Queue.Run(f.e.d.Ctx)
 	waitReq(t, f.e, r.RequestID, "completed")
+	checkDaemon()
 	if ActiveID(f.e.d) != f.backup || f.e.d.Lock.Busy() {
 		t.Fatal("queued monitor did not commit backup")
 	}

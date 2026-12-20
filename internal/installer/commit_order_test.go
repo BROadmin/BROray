@@ -6,6 +6,24 @@ import (
 	"testing"
 )
 
+func stageReplacementForCommit(t *testing.T, dir, currentLink string, j *Journal) {
+	t.Helper()
+	j.NewTarget = filepath.Join("versions", j.To)
+	j.PreviousTarget = j.NewTarget
+	if err := os.Symlink(j.NewTarget, currentLink); err != nil {
+		t.Fatal(err)
+	}
+	current := filepath.Join(dir, "broray")
+	if err := os.WriteFile(current, []byte("NEW"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	hash, err := fileSHA256(current)
+	if err != nil {
+		t.Fatal(err)
+	}
+	j.StagedSHA256 = hash
+}
+
 func TestCommitKeepsRollbackBinaryWhenJournalWriteFails(t *testing.T) {
 	root, _ := fixture(t)
 	verDir := filepath.Join(root.Versions(), "3.5.0-old")
@@ -21,6 +39,7 @@ func TestCommitKeepsRollbackBinaryWhenJournalWriteFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	j := &Journal{Mode: "replace", From: "3.5.0-old", To: "3.5.0-old", PreviousSHA256: sha}
+	stageReplacementForCommit(t, verDir, root.Current(), j)
 	if err := j.set(root, JStarted); err != nil {
 		t.Fatal(err)
 	}
@@ -97,6 +116,7 @@ func TestRecoverCleansOwnedCopiesAfterDurableCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	j := &Journal{Mode: "replace", From: "3.5.0-old", To: "3.5.0-old", PreviousSHA256: sha}
+	stageReplacementForCommit(t, verDir, root.Current(), j)
 	if err := j.set(root, JCommitted); err != nil {
 		t.Fatal(err)
 	}

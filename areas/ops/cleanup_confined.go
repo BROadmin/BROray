@@ -92,12 +92,13 @@ func cleanupObjectIdentity(st *unix.Stat_t) string {
 		st.Mtim.Sec, st.Mtim.Nsec, st.Ctim.Sec, st.Ctim.Nsec)
 }
 
-func cleanupTree(f *os.File, prefix string, rows *[]string) (int64, error) {
+func cleanupTree(f *os.File, prefix string, rows *[]string, estimate *cleanupBlocks) (int64, error) {
 	var st unix.Stat_t
 	if err := unix.Fstat(int(f.Fd()), &st); err != nil {
 		return 0, err
 	}
 	*rows = append(*rows, prefix+"="+cleanupObjectIdentity(&st))
+	estimate.add(st)
 	blocks := int64(st.Blocks)
 	if st.Mode&unix.S_IFMT != unix.S_IFDIR {
 		return blocks, nil
@@ -119,7 +120,7 @@ func cleanupTree(f *os.File, prefix string, rows *[]string) (int64, error) {
 			if err != nil {
 				return 0, err
 			}
-			n, err := cleanupTree(dir, childPath, rows)
+			n, err := cleanupTree(dir, childPath, rows, estimate)
 			_ = dir.Close()
 			if err != nil {
 				return 0, err
@@ -127,6 +128,7 @@ func cleanupTree(f *os.File, prefix string, rows *[]string) (int64, error) {
 			blocks += n
 		} else if child.Mode&unix.S_IFMT == unix.S_IFREG || child.Mode&unix.S_IFMT == unix.S_IFLNK {
 			*rows = append(*rows, childPath+"="+cleanupObjectIdentity(&child))
+			estimate.add(child)
 			blocks += int64(child.Blocks)
 		} else {
 			return 0, errors.New("unusual cleanup directory entry")
@@ -136,6 +138,9 @@ func cleanupTree(f *os.File, prefix string, rows *[]string) (int64, error) {
 }
 
 func (h *cleanupHandle) describe() (os.FileInfo, int64, string, error) {
+	return h.describeWithBlocks(nil)
+}
+func (h *cleanupHandle) describeWithBlocks(estimate *cleanupBlocks) (os.FileInfo, int64, string, error) {
 	st, err := h.file.Stat()
 	if err != nil {
 		return nil, 0, "", err
@@ -148,7 +153,7 @@ func (h *cleanupHandle) describe() (os.FileInfo, int64, string, error) {
 		return nil, 0, "", err
 	}
 	rows := []string{fmt.Sprintf("root=%d:%d;parent=%d:%d", root.Dev, root.Ino, parent.Dev, parent.Ino)}
-	blocks, err := cleanupTree(h.file, "", &rows)
+	blocks, err := cleanupTree(h.file, "", &rows, estimate)
 	if err != nil {
 		return nil, 0, "", err
 	}

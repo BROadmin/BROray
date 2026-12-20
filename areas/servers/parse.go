@@ -2,6 +2,7 @@ package servers
 
 import (
 	"encoding/json"
+	"io"
 	"math"
 	"strconv"
 	"strings"
@@ -1262,7 +1263,7 @@ func decodeJSON(s string) (any, bool) {
 		return nil, false
 	}
 	var extra any
-	if dec.Decode(&extra) == nil {
+	if dec.Decode(&extra) != io.EOF {
 		return nil, false
 	}
 	return v, true

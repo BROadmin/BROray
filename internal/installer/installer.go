@@ -426,6 +426,14 @@ func install(root platform.Root, version string, start, firstOnly bool) (Report,
 	}
 	if freshInstall && newConfig {
 		if start {
+			// Local installation is complete. The daemon acquires its own
+			// operation lock and must still reject any other installer.
+			if !guard.Owns(root.InstallerLock()) {
+				return rep, errors.New("INSTALL_LOCK_CHANGED")
+			}
+			if err := guard.Release(); err != nil {
+				return rep, fmt.Errorf("INSTALL_LOCK_RELEASE: %w", err)
+			}
 			ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 			defer cancel()
 			publishInitialWebUI(ctx, root, &rep)
@@ -522,12 +530,33 @@ func Uninstall(ctx context.Context, root platform.Root, keepData bool) (rep Repo
 	if err := preflightUninstallPaths(root, keepData); err != nil {
 		return rep, err
 	}
+	installGuard, err := platform.TryLockNoFollow(root.InstallerLock())
+	if err != nil {
+		return rep, fmt.Errorf("UNINSTALL_INSTALLER_BUSY: %w", err)
+	}
+	defer installGuard.Release()
+	if busy, e := platform.HeldChecked(root.LauncherLock()); e != nil || busy {
+		return rep, errors.New("UNINSTALL_LAUNCHER_BUSY")
+	}
+	var daemonGuard *platform.Lock
+	var fence *updateFence
 	stopped := false
 	removed := false
+	cleanupOnly := true
 	defer func() {
 		// Before root removal, a failed uninstall starts the old daemon again.
 		// A post-removal purge failure is reported without trying to start a
 		// binary that no longer exists.
+		if err != nil && stopped && cleanupOnly && fence != nil {
+			if verifyUninstallOwner(root, daemonGuard, installGuard, fence) != nil || fence.releaseStopped() != nil {
+				rep.warning("%v", errUninstallOwner)
+				err = errors.Join(err, errUninstallOwner)
+			} else {
+				rep.step("released failed uninstall operation before restart")
+			}
+		}
+		_ = daemonGuard.Release()
+		_ = installGuard.Release()
 		if err != nil && stopped && !removed {
 			if serr := restartDaemon(root); serr != nil {
 				rep.warning("daemon restart: %v", serr)
@@ -539,6 +568,10 @@ func Uninstall(ctx context.Context, root platform.Root, keepData bool) (rep Repo
 	held, lockErr := platform.HeldChecked(root.DaemonLock())
 	if lockErr != nil {
 		return rep, fmt.Errorf("UNINSTALL_DAEMON_LOCK_UNVERIFIED: %w", lockErr)
+	}
+	fence, err = captureUninstallOwner(ctx, root, held)
+	if err != nil {
+		return rep, err
 	}
 	if held {
 		bin := filepath.Join(root.Current(), "broray")
@@ -563,6 +596,14 @@ func Uninstall(ctx context.Context, root platform.Root, keepData bool) (rep Repo
 		}
 		stopped = true
 	}
+	daemonGuard, err = platform.TryLockNoFollow(root.DaemonLock())
+	if err != nil {
+		stopped = false
+		return rep, fmt.Errorf("UNINSTALL_DAEMON_LOCK_UNVERIFIED: %w", err)
+	}
+	if err = verifyUninstallOwner(root, daemonGuard, installGuard, fence); err != nil {
+		return rep, err
+	}
 	cfg, err := platform.LoadConfig(root)
 	if err != nil {
 		rep.warning("config: %v (defaults used)", err)
@@ -576,6 +617,9 @@ func Uninstall(ctx context.Context, root platform.Root, keepData bool) (rep Repo
 		}
 		rep.step("area Keenetic objects removed")
 	}
+	if err = verifyUninstallOwner(root, daemonGuard, installGuard, fence); err != nil {
+		return rep, err
+	}
 	if err := CleanupKeenetic(ctx, root, cfg, k, &rep); err != nil {
 		// Receipts, data and binaries stay in place so the uninstall can be
 		// repeated once KeeneticOS answers again. Nothing has been deleted.
@@ -584,6 +628,10 @@ func Uninstall(ctx context.Context, root platform.Root, keepData bool) (rep Repo
 	if err := preflightUninstallPaths(root, keepData); err != nil {
 		return rep, err
 	}
+	if err = verifyUninstallOwner(root, daemonGuard, installGuard, fence); err != nil {
+		return rep, err
+	}
+	cleanupOnly = false
 	xray.RemoveServerRoute(ctx, root)
 	if keepData {
 		dst, err := preserveData(root, time.Now())
@@ -593,6 +641,9 @@ func Uninstall(ctx context.Context, root platform.Root, keepData bool) (rep Repo
 		rep.step("data preserved: %s", dst)
 	}
 	if err := preflightUninstallPaths(root, keepData); err != nil {
+		return rep, err
+	}
+	if err = verifyUninstallOwner(root, daemonGuard, installGuard, fence); err != nil {
 		return rep, err
 	}
 	if err := removeOwnedBinLink(root); err != nil {

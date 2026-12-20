@@ -67,8 +67,8 @@ type uninstallHooks struct {
 	server    func(ctx context.Context)
 	stopXray  func(ctx context.Context) (wasRunning bool, err error)
 	startXray func(ctx context.Context) error
-	purge     func() error              // full mode: remove <Opt>/broray-preserved
-	handoff   func(keepData bool) error // start `broray installer uninstall` (stops the daemon)
+	purge     func() error                                  // full mode: remove <Opt>/broray-preserved
+	handoff   func(keepData bool, failed func(error)) error // start `broray installer uninstall` (stops the daemon)
 }
 
 func defaultUninstallHooks(a *area) uninstallHooks {
@@ -225,11 +225,17 @@ func (a *area) runUninstall(ctx context.Context, full bool, release compat.Relea
 			xrayWasRunning, err = h.stopXray(ctx)
 			xrayStopped = err == nil
 		case "remove":
-			if err = h.handoff(!full); err != nil {
+			if err = h.handoff(!full, func(childErr error) {
+				// If the installer failed before stopping this daemon,
+				// nobody else will publish the terminal operation state.
+				if ctx.Err() == nil && a.d.DaemonGuard.Owns(a.d.Root.DaemonLock()) {
+					fail(st, fmt.Errorf("UNINSTALL_HANDOFF_FAILED: установщик завершился до остановки службы (%v). Проверьте журнал установщика.", childErr))
+				}
+			}); err != nil {
 				err = fmt.Errorf("UNINSTALL_HANDOFF_FAILED: не удалось запустить установщик: %v.", err)
 			}
 		}
-		if err == nil && ctx.Err() != nil {
+		if err == nil && st.name != "remove" && ctx.Err() != nil {
 			err = errors.New("UNINSTALL_INTERRUPTED: BROray завершает работу.")
 		}
 		if err != nil {
@@ -342,12 +348,17 @@ func (a *area) installerCleanupStage(ctx context.Context, stage string) error {
 
 // installerHandoff starts `<binary> installer uninstall [--keep-data]` in
 // its own session so it survives the daemon it stops.
-func (a *area) installerHandoff(keepData bool) error {
+func (a *area) installerHandoff(keepData bool, failed func(error)) error {
+	owner, digest, err := a.d.Lock.UninstallOwner()
+	if err != nil {
+		return err
+	}
+	defer owner.Close()
 	exe, err := os.Executable()
 	if err != nil {
 		return err
 	}
-	args := []string{"installer", "uninstall"}
+	args := []string{"installer", "uninstall", "--web-owner=" + digest}
 	if keepData {
 		args = append(args, "--keep-data")
 	}
@@ -365,6 +376,7 @@ func (a *area) installerHandoff(keepData bool) error {
 	a.page.update(func(*pageOp) {}, "Журнал установщика: "+logPath)
 	defer logf.Close()
 	cmd := exec.Command(exe, args...)
+	cmd.ExtraFiles = []*os.File{owner}
 	cmd.Env = append(os.Environ(), "BRORAY_ROOT="+a.d.Root.Dir, "BRORAY_UNINSTALL_LOG="+logPath)
 	cmd.Dir = "/"
 	cmd.Stdout, cmd.Stderr = logf, logf
@@ -372,6 +384,10 @@ func (a *area) installerHandoff(keepData bool) error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	go func() { _ = cmd.Wait() }() // reap if it ends while the daemon still runs
+	go func() {
+		if err := cmd.Wait(); err != nil {
+			failed(err)
+		}
+	}()
 	return nil
 }

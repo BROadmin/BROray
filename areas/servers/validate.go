@@ -670,6 +670,13 @@ func stringField(o map[string]any, k, def string) (string, bool) {
 	return o[k].(string), true
 }
 
+// Check the original JSON integer before any float64 conversion can round a
+// fractional port into the valid range.
+func endpointPortValid(v any) bool {
+	port, ok := freshUnsigned(v, 16)
+	return ok && port != 0
+}
+
 func downloadSettingsValid(d map[string]any) bool {
 	if !keysSubset(d, "address", "port", "network", "method", "security", "tlsSettings", "realitySettings", "xhttpSettings", "splithttpSettings", "sockopt", "finalmask") {
 		return false
@@ -680,11 +687,8 @@ func downloadSettingsValid(d map[string]any) bool {
 	if !has(d, "address") || !addressURIValid(d["address"]) {
 		return false
 	}
-	if has(d, "port") {
-		f, ok := isInt(d["port"])
-		if !ok || f < 1 || f > 65535 {
-			return false
-		}
+	if has(d, "port") && !endpointPortValid(d["port"]) {
+		return false
 	}
 	if !protectionValid(d) {
 		return false
@@ -1003,8 +1007,7 @@ func structureValid(s map[string]any) bool {
 	if !nonEmptyString(s["protocol"]) || !nonEmptyString(s["address"]) {
 		return false
 	}
-	port, ok := num(s["port"])
-	if !ok || port < 1 || port > 65535 {
+	if !endpointPortValid(s["port"]) {
 		return false
 	}
 	switch s["protocol"] {

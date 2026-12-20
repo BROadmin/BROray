@@ -194,7 +194,7 @@ func (f *fakeUninstall) hooks() uninstallHooks {
 		stopXray:  func(ctx context.Context) (bool, error) { f.xrayDown = true; return true, step("xray") },
 		startXray: func(ctx context.Context) error { f.xrayUp = true; return nil },
 		purge:     func() error { f.purged = true; return nil },
-		handoff:   func(keep bool) error { f.handoff = append(f.handoff, keep); return step("handoff") },
+		handoff:   func(keep bool, _ func(error)) error { f.handoff = append(f.handoff, keep); return step("handoff") },
 	}
 }
 

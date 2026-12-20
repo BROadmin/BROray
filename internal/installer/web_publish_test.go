@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BROadmin/broray/internal/compat"
 	"github.com/BROadmin/broray/internal/platform"
 )
 
@@ -227,6 +228,7 @@ func TestInstallPublishesFreshWebUI(t *testing.T) {
 			var mu sync.Mutex
 			calls := []string{}
 			enabled := false
+			fence := compat.NewGlobalLock(filepath.Join(root.Run(), "global-operation.json"), root.LauncherLock(), root.InstallerLock())
 			server := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				mu.Lock()
 				defer mu.Unlock()
@@ -236,6 +238,13 @@ func TestInstallPublishesFreshWebUI(t *testing.T) {
 						http.Error(w, "bad request", 400)
 						return
 					}
+					release, ok := fence.TryAcquire("keenetic", "keenetic:web-access-enable", "keenetic")
+					if !ok {
+						w.WriteHeader(http.StatusConflict)
+						w.Write([]byte(`{"success":false,"error":{"code":"OPERATION_BUSY"}}`))
+						return
+					}
+					defer release()
 					enabled = true
 				}
 				state := "disabled"
@@ -246,7 +255,7 @@ func TestInstallPublishesFreshWebUI(t *testing.T) {
 			})}
 			go server.Serve(ln)
 			t.Cleanup(func() { server.Close() })
-			rep, err := Install(root, "3.5.6-test", !tc.noStart)
+			rep, err := InstallFirst(root, "3.5.6-test", !tc.noStart)
 			if err != nil {
 				t.Fatal(err)
 			}

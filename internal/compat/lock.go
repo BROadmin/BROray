@@ -458,3 +458,25 @@ func WithFence(ctx context.Context) context.Context { return context.WithValue(c
 
 // FenceHeld reports whether the caller already holds the global fence.
 func FenceHeld(ctx context.Context) bool { v, _ := ctx.Value(fenceKey{}).(bool); return v }
+
+// UninstallOwner pins the exact live record for the detached installer.
+// A new daemon reading a leftover file never gains this authority.
+func (g *GlobalLock) UninstallOwner() (*os.File, string, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	h := g.cur
+	invalid := errors.New("UNINSTALL_OWNER_UNCONFIRMED")
+	if g.ambiguous || h == nil || h.token == 0 || h.Scope != "system" || h.Action != "uninstall" || h.Pending || h.BundleID != "" || g.externalBusyLocked() || g.ownerMatchesLocked() != nil {
+		return nil, "", invalid
+	}
+	file, err := os.Open(g.file)
+	if err != nil {
+		return nil, "", err
+	}
+	st, err := file.Stat()
+	if err != nil || !os.SameFile(st, g.ownerInfo) || g.ownerMatchesLocked() != nil {
+		file.Close()
+		return nil, "", invalid
+	}
+	return file, hex.EncodeToString(g.ownerHash[:]), nil
+}

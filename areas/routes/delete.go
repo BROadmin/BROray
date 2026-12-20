@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/BROadmin/broray/internal/strictjson"
 )
 
 // errPaused marks a delete that stopped resumably (3.x exit 76): the HTTP
@@ -215,17 +217,36 @@ func (e *engine) runDelete(ctx context.Context, id, opID string) (string, error)
 		pol["deleteExternalRoutes"] != false || pol["touchOtherInterfaces"] != false {
 		return errOut("Политика удаления повреждена.")
 	}
-	breg, _ := readObj(e.registryFile(id))
+	d.local = backupFiles(e.rollbackFiles(id, "delete")...)
+	if d.local == nil {
+		return errOut("Не удалось прочитать исходные локальные данные маршрутов.")
+	}
+	// Verify exactly the bytes retained for rollback, including duplicate keys
+	// and trailing data. The optional export plan is never a source of ownership.
+	localObject := func(path string) (obj, bool) {
+		v, err := strictjson.DecodeLocal(d.local.files[path])
+		m, ok := v.(obj)
+		return m, ok && err == nil
+	}
+	breg, _ := localObject(e.registryFile(id))
 	_, a1 := breg["routeKeys"].([]any)
 	_, a2 := breg["managedRouteKeys"].([]any)
 	if str(breg, "bundleId") != id || breg["installedVersion"] == nil || intOr(breg["managedMetric"], 0) != managedMetric || !a1 || !a2 {
 		return errOut("Набор не установлен или его реестр повреждён.")
 	}
-	reg, _ := readObj(e.globalRegistryFile())
+	reg, registryOK := localObject(e.globalRegistryFile())
+	_, routesOK := reg["routes"].([]any)
+	if !registryOK || !routesOK || str(reg, "managedInterface") != iface || intOr(reg["managedMetric"], 0) != managedMetric {
+		return errOut("Реестр маршрутов повреждён или изменился интерфейс.")
+	}
 	regByKey := map[string]obj{}
 	for _, x := range anyList(reg["routes"]) {
 		m, _ := x.(obj)
-		regByKey[str(m, "key")] = m
+		key := str(m, "key")
+		if key == "" || regByKey[key] != nil {
+			return errOut("Неоднозначная запись реестра маршрутов.")
+		}
+		regByKey[key] = m
 	}
 	owns := func(m obj) bool {
 		for _, o := range strList(m["owners"]) {
@@ -236,9 +257,13 @@ func (e *engine) runDelete(ctx context.Context, id, opID string) (string, error)
 		return false
 	}
 	managedKeys := strList(breg["managedRouteKeys"])
+	if len(managedKeys) != len(anyList(breg["managedRouteKeys"])) || len(sortedUnique(managedKeys)) != len(managedKeys) {
+		return errOut("Повреждены ключи управляемых маршрутов.")
+	}
 	for _, k := range managedKeys {
 		m, ok := regByKey[k]
-		if !ok || str(m, "interface") != iface || !managedRouteAttributes(m, 0) || m["createdByBROray"] != true || m["managed"] != true || !owns(m) {
+		owners := strList(m["owners"])
+		if !ok || len(owners) != len(anyList(m["owners"])) || len(owners) != len(sortedUnique(owners)) || !validRollbackRoute(registryRoute(m), iface) || !managedRouteAttributes(m, 0) || m["createdByBROray"] != true || m["managed"] != true || !owns(m) {
 			return errOut("Реестр владения не подтверждает все управляемые маршруты.")
 		}
 	}
@@ -261,6 +286,9 @@ func (e *engine) runDelete(ctx context.Context, id, opID string) (string, error)
 	shared := 0
 	for _, x := range anyList(reg["routes"]) {
 		m, _ := x.(obj)
+		if owns(m) && !managedSet[str(m, "key")] {
+			return errOut("Реестры набора и маршрутов не совпадают.")
+		}
 		if !managedSet[str(m, "key")] || !owns(m) {
 			continue
 		}
@@ -287,22 +315,21 @@ func (e *engine) runDelete(ctx context.Context, id, opID string) (string, error)
 	if alreadyAbsent < 0 {
 		alreadyAbsent = 0
 	}
-	state, _ := readObj(e.stateFile(id))
+	state, stateOK := localObject(e.stateFile(id))
+	if !stateOK {
+		return errOut("Повреждено состояние набора.")
+	}
 	d.prevDeleted = intOr(sub(state, "resumeOperation")["deleted"], 0)
 	d.prevAbsent = intOr(sub(state, "resumeOperation")["alreadyAbsent"], 0)
-	d.local = backupFiles(e.rollbackFiles(id, "delete")...)
-	if d.local == nil {
-		return errOut("Не удалось прочитать исходные локальные данные маршрутов.")
-	}
 	if raw := d.local.files[planFile]; raw != nil {
 		var ok bool
-		d.plan, ok = decodeObjBytes(raw)
-		if !ok {
+		d.plan, ok = localObject(planFile)
+		if !ok || !validDeletePlan(d.plan, id, iface) {
 			return errOut("Сохранённый план установки маршрутов повреждён.")
 		}
-	} else if !validUserID(id) {
-		return errOut("Не найден файл: " + planFile)
 	}
+	// An absent plan is optional. backupFiles distinguishes absence from
+	// read errors. Only the verified registry supplies delete commands.
 	var before *baseline
 	var ok bool
 	if len(physical) == 0 {
@@ -552,4 +579,24 @@ func (d *deleteRun) commitFinal(total, deleted, shared, absent, external int) er
 		}
 	}
 	return writeObj(filepath.Join(cat, "router-delete-result.json"), result)
+}
+
+func validDeletePlan(plan obj, id, iface string) bool {
+	routes := anyList(plan["routes"])
+	if intOr(plan["schemaVersion"], 0) != 1 || str(plan, "bundleId") != id ||
+		str(plan, "targetInterface") != iface || intOr(plan["managedMetric"], 0) != managedMetric ||
+		str(plan, "routeComment") != "BROray" || len(routes) == 0 || len(routes) != intOr(plan["routeCount"], -1) {
+		return false
+	}
+	seen := make(map[string]bool, len(routes))
+	for _, entry := range routes {
+		m, _ := entry.(obj)
+		r := planRoute{Key: str(m, "key"), Network: str(m, "network"), Prefix: intOr(m["prefix"], -1), Mask: str(m, "mask"),
+			Iface: str(m, "targetInterface"), Metric: intOr(m["metric"], -1), Comment: str(m, "comment")}
+		if seen[r.Key] || !validRollbackRoute(r, iface) {
+			return false
+		}
+		seen[r.Key] = true
+	}
+	return true
 }

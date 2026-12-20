@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -67,6 +69,34 @@ func newPublicCatalogFixture(t *testing.T) (*testEnv, *publicCatalogFixture) {
 	env := newCatalogEnv(t, &publishedCatalog{site: host.URL + "/site", mirror: host.URL + "/mirror"})
 	env.e.http = host.Client()
 	return env, f
+}
+
+func TestUninstallRemovesWikipediaWithoutExportPlan(t *testing.T) {
+	env, _ := newPublicCatalogFixture(t)
+	ctx := context.Background()
+	baseline := env.r.running()
+	env.installBundle("wikipedia")
+	if env.r.routeCount("Proxy0") == 0 {
+		t.Fatal("Wikipedia must have installed routes before uninstall")
+	}
+	plan := filepath.Join(env.e.catalogDir("wikipedia"), "export-plan.json")
+	if err := os.Remove(plan); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.e.uninstallRoutes(ctx); err != nil {
+		t.Fatal(err)
+	}
+	running, runErr := env.r.RunningConfig(ctx)
+	startup, startErr := env.r.StartupConfig(ctx)
+	if runErr != nil || startErr != nil || !slices.Equal(running, baseline) || !slices.Equal(startup, baseline) {
+		t.Fatalf("uninstall did not restore the original running and startup configurations: running=%v startup=%v errors=%v, %v", running, startup, runErr, startErr)
+	}
+	if installed := env.e.installedBundles(); len(installed) != 0 {
+		t.Fatalf("uninstall left route ownership receipts: %v", installed)
+	}
+	if _, err := os.Lstat(plan); !os.IsNotExist(err) {
+		t.Fatalf("uninstall unexpectedly recreated the missing plan: %v", err)
+	}
 }
 
 func (f *publicCatalogFixture) update(t *testing.T, e *engine, id string) {

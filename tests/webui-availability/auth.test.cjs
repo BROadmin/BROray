@@ -192,14 +192,17 @@ test('cleanup uses the matching label for a preview, measured delta, and size-on
     [6*mb,'Изменение свободного места','6 МБ'],
     [0,'Изменение свободного места','0 Б'],
     [-mb,'Изменение свободного места','−1 МБ'],
-    [undefined,'Размер удалённых файлов','15 МБ'],
+    [undefined,'Изменение свободного места','Замер недоступен'],
   ];
   for(const [availableChangeBytes,label,value] of scenarios){
     result={deletedCount:1,freedBytes:15*mb,availableChangeBytes};
     flow.renderCleanupPlan({token:'fixture-token',estimatedBytes:15*mb,candidateCount:1,candidates:[]});
-    assert.equal(h.element('cleanup-bytes-label').textContent,'Размер выбранных данных');
-    assert.equal(h.element('cleanup-bytes').textContent,'15 МБ');
+    assert.equal(h.element('cleanup-bytes').textContent,'Оценка недоступна');
+    flow.renderCleanupPlan({token:'fixture-token',estimatedBytes:15*mb,estimatedAvailableBytes:2*mb,candidateCount:1,candidates:[]});
+    assert.equal(h.element('cleanup-bytes-label').textContent,'Ожидаемое освобождение места');
+    assert.equal(h.element('cleanup-bytes').textContent,'≈ 2 МБ');
     await flow.runCleanup({currentTarget:h.element('cleanup-run')});
+    assert.match(confirmations.at(-1),/Ожидаемое освобождение места — ≈ 2 МБ/);
     assert.match(confirmations.at(-1),/Размер выбранных данных — 15 МБ/);
     assert.equal(h.element('cleanup-bytes-label').textContent,label);
     assert.equal(h.element('cleanup-bytes').textContent,value);

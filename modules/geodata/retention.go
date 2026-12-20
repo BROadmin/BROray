@@ -129,6 +129,31 @@ func (s *Store) PlanHistory(ctx context.Context) (HistoryPlan, error) {
 	return p, err
 }
 
+// HistoryAssets enumerates the exact links a verified retirement will remove.
+// Keep allocation accounting outside the deletion authorization record.
+func (s *Store) HistoryAssets(ctx context.Context, expected HistoryPlan) ([]unix.Stat_t, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.lock(ctx); err != nil {
+		return nil, err
+	}
+	defer s.unlock()
+	plan, groups, err := s.retirement(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if plan != expected || plan.Identity == "" {
+		return nil, ErrStale
+	}
+	var out []unix.Stat_t
+	for _, g := range groups {
+		for _, asset := range g.assets {
+			out = append(out, asset.stat)
+		}
+	}
+	return out, nil
+}
+
 // TrimHistory requires the application's mutation fence. The caller either
 // supplies a confirmed preview or plans immediately after policy confirmation.
 func (s *Store) TrimHistory(ctx context.Context, expected HistoryPlan) error {

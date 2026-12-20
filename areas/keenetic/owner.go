@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/BROadmin/broray/internal/compat"
+	"github.com/BROadmin/broray/internal/platform"
 )
 
 // Write policy constants (lib/keenetic-write-policy.sh): the staged policy
@@ -229,6 +230,26 @@ func (s *service) selectForAction(ctx context.Context, host string, port int) (s
 	if n := s.ownerName(sn); n != "" {
 		return n, nil
 	}
+	// Never adopt or allocate over a damaged receipt or a conflicting
+	// live owner. A valid previous slot is only a preference for a new
+	// creation, never authority to mutate an existing interface.
+	if _, err := os.Lstat(s.receiptPath()); !os.IsNotExist(err) {
+		if err != nil {
+			return "", err
+		}
+		raw, err := platform.ReadRegularNoFollow(s.receiptPath())
+		if err != nil {
+			return "", err
+		}
+		old, ok := reserveReceipt(raw)
+		n := old.InterfaceName
+		slot, parseErr := strconv.Atoi(strings.TrimPrefix(n, "Proxy"))
+		if !ok || parseErr != nil || slot < 0 || slot > 255 || n != "Proxy"+strconv.Itoa(slot) ||
+			!nameAbsent(sn.running, n) || !nameAbsent(sn.startup, n) {
+			return "", errors.New("proxy ownership conflict")
+		}
+		return n, nil
+	}
 	adopt := func(name string) (string, bool) {
 		desc, ok := exactOwnedGrammar(sn, name, host, port)
 		if !ok {
@@ -260,7 +281,7 @@ func (s *service) selectForAction(ctx context.Context, host string, port int) (s
 	}
 	for i := 0; i <= 255; i++ {
 		n := "Proxy" + strconv.Itoa(i)
-		if declarationCount(sn.running, n) == 0 {
+		if nameAbsent(sn.running, n) && nameAbsent(sn.startup, n) {
 			return n, nil
 		}
 	}

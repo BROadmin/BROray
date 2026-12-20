@@ -941,6 +941,10 @@
         applyControlState();
     }
 
+    function cleanupEstimate(plan) {
+        return Number.isFinite(plan.estimatedAvailableBytes) ? "≈ " + formatBytes(plan.estimatedAvailableBytes) : "Оценка недоступна";
+    }
+
     function renderCleanupPlan(plan) {
         var list = byId("cleanup-candidates");
         var badge = byId("cleanup-state");
@@ -949,8 +953,8 @@
 
         state.cleanupPlan = plan;
         setText("cleanup-count", plan.candidateCount || 0);
-        setText("cleanup-bytes-label", "Размер выбранных данных");
-        setText("cleanup-bytes", formatBytes(plan.estimatedBytes));
+        setText("cleanup-bytes-label", "Ожидаемое освобождение места");
+        setText("cleanup-bytes", cleanupEstimate(plan));
         setText("cleanup-expiry", "действует " + (plan.ttlSeconds || 120) + " секунд");
         list.replaceChildren();
         if (previousSummary) previousSummary.hidden = true;
@@ -1066,6 +1070,7 @@
             title: "Выполнить очистку?",
             message: "Служебных объектов к удалению: " + (plan.candidateCount - (duplicates ? duplicates.count : 0)) +
                 (duplicates ? ". Файлов геоданных к объединению: " + duplicates.count : "") +
+                ". Ожидаемое освобождение места — " + cleanupEstimate(plan) +
                 ". Размер выбранных данных — " + formatBytes(plan.estimatedBytes) + "." +
                 (previous ? " Локальная копия BROray " + previous + " будет удалена. Для повторной установки понадобится установочный пакет." : ""),
             confirmText: "Очистить",
@@ -1094,9 +1099,9 @@
             byId("cleanup-state").textContent = "Очищено";
             byId("cleanup-state").className = "status-badge status-success";
             byId("cleanup-state").setAttribute("data-icon", "status");
-            var measured = typeof result.availableChangeBytes === "number";
-            var delta = measured ? result.availableChangeBytes : (result.freedBytes || 0);
-            var space = (delta < 0 ? "−" : "") + formatBytes(Math.abs(delta));
+            var measured = Number.isFinite(result.availableChangeBytes);
+            var delta = result.availableChangeBytes;
+            var space = measured ? (delta < 0 ? "−" : "") + formatBytes(Math.abs(delta)) : "Замер недоступен";
             var versionDelta = result.previousVersionAvailableChangeBytes;
             var separate = typeof versionDelta === "number";
             var versionSpace = separate ? (versionDelta < 0 ? "−" : "") + formatBytes(Math.abs(versionDelta)) : "";
@@ -1108,7 +1113,7 @@
                 if (separate) versionVolume.textContent = "Изменение свободного места в разделе версий: " + versionSpace + ".";
             }
             setText("cleanup-count", (result.deletedCount || 0) + (result.consolidatedCount || 0));
-            setText("cleanup-bytes-label", measured ? "Изменение свободного места" : "Размер удалённых файлов");
+            setText("cleanup-bytes-label", "Изменение свободного места");
             setText("cleanup-bytes", space);
             setText("cleanup-expiry", "завершено");
             byId("cleanup-candidates").replaceChildren();

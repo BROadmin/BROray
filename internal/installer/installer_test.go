@@ -500,6 +500,11 @@ func TestSwitchBackPreservesForeignReplaceStagedBinary(t *testing.T) {
 		t.Fatal(err)
 	}
 	j := &Journal{Mode: "replace", From: "3.5.0-old", To: "3.5.0-old", PreviousSHA256: previousSHA, StagedSHA256: strings.Repeat("0", 64)}
+	j.NewTarget = filepath.Join("versions", j.To)
+	j.PreviousTarget = j.NewTarget
+	if err := os.Symlink(j.NewTarget, root.Current()); err != nil {
+		t.Fatal(err)
+	}
 	if err := switchBack(root, j); err == nil {
 		t.Fatal("rollback accepted foreign replacement")
 	}
@@ -519,6 +524,7 @@ func TestCommitPreservesForeignPreviousBinary(t *testing.T) {
 		t.Fatal(err)
 	}
 	j := &Journal{Mode: "replace", From: "3.5.0-old", To: "3.5.0-old", PreviousSHA256: strings.Repeat("0", 64)}
+	stageReplacementForCommit(t, verDir, root.Current(), j)
 	if err := j.set(root, JStarted); err != nil {
 		t.Fatal(err)
 	}
@@ -587,6 +593,11 @@ func TestReplaceRollbackAndCommitOwnBinary(t *testing.T) {
 		t.Fatal(err)
 	}
 	j := &Journal{Mode: "replace", From: "3.5.0-old", To: "3.5.0-old", PreviousSHA256: prevSHA, StagedSHA256: stagedSHA}
+	j.NewTarget = filepath.Join("versions", j.To)
+	j.PreviousTarget = j.NewTarget
+	if err := os.Symlink(j.NewTarget, root.Current()); err != nil {
+		t.Fatal(err)
+	}
 	if err := switchBack(root, j); err != nil {
 		t.Fatal(err)
 	}
@@ -594,6 +605,9 @@ func TestReplaceRollbackAndCommitOwnBinary(t *testing.T) {
 		t.Fatalf("previous version not restored: %q %v", b, err)
 	}
 	if err := os.WriteFile(old, []byte("OLD"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(current, []byte("NEW"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := j.set(root, JStarted); err != nil {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -174,9 +175,12 @@ func (s *service) run(ctx context.Context, name string, cmds ...stageCmd) error 
 }
 
 // save is broray_interface_save: 5 s settle, then "system configuration save".
-func (s *service) save(ctx context.Context, name, stage string) error {
+func (s *service) save(ctx context.Context, name, stage string, valid func(snapshots) bool) error {
 	if err := sleepCtx(ctx, settleDelay); err != nil {
 		return err
+	}
+	if sn := s.capture(ctx); !sn.sameOutside(name, nil) || !valid(sn) {
+		return failLines("BRORAY_PROXY_ERROR:PROXY_SAVE_UNCONFIRMED:" + name)
 	}
 	return s.run(ctx, name, stageCmd{stage, "system configuration save"})
 }
@@ -234,77 +238,43 @@ func (s *service) existsName(ctx context.Context, name string) (bool, error) {
 
 // ---------- create / delete (interface-manage.sh) ----------
 
-// createUnchecked is broray_interface_create_unchecked.
-func (s *service) createUnchecked(ctx context.Context, name, host string, port int, desc string) error {
-	if ex, err := s.existsName(ctx, name); err != nil || ex {
-		return failLines("ОШИБКА: интерфейс " + name + " уже существует")
+// deleteConfirmed rechecks ownership immediately before removal. A name can
+// be reused between the caller's selection and the last read. A global save
+// must persist only the removal of the selected block.
+func (s *service) deleteConfirmed(ctx context.Context, name string, selected snapshots) (string, error) {
+	before := s.capture(ctx)
+	owner, owned := s.ownerValid(before, name)
+	if !owned || !kn.SameConfiguration(selected.startup, before.startup) ||
+		!kn.SameConfiguration(before.running, before.startup) {
+		return "", failLines("BRORAY_PROXY_ERROR:PROXY_DELETE_AUTHORITY_REFUSED:изменились интерфейс или конфигурация")
 	}
-	dc, ok := descriptionCommand(name, desc)
-	if !ok {
-		return failLines("ОШИБКА: описание не установлено")
-	}
-	if err := s.run(ctx, name, stageCmd{"create-interface", "interface " + name}); err != nil {
-		return failLines("ОШИБКА: интерфейс не создан")
-	}
-	if ex, _ := s.existsName(ctx, name); !ex {
-		return failLines("ОШИБКА: интерфейс отсутствует после создания")
-	}
-	if err := s.run(ctx, name, stageCmd{"protocol", "interface " + name + " proxy protocol socks5"}); err != nil {
-		return err
-	}
-	// SOCKS5 UDP: KeeneticOS requires the protocol first. Its own batch, so
-	// a firmware without it (before 4.1) can be told from a real failure.
-	want := udpOn
-	if s.udpUnsupported(ctx) {
-		want = udpOff
-	} else if err := s.run(ctx, name, stageCmd{"socks5-udp", "interface " + name + " proxy socks5-udp"}); err != nil {
-		if !udpUnsupportedErr(err) {
-			return err
-		}
-		s.recordUDP(ctx, false)
-		want = udpOff
-	} else {
-		s.recordUDP(ctx, true)
-	}
-	if err := s.run(ctx, name,
-		stageCmd{"upstream", "interface " + name + " proxy upstream " + host + " " + strconv.Itoa(port)},
-		stageCmd{"connect", "interface " + name + " proxy connect"},
-		stageCmd{"description", dc},
-		stageCmd{"security-level", "interface " + name + " security-level public"},
-		stageCmd{"admin-up", "interface " + name + " up"}); err != nil {
-		return err
-	}
-	if err := s.save(ctx, name, "save"); err != nil {
-		return failLines("ОШИБКА: конфигурация KeeneticOS не сохранена")
-	}
-	if ex, _ := s.existsName(ctx, name); !ex {
-		return failLines("ОШИБКА: интерфейс отсутствует после сохранения")
-	}
-	if !s.waitPresent(ctx, name, host, port, desc, want) {
-		return failLines("BRORAY_PROXY_ERROR:PROXY_CREATE_CONVERGENCE_TIMEOUT:running/startup/runtime не сошлись после сохранения")
-	}
-	return nil
-}
-
-// deleteUnchecked is broray_interface_delete_unchecked.
-func (s *service) deleteUnchecked(ctx context.Context, name string) (string, error) {
-	ex, err := s.existsName(ctx, name)
-	if err != nil {
-		return "", failLines("ОШИБКА: running-config недоступен")
-	}
-	if !ex {
-		return "Интерфейс " + name + " уже отсутствует", nil
+	expected, ok := withoutProxy(before.running, name)
+	saved, valid := withoutProxy(before.startup, name)
+	if !ok || !valid || !kn.SameConfiguration(expected, saved) {
+		return "", failLines("BRORAY_PROXY_ERROR:PROXY_DELETE_AUTHORITY_REFUSED:не удалось проверить конфигурацию")
 	}
 	if err := s.run(ctx, name, stageCmd{"delete-interface", "no interface " + name}); err != nil {
 		return "", failLines("ОШИБКА: KeeneticOS отклонила удаление")
 	}
-	if err := s.save(ctx, name, "save"); err != nil {
-		return "", failLines("ОШИБКА: конфигурация KeeneticOS не сохранена")
+	if err := s.save(ctx, name, "save", func(now snapshots) bool {
+		current, valid := s.loadReceipt()
+		return valid && current == owner &&
+			kn.SameConfiguration(expected, now.running) && kn.SameConfiguration(before.startup, now.startup)
+	}); err != nil {
+		return "", failLines("BRORAY_PROXY_ERROR:PROXY_RECOVERY_REQUIRED:не удалось подтвердить сохранение удаления")
 	}
-	if ex, _ := s.existsName(ctx, name); ex {
-		return "", failLines("ОШИБКА: интерфейс остался после удаления")
+	// Acknowledgement can precede persistence. Poll reads only.
+	for attempt := 0; attempt < convergenceAttempts; attempt++ {
+		now := s.capture(ctx)
+		if now.err == nil && kn.SameConfiguration(expected, now.running) &&
+			kn.SameConfiguration(expected, now.startup) {
+			return "Интерфейс " + name + " удалён", nil
+		}
+		if attempt+1 < convergenceAttempts && sleepCtx(ctx, convergenceDelay) != nil {
+			break
+		}
 	}
-	return "Интерфейс " + name + " удалён", nil
+	return "", failLines("BRORAY_PROXY_ERROR:PROXY_RECOVERY_REQUIRED:удаление не подтверждено в обеих конфигурациях")
 }
 
 func (s *service) create(ctx context.Context, host string, port int, desc string) error {
@@ -319,15 +289,8 @@ func (s *service) create(ctx context.Context, host string, port int, desc string
 		}
 		return failLines("ОШИБКА: интерфейс "+name+" занят и не принадлежит BROray", "Чужой прокси-интерфейс оставлен без изменений")
 	}
-	if err := s.createUnchecked(ctx, name, host, port, desc); err != nil {
-		if ex, _ := s.existsName(ctx, name); ex {
-			_, _ = s.deleteUnchecked(ctx, name)
-		}
+	if err := s.createProxy(ctx, name, host, port, desc, "created"); err != nil {
 		return err
-	}
-	if err := s.ownerWrite(ctx, name, "created", host, port, desc); err != nil {
-		_, _ = s.deleteUnchecked(ctx, name)
-		return failLines("ОШИБКА: не удалось сохранить локальную запись интерфейса BROray")
 	}
 	if err := s.syncRoutePolicy(name); err != nil {
 		return failLines("ОШИБКА: " + err.Error())
@@ -337,43 +300,134 @@ func (s *service) create(ctx context.Context, host string, port int, desc string
 
 // ---------- repair ----------
 
-// restoreOwned is broray_interface_restore_owned. udpTouched=false: the
-// failed change never enabled SOCKS5 UDP, so a TCP-only interface gets no
-// "no proxy socks5-udp" (unknown to KeeneticOS before 4.1).
-func (s *service) restoreOwned(ctx context.Context, name, host string, port int, desc string, udp, udpTouched bool) bool {
-	dc, ok := descriptionCommand(name, desc)
-	if !ok {
+// A failed repair is never authority to recreate a missing interface.
+// Allow only the old block and the fields this repair could have changed.
+type proxyRepair struct {
+	old             receipt
+	host, desc      string
+	port            int
+	udp, udpTouched bool
+}
+
+func (p proxyRepair) matches(lines []string) bool {
+	name := p.old.InterfaceName
+	if !p.udpTouched && snapshotUDP(lines, name) != p.udp {
 		return false
 	}
-	ex, err := s.existsName(ctx, name)
-	if err != nil {
+	for _, d := range []string{p.old.Description, p.desc} {
+		if sourceExact(lines, name, p.old.Upstream.Host, p.old.Upstream.Port, d, "") ||
+			sourceExact(lines, name, p.host, p.port, d, "") {
+			return true
+		}
+	}
+	return false
+}
+
+func (p proxyRepair) valid(sn snapshots) bool {
+	return sn.sameOutside(p.old.InterfaceName, nil) && p.matches(sn.running) && p.matches(sn.startup)
+}
+
+func (s *service) restoreOwned(ctx context.Context, p proxyRepair) bool {
+	name := p.old.InterfaceName
+	sn := s.capture(ctx)
+	if !p.valid(sn) {
 		return false
 	}
-	if !ex && s.run(ctx, name, stageCmd{"rollback-create-interface", "interface " + name}) != nil {
-		return false
+	// Never replay a rejected write that left the original configuration intact.
+	if _, ok := s.ownerValid(sn, name); ok && snapshotUDP(sn.running, name) == p.udp && snapshotUDP(sn.startup, name) == p.udp {
+		return true
 	}
-	udpCmd := stageCmd{"rollback-socks5-udp", "interface " + name + " no proxy socks5-udp"}
+	prefix := "interface " + name + " "
+	var cmds []stageCmd
 	want := udpOff
-	if udp {
-		udpCmd, want = stageCmd{"rollback-socks5-udp", "interface " + name + " proxy socks5-udp"}, udpOn
+	if p.udp {
+		want = udpOn
 	}
-	cmds := []stageCmd{{"rollback-protocol", "interface " + name + " proxy protocol socks5"}}
-	if udp || udpTouched {
-		cmds = append(cmds, udpCmd)
+	if snapshotUDP(sn.running, name) != p.udp {
+		if !p.udpTouched || p.udp {
+			return false
+		}
+		cmds = append(cmds, stageCmd{"rollback-socks5-udp", prefix + "no proxy socks5-udp"})
 	}
-	cmds = append(cmds,
-		stageCmd{"rollback-upstream", "interface " + name + " proxy upstream " + host + " " + strconv.Itoa(port)},
-		stageCmd{"rollback-connect", "interface " + name + " proxy connect"},
-		stageCmd{"rollback-description", dc},
-		stageCmd{"rollback-security-level", "interface " + name + " security-level public"},
-		stageCmd{"rollback-admin-up", "interface " + name + " up"})
-	if s.run(ctx, name, cmds...) != nil {
+	block, _ := extractBlock(sn.running, name)
+	upstream := "proxy upstream " + p.old.Upstream.Host + " " + strconv.Itoa(p.old.Upstream.Port)
+	if !slices.Contains(block, "    "+upstream) {
+		cmds = append(cmds, stageCmd{"rollback-upstream", prefix + upstream}, stageCmd{"rollback-connect", prefix + "proxy connect"})
+	}
+	if !descriptionMatches(p.old.Description, block[1]) {
+		dc, ok := descriptionCommand(name, p.old.Description)
+		if !ok {
+			return false
+		}
+		cmds = append(cmds, stageCmd{"rollback-description", dc})
+	}
+	for _, cmd := range cmds {
+		if !p.valid(s.capture(ctx)) || s.run(ctx, name, cmd) != nil {
+			return false
+		}
+	}
+	sn = s.capture(ctx)
+	if !p.valid(sn) || !sourceExact(sn.running, name, p.old.Upstream.Host, p.old.Upstream.Port, p.old.Description, p.old.RunningBlockSHA256) || snapshotUDP(sn.running, name) != p.udp {
 		return false
 	}
-	if s.save(ctx, name, "rollback-save") != nil {
+	if !kn.SameConfiguration(sn.running, sn.startup) && s.save(ctx, name, "rollback-save", p.valid) != nil {
 		return false
 	}
-	return s.waitPresent(ctx, name, host, port, desc, want)
+	return s.waitPresent(ctx, name, p.old.Upstream.Host, p.old.Upstream.Port, p.old.Description, want)
+}
+
+// A failed description write can have reached NDMS. Accept only the
+// original interface or that same block with the requested description.
+func descriptionGuard(before snapshots, name, next string) func(snapshots) bool {
+	old, rc := extractBlock(before.running, name)
+	matches := func(lines []string) bool {
+		b, result := extractBlock(lines, name)
+		if rc != blockOK || result != blockOK || len(old) < 2 || len(b) < 2 {
+			return false
+		}
+		if slices.Equal(b, old) {
+			return true
+		}
+		if !descriptionMatches(next, b[1]) {
+			return false
+		}
+		body := old[1:]
+		if strings.HasPrefix(body[0], "    description ") {
+			body = body[1:]
+		}
+		return slices.Equal(b[2:], body)
+	}
+	return func(sn snapshots) bool {
+		return sn.sameOutside(name, nil) && matches(sn.running) && matches(sn.startup)
+	}
+}
+
+func (s *service) rollbackDescription(ctx context.Context, before snapshots, name, next, cmd string) bool {
+	allowed := descriptionGuard(before, name, next)
+	sn := s.capture(ctx)
+	if !allowed(sn) {
+		return false
+	}
+	old, _ := extractBlock(before.running, name)
+	live, _ := extractBlock(sn.running, name)
+	if !slices.Equal(live, old) {
+		if s.run(ctx, name, stageCmd{"rollback-description", cmd}) != nil {
+			return false
+		}
+		sn = s.capture(ctx)
+		if !allowed(sn) {
+			return false
+		}
+	}
+	if !kn.SameConfiguration(sn.running, sn.startup) {
+		if s.save(ctx, name, "rollback-save", allowed) != nil {
+			return false
+		}
+		sn = s.capture(ctx)
+	}
+	live, _ = extractBlock(sn.running, name)
+	saved, _ := extractBlock(sn.startup, name)
+	return sn.err == nil && slices.Equal(live, old) && slices.Equal(saved, old)
 }
 
 // migrateLegacy is broray_interface_migrate_legacy_owner (schema-1 receipts).
@@ -383,33 +437,37 @@ func (s *service) migrateLegacy(ctx context.Context, name string, r receipt, des
 		return failLines("ОШИБКА: описание не установлено")
 	}
 	sn := s.capture(ctx)
+	if current, ok := s.ownerValid(sn, name); !ok || current != r || !kn.SameConfiguration(sn.running, sn.startup) {
+		return failLines("BRORAY_PROXY_ERROR:PROXY_RECOVERY_REQUIRED:legacy")
+	}
+	allowed := descriptionGuard(sn, name, desired)
 	block, _ := extractBlock(sn.running, name)
 	oldNull := len(block) > 1 && block[1] == "    description null"
 	failure := ""
 	if s.run(ctx, name, stageCmd{"description", dc}) != nil {
 		failure = "description"
-	} else if s.run(ctx, name, stageCmd{"connect", "interface " + name + " proxy connect"}) != nil {
+	} else if !allowed(s.capture(ctx)) || s.run(ctx, name, stageCmd{"connect", "interface " + name + " proxy connect"}) != nil {
 		failure = "connect"
-	} else if s.run(ctx, name, stageCmd{"admin-up", "interface " + name + " up"}) != nil {
+	} else if !allowed(s.capture(ctx)) || s.run(ctx, name, stageCmd{"admin-up", "interface " + name + " up"}) != nil {
 		failure = "admin-up"
-	} else if s.save(ctx, name, "save") != nil {
+	} else if s.save(ctx, name, "save", allowed) != nil {
 		failure = "save"
 	} else if !s.waitPresent(ctx, name, r.Upstream.Host, r.Upstream.Port, desired, udpAny) {
 		failure = "convergence-timeout"
+	} else if s.ownerWrite(ctx, name, "legacy-schema1-migrated", r.Upstream.Host, r.Upstream.Port, desired) != nil {
+		failure = "receipt"
 	}
 	if failure != "" {
 		rb := "interface " + name + " no description"
 		if oldNull {
 			rb = "interface " + name + " description null"
 		}
-		_ = s.run(ctx, name, stageCmd{"rollback-description", rb})
-		_ = s.save(ctx, name, "rollback-save")
-		if legacyMigratable(s.capture(ctx), name, r.Upstream.Host, r.Upstream.Port) {
+		if s.rollbackDescription(ctx, sn, name, desired, rb) && legacyMigratable(s.capture(ctx), name, r.Upstream.Host, r.Upstream.Port) {
 			return failLines("BRORAY_PROXY_LEGACY_MIGRATION_ROLLBACK=PASS failedStage=" + failure)
 		}
 		return failLines("BRORAY_PROXY_ERROR:PROXY_RECOVERY_REQUIRED:legacy owner migration rollback не доказан failedStage=" + failure)
 	}
-	return s.ownerWrite(ctx, name, "legacy-schema1-migrated", r.Upstream.Host, r.Upstream.Port, desired)
+	return nil
 }
 
 // repairOwned is broray_interface_repair_unchecked for an existing owned
@@ -429,7 +487,11 @@ func (s *service) repairOwned(ctx context.Context, name, host string, port int, 
 	}
 	oldHost, oldPort, oldDesc := r.Upstream.Host, r.Upstream.Port, r.Description
 	sn = s.capture(ctx)
+	if current, ok := s.ownerValid(sn, name); !ok || current != r || !kn.SameConfiguration(sn.running, sn.startup) {
+		return failLines("BRORAY_PROXY_ERROR:PROXY_RECOVERY_REQUIRED:конфигурация изменилась")
+	}
 	oldUDP := snapshotUDP(sn.running, name) && snapshotUDP(sn.startup, name)
+	change := proxyRepair{old: r, host: host, port: port, desc: desired, udp: oldUDP}
 	noUDP := !oldUDP && s.udpUnsupported(ctx) // firmware without SOCKS5 UDP: stay TCP-only
 	if oldHost == host && oldPort == port && oldDesc == desired && (oldUDP || noUDP) && s.runtimeReady(ctx, name, desired) {
 		return nil // "Исправление не требуется"
@@ -438,7 +500,7 @@ func (s *service) repairOwned(ctx context.Context, name, host string, port int, 
 	if !ok {
 		return failLines("ОШИБКА: описание не установлено")
 	}
-	changed, failure, udpTouched := false, "", false
+	changed, failure := false, ""
 	want := udpOn
 	if oldHost != host || oldPort != port {
 		if s.run(ctx, name, stageCmd{"upstream", "interface " + name + " proxy upstream " + host + " " + strconv.Itoa(port)}) != nil {
@@ -446,6 +508,9 @@ func (s *service) repairOwned(ctx context.Context, name, host string, port int, 
 		} else {
 			changed = true
 		}
+	}
+	if failure == "" && !change.valid(s.capture(ctx)) {
+		failure = "ownership-check"
 	}
 	if failure == "" && oldDesc != desired {
 		if s.run(ctx, name, stageCmd{"description", dc}) != nil {
@@ -456,33 +521,46 @@ func (s *service) repairOwned(ctx context.Context, name, host string, port int, 
 	}
 	// 3.5.0: interfaces created by 3.x / dev1–dev3 are TCP-only; enable
 	// SOCKS5 UDP in place (no delete/recreate).
+	if failure == "" && !oldUDP && !change.valid(s.capture(ctx)) {
+		failure = "ownership-check"
+	}
 	if failure == "" && noUDP {
 		want = udpOff
 	} else if failure == "" && !oldUDP {
 		if err := s.run(ctx, name, stageCmd{"socks5-udp", "interface " + name + " proxy socks5-udp"}); err == nil {
-			changed, udpTouched = true, true
+			changed, change.udpTouched = true, true
 			s.recordUDP(ctx, true)
 		} else if udpUnsupportedErr(err) {
 			s.recordUDP(ctx, false) // nothing was enabled: continue TCP-only
 			want = udpOff
 		} else {
-			failure, udpTouched = "socks5-udp", true
+			failure, change.udpTouched = "socks5-udp", true
 		}
 	}
-	if failure == "" && changed && s.save(ctx, name, "save") != nil {
+	if failure == "" && !changed && !s.runtimeReady(ctx, name, desired) {
+		for _, cmd := range []stageCmd{{"connect", "interface " + name + " proxy connect"}, {"admin-up", "interface " + name + " up"}} {
+			if !change.valid(s.capture(ctx)) || s.run(ctx, name, cmd) != nil {
+				failure = cmd.stage
+				break
+			}
+		}
+	}
+	if failure == "" && changed && s.save(ctx, name, "save", change.valid) != nil {
 		failure = "save"
 	}
 	if failure == "" && !s.waitPresent(ctx, name, host, port, desired, want) {
 		failure = "convergence-timeout"
 	}
 	if failure != "" {
-		if s.restoreOwned(ctx, name, oldHost, oldPort, oldDesc, oldUDP, udpTouched) {
+		if s.restoreOwned(ctx, change) {
 			return failLines("BRORAY_PROXY_REPAIR_ROLLBACK=PASS failedStage=" + failure)
 		}
 		return failLines("BRORAY_PROXY_ERROR:PROXY_RECOVERY_REQUIRED:repair rollback не доказан failedStage=" + failure)
 	}
 	if err := s.ownerWrite(ctx, name, "repaired", host, port, desired); err != nil {
-		_ = s.restoreOwned(ctx, name, oldHost, oldPort, oldDesc, oldUDP, udpTouched)
+		if !s.restoreOwned(ctx, change) {
+			return failLines("BRORAY_PROXY_ERROR:PROXY_RECOVERY_REQUIRED:receipt")
+		}
 		return failLines("ОШИБКА: не удалось сохранить локальную запись интерфейса BROray")
 	}
 	_ = os.Remove(s.d.RunPath("interface-last-failure.json"))
@@ -504,15 +582,9 @@ func (s *service) repair(ctx context.Context, host string, port int, desc string
 			return err
 		}
 	} else {
-		if err := s.createUnchecked(ctx, name, host, port, desc); err != nil {
-			if ex, _ := s.existsName(ctx, name); ex {
-				_, _ = s.deleteUnchecked(ctx, name)
-			}
+		if err := s.createProxy(ctx, name, host, port, desc, "repaired"); err != nil {
 			return err
 		}
-	}
-	if err := s.ownerWrite(ctx, name, "repaired", host, port, desc); err != nil {
-		return failLines("ОШИБКА: не удалось сохранить локальную запись интерфейса BROray")
 	}
 	if err := s.syncRoutePolicy(name); err != nil {
 		return failLines("ОШИБКА: " + err.Error())
@@ -572,25 +644,28 @@ func (s *service) syncDescriptionTo(ctx context.Context, expected string) error 
 	if oldDesc == expected {
 		return nil // "Синхронизация не требуется"
 	}
+	if !kn.SameConfiguration(sn.running, sn.startup) {
+		return failLines("BRORAY_PROXY_ERROR:PROXY_RECOVERY_REQUIRED:несохранённая конфигурация")
+	}
+	allowed := descriptionGuard(sn, name, expected)
 	dc, _ := descriptionCommand(name, expected)
 	failure := ""
 	if s.run(ctx, name, stageCmd{"description", dc}) != nil {
 		failure = "description"
-	} else if s.save(ctx, name, "save") != nil {
+	} else if s.save(ctx, name, "save", allowed) != nil {
 		failure = "save"
 	} else if !s.waitPresent(ctx, name, host, port, expected, udpAny) {
 		failure = "convergence-timeout"
+	} else if s.ownerWrite(ctx, name, "description-synced", host, port, expected) != nil {
+		failure = "receipt"
 	}
 	if failure != "" {
 		rb, _ := descriptionCommand(name, oldDesc)
-		if s.run(ctx, name, stageCmd{"rollback-description", rb}) == nil && s.run(ctx, name, stageCmd{"rollback-save", "system configuration save"}) == nil &&
+		if s.rollbackDescription(ctx, sn, name, expected, rb) &&
 			s.waitPresent(ctx, name, host, port, oldDesc, udpAny) {
 			return failLines("BRORAY_PROXY_SYNC_ROLLBACK=PASS failedStage=" + failure)
 		}
 		return failLines("BRORAY_PROXY_ERROR:PROXY_RECOVERY_REQUIRED:description rollback не доказан failedStage=" + failure)
-	}
-	if err := s.ownerWrite(ctx, name, "description-synced", host, port, expected); err != nil {
-		return failLines("ОШИБКА: не удалось сохранить локальную запись интерфейса BROray")
 	}
 	return nil
 }
@@ -603,7 +678,7 @@ func (s *service) deleteOwned(ctx context.Context) (string, error) {
 		return "", failLines("ОШИБКА: running-config недоступен")
 	}
 	if name := s.ownerName(sn); name != "" {
-		return s.deleteUnchecked(ctx, name)
+		return s.deleteConfirmed(ctx, name, sn)
 	}
 	selected := s.selectedName(sn)
 	if _, err := os.Lstat(s.receiptPath()); os.IsNotExist(err) && nameAbsent(sn.running, selected) && nameAbsent(sn.startup, selected) {
@@ -761,10 +836,10 @@ func (s *service) EnsureInterface(ctx context.Context) error {
 		return errors.New("KEENETIC_ACTION_FAILED: Описание интерфейса недопустимо.")
 	}
 	if err := s.repair(ctx, host, port, desc); err != nil {
-		return fmt.Errorf("KEENETIC_ACTION_FAILED: %s", lastN(strings.Split(err.Error(), "\n"), 3))
+		return fmt.Errorf("KEENETIC_ACTION_FAILED: %s", lastN(strings.Split(err.Error(), "\n"), 8))
 	}
 	if err := s.syncDescription(ctx); err != nil {
-		return fmt.Errorf("KEENETIC_ACTION_FAILED: %s", lastN(strings.Split(err.Error(), "\n"), 3))
+		return fmt.Errorf("KEENETIC_ACTION_FAILED: %s", lastN(strings.Split(err.Error(), "\n"), 8))
 	}
 	_, _ = s.status(ctx)
 	return nil
@@ -785,9 +860,14 @@ func (s *service) uninstallInterface(ctx context.Context) error {
 		return fmt.Errorf("UDP_ROUTE_RECOVERY_REQUIRED: %w", err)
 	}
 	if name := s.ownerName(sn); name != "" {
-		if _, err := s.deleteUnchecked(ctx, name); err != nil {
+		if _, err := s.deleteConfirmed(ctx, name, sn); err != nil {
 			return fmt.Errorf("KEENETIC_ACTION_FAILED: %s", err.Error())
 		}
+	} else if r, ok := s.loadReceipt(); ok && validName(r.InterfaceName) &&
+		declarationCount(sn.running, r.InterfaceName) == 0 && declarationCount(sn.startup, r.InterfaceName) > 0 {
+		// A failed save can leave the interface in startup only. Do not lose
+		// the receipt or issue another global save on an uninstall retry.
+		return errors.New("BRORAY_PROXY_ERROR:PROXY_RECOVERY_REQUIRED:интерфейс остался в сохранённой конфигурации")
 	}
 	return nil
 }
@@ -850,9 +930,15 @@ func (s *service) reconcileOnce(ctx context.Context, op *compat.Operation) (stri
 	if sn.err != nil || name == "" {
 		return "error", "ownership-check", errors.New("KEENETIC_OWNERSHIP_UNCONFIRMED: ownership-check")
 	}
-	_ = s.run(ctx, name, stageCmd{"connect", "interface " + name + " proxy connect"}, stageCmd{"admin-up", "interface " + name + " up"})
+	for _, c := range []stageCmd{{"connect", "interface " + name + " proxy connect"}, {"admin-up", "interface " + name + " up"}} {
+		if _, ok := s.ownerValid(s.capture(ctx), name); !ok {
+			return "error", "ownership-check", errors.New("KEENETIC_OWNERSHIP_UNCONFIRMED")
+		}
+		if err := s.run(ctx, name, c); err != nil {
+			return "error", c.stage, err
+		}
+	}
 	op.Phase("committing")
-	r, _ := s.loadReceipt()
 	check := func() bool {
 		sn := s.capture(ctx)
 		_, ok := s.ownerValid(sn, name)
@@ -862,16 +948,20 @@ func (s *service) reconcileOnce(ctx context.Context, op *compat.Operation) (stri
 		udp := snapshotUDP(sn.running, name) && snapshotUDP(sn.startup, name)
 		return ok && (udp || s.udpUnsupported(ctx)) && s.runtimeReady(ctx, name, r.Description)
 	}
-	if check() && s.syncDescription(ctx) == nil && check() {
-		return "success", "reconcile", nil
-	}
-	if host, port, ok := s.socksTarget(ctx); ok {
-		desc, _ := s.expectedDescription()
-		if s.repair(ctx, host, port, desc) == nil && check() {
+	if check() {
+		if err := s.syncDescription(ctx); err != nil {
+			return "error", "description", err
+		}
+		if check() {
 			return "success", "reconcile", nil
 		}
 	}
-	_ = r
+	if host, port, ok := s.socksTarget(ctx); ok {
+		desc, _ := s.expectedDescription()
+		if s.repairOwned(ctx, name, host, port, desc) == nil && check() {
+			return "success", "reconcile", nil
+		}
+	}
 	if _, ok := s.ownerValid(s.capture(ctx), name); ok {
 		return "error", "configuration-confirmed", errors.New("KEENETIC_RECONCILE_FAILED: configuration-confirmed")
 	}

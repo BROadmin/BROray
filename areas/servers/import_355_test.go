@@ -22,14 +22,14 @@ func TestYour355Range(t *testing.T) {
 }
 
 func TestYour355NativeLevel(t *testing.T) {
-	for _, level := range []any{0, 8, 255, 256, 4294967295, -1, 4294967296, 0.5, "8", true, nil} {
+	for _, level := range []any{0, 8, 255, 256, int64(4294967295), -1, int64(4294967296), 0.5, "8", true, nil} {
 		t.Run(fmt.Sprint(level), func(t *testing.T) {
 			out := nativeTestOutbound("xdrive")
 			user := get(out, "settings", "vnext").([]any)[0].(map[string]any)["users"].([]any)[0].(map[string]any)
 			user["level"] = level
 			before, _ := json.Marshal(out)
 			r, err := ParseNativeOutbound(out, "test", "level-test", nil)
-			valid := level == 0 || level == 8 || level == 255 || level == 256 || level == 4294967295
+			valid := level == 0 || level == 8 || level == 255 || level == 256 || level == int64(4294967295)
 			if (err == nil) != valid {
 				t.Fatalf("valid=%v err=%v", valid, err)
 			}

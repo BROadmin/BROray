@@ -96,7 +96,11 @@ func recoverReserveInterface(ctx context.Context, d *compat.Deps, guard *platfor
 		if !check() {
 			return errReserveInterface
 		}
-		if err := s.save(ctx, old.InterfaceName, "rollback-save"); err != nil {
+		if err := s.save(ctx, old.InterfaceName, "rollback-save", func(now snapshots) bool {
+			_, runningOld, liveOK := reserveRecoveryBlock(now.running, old, i)
+			_, _, savedOK := reserveRecoveryBlock(now.startup, old, i)
+			return liveOK && runningOld && savedOK && check()
+		}); err != nil {
 			return err
 		}
 	}

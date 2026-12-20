@@ -431,6 +431,9 @@ func (a *area) cleanupPlanHandler(c *cgi.Req) {
 		"options": map[string]any{"temp": opts.Temp, "backups": opts.Backups, "routeBackups": opts.RouteBackups, "logs": opts.Logs,
 			"previousVersion": opts.PreviousVersion, "geoHistory": opts.GeoHistory, "service": opts.Service, "updates": opts.Updates}, "previousVersionProof": journalProof,
 		"candidateCount": len(lines), "estimatedBytes": total, "categories": categories, "candidates": candidates, "protected": protected}
+	if bytes, ok := a.estimatedAvailable(c.R.Context(), lines); ok {
+		plan["estimatedAvailableBytes"] = bytes
+	}
 	if err := platform.WriteNewRegularAtNoFollow(planDir, token+".list", list, 0600); err != nil {
 		cgi.WriteErr(c.W, cgi.E(500, "CLEANUP_PLAN_FAILED", "Не удалось сохранить план очистки."))
 		return

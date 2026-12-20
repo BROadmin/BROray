@@ -325,7 +325,7 @@ func Apply(o ApplyOptions) (res ApplyResult) {
 	}
 
 	// --- committed -----------------------------------------------------
-	if err := commit(o.Root, j); err != nil {
+	if err := commitRunning(o.Root, j); err != nil {
 		// A failed journal write leaves JStarted recoverable. A failure after
 		// the durable commit is a cleanup error, not a rollback request.
 		if durable, loadErr := LoadJournal(o.Root); loadErr == nil && durable != nil && durable.State == JCommitted {
@@ -852,10 +852,14 @@ func switchBack(root platform.Root, j *Journal) error {
 	if err != nil {
 		return err
 	}
+	if backupPresent {
+		if err := checkOwnedUninstallInit(root); err != nil {
+			return err
+		}
+	}
 	if j.Mode == "replace" {
-		info, err := os.Lstat(dir)
-		if err != nil || !info.IsDir() {
-			return fmt.Errorf("replace version directory is not owned: %s: %v", dir, err)
+		if err := checkReplacementTarget(root, j); err != nil {
+			return err
 		}
 		old := filepath.Join(dir, "broray.old")
 		current := filepath.Join(dir, "broray")
@@ -915,6 +919,9 @@ func switchBack(root platform.Root, j *Journal) error {
 		if err != nil {
 			return err
 		}
+		if err := checkOwnedUninstallInit(root); err != nil {
+			return err
+		}
 		if err := platform.WriteFileAtomic(InitScript(), b, 0o755); err != nil {
 			return err
 		}
@@ -925,29 +932,81 @@ func switchBack(root platform.Root, j *Journal) error {
 	return nil
 }
 
+// A version-only ping cannot distinguish revisions of the same release.
+// Leave JStarted recoverable on uncertainty. MaintenanceStartup.Commit
+// instead checks its pinned executable while holding the daemon lock.
+func commitRunning(root platform.Root, j *Journal) error {
+	if j.Mode == "replace" {
+		live, err := control.ObserveBuild(context.Background(), root, j.StagedSHA256)
+		if err != nil || live.Version != j.To || live.SHA256 != j.StagedSHA256 || !platform.Held(root.DaemonLock()) {
+			return errors.New("replacement daemon build is unconfirmed")
+		}
+	}
+	return commit(root, j)
+}
+
+func checkReplacementTarget(root platform.Root, j *Journal) error {
+	target := filepath.Join("versions", j.To)
+	current, err := os.Readlink(root.Current())
+	if err != nil || current != target || j.NewTarget != target || j.PreviousTarget != target ||
+		j.From != j.To || !update.ValidVersion(j.To) {
+		return errors.New("replacement target changed")
+	}
+	for _, path := range []string{root.Versions(), filepath.Join(root.Versions(), j.To)} {
+		info, err := os.Lstat(path)
+		if err != nil || !info.IsDir() {
+			return errors.New("replacement directory is unconfirmed")
+		}
+	}
+	return nil
+}
+
+// Validate both sides of a replacement before the irreversible journal
+// write and again before removing any recovery copy. A terminal journal
+// with nothing left to clean does not require the old deployment to exist.
+func checkReplacement(root platform.Root, j *Journal, backupPresent bool) error {
+	if err := checkReplacementTarget(root, j); err != nil {
+		return err
+	}
+	present, err := checkJournalBinary(filepath.Join(root.Versions(), j.To, "broray"), j.StagedSHA256)
+	if err != nil {
+		return err
+	}
+	if !present {
+		return errors.New("installed replacement is missing")
+	}
+	if backupPresent {
+		if _, err := os.Lstat(InitScript()); err != nil {
+			return err
+		}
+		return checkOwnedUninstallInit(root)
+	}
+	return nil
+}
+
 func commit(root platform.Root, j *Journal) error {
 	if err := validateCommitJournal(j); err != nil {
 		return err
 	}
-	// Verify every cleanup target before recording the irreversible state.
-	// Cleanup is repeated after that write so a changed target is never removed.
-	if _, err := checkJournalInitBackup(root, j); err != nil {
+	confirmUpdateStatistics(root, j)
+	backupPresent, err := checkJournalInitBackup(root, j)
+	if err != nil {
 		return err
 	}
 	if j.Mode == "replace" {
+		if err := checkReplacement(root, j, backupPresent); err != nil {
+			return err
+		}
 		old := filepath.Join(root.Versions(), j.To, "broray.old")
 		if _, err := checkJournalBinary(old, j.PreviousSHA256); err != nil {
 			return err
 		}
-	} else if j.Mode != "switch" {
-		return fmt.Errorf("unknown commit mode %q", j.Mode)
 	}
-	confirmUpdateStatistics(root, j)
 	if err := j.set(root, JCommitted); err != nil {
 		return err
 	}
 	drainCommittedStatistics(root, j)
-	_, err := cleanupCommitted(root, j)
+	_, err = cleanupCommitted(root, j)
 	return err
 }
 
@@ -981,8 +1040,11 @@ func cleanupCommitted(root platform.Root, j *Journal) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-	} else if j.Mode != "switch" {
-		return false, fmt.Errorf("unknown commit mode %q", j.Mode)
+		if oldPresent || backupPresent {
+			if err := checkReplacement(root, j, backupPresent); err != nil {
+				return false, err
+			}
+		}
 	}
 	if oldPresent {
 		if err := os.Remove(old); err != nil {
@@ -1184,7 +1246,7 @@ func recoverLocked(o ApplyOptions, j *Journal, restart bool) (RecoverOutcome, er
 			cancel()
 			if err == nil && v == j.To {
 				e.Log("Новая версия " + j.To + " работает; операция " + j.OperationID + " подтверждается.")
-				if err := commit(o.Root, j); err != nil {
+				if err := commitRunning(o.Root, j); err != nil {
 					return "", err
 				}
 				pruneCommitted(o.Root, e, j)

@@ -66,6 +66,9 @@ func newPageOps(a *area) *pageOps {
 			// hands off to the installer, which stops the daemon first).
 			op.Running, op.State, op.Progress = false, "error", 100
 			op.Message = "Операция " + op.OperationID + " не подтверждена: BROray был перезапущен до её завершения. Проверьте состояние установки."
+			if op.Operation == "uninstall" {
+				op.Message += " Проверьте журнал broray-uninstall в /opt/var/log и состояние фоновых задач. Если операция не заблокирована, устраните причину и повторите удаление."
+			}
 			op.Error = op.Message
 			op.UpdatedAt = time.Now()
 		}

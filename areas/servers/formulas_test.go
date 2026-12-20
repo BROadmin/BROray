@@ -60,12 +60,32 @@ func TestFreshnessAndPolicy(t *testing.T) {
 	if q["freshness"] != "expired" || q["stale"] != true || !jsonEq(q["ageSeconds"], 5*3600) {
 		t.Errorf("quality view %v", q)
 	}
-	_ = os.WriteFile(QualityPath(e.d, id), []byte("not json"), 0o600)
-	if q := e.s.qualityView(id, 1800, 10800); q["status"] != "unknown" || q["freshness"] != "fresh" {
-		t.Errorf("invalid file in summary: %v", q)
-	}
-	if q := e.s.detailsQuality(id, 1800, 10800); q["freshness"] != "unknown" || q["stale"] != true {
-		t.Errorf("invalid file in details: %v", q)
+	// Hold mtime constant so a future timestamp cannot mask a parse error.
+	path := QualityPath(e.d, id)
+	for _, valid := range []bool{true, false} {
+		if valid {
+			if err := writeQuality(e.d, id, map[string]any{"status": "available"}); err != nil {
+				t.Fatal(err)
+			}
+		} else if err := os.WriteFile(path, []byte("not json"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(path, now, now); err != nil {
+			t.Fatal(err)
+		}
+		for name, view := range map[string]map[string]any{
+			"summary": e.s.qualityView(id, 1800, 10800),
+			"details": e.s.detailsQuality(id, 1800, 10800),
+		} {
+			age, present := view["ageSeconds"]
+			if valid {
+				if !present || !jsonEq(age, 0) || view["status"] != "available" || view["freshness"] != "fresh" || view["stale"] != false {
+					t.Errorf("valid file in %s: %v", name, view)
+				}
+			} else if !present || age != nil || view["status"] != "unknown" || view["freshness"] != "unknown" || view["stale"] != true {
+				t.Errorf("invalid file in %s: %v", name, view)
+			}
+		}
 	}
 }
 
