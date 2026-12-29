@@ -31,7 +31,7 @@
 <div class="layout"><aside class="sidebar product-sidebar" aria-label="Разделы документации"><p class="sidebar-title">Документация</p><a href="/broray/">Обзор</a><a href="/broray/start/">Установка</a><a href="/broray/update/">Обновление</a><a href="/broray/webui/">WebUI</a><a href="/broray/scenarios/">Сценарии</a><a href="/broray/maintenance/">Обслуживание</a><a href="/broray/faq/">FAQ</a><a href="/broray/troubleshooting/">Решение проблем</a><a href="/broray/releases/">История версий</a><a href="/broray/reference/" aria-current="page">Справочник</a><a class="sidebar-channel" href="https://t.me/myBROvibe" target="_blank" rel="noopener noreferrer">Telegram @myBROvibe ↗</a></aside>
 <main class="content" id="content">
 
-<section class="page-hero"><div><p class="eyebrow">BROray · 3.5.14 · Stable</p><h1>Справочник BROray</h1><p class="lead">Требования, архитектуры, версии компонентов и важные особенности выпуска.</p></div></section>
+<section class="page-hero"><div><p class="eyebrow">BROray · 3.5.15 · Stable</p><h1>Справочник BROray</h1><p class="lead">Требования, архитектуры, версии компонентов и важные особенности выпуска.</p></div></section>
 <h2 id="requirements">Требования</h2>
 
 <ul><li>Keenetic или Netcraze с работающим Entware и подходящей архитектурой.</li><li>Рабочий /opt и не менее 60 МиБ свободного места перед установкой.</li><li>Root-доступ к Entware для установки и администратор Keenetic для WebUI.</li><li>Интернет, корректное время и HTTPS-доступ к GitHub и источникам каталогов.</li><li>Возможности ProxyN и KeenDNS в установленной прошивке: наличие UDP проверяется отдельно.</li></ul>
@@ -65,6 +65,9 @@
 
 <section id="verified-models" aria-labelledby="verified-models-title">
 <h2 id="verified-models-title">Проверенные модели и сборки</h2>
+<h3>BROray 3.5.15-r6</h3>
+<p><strong>Keenetic KN-1811</strong> · ARM64 · Xray v26.12.22</p>
+<p>После перезапуска на роутере сохранилась привязка Xray к OpenWrt. Проверены исходящие соединения через выбранную линию и автоматическое обновление подписки. <a href="/broray/releases/#release-3-5-15">Изменения в 3.5.15</a>.</p>
 <h3>BROray 3.5.14-r4</h3>
 <p><strong>Netcraze Ultra NC-1812</strong> · ARM64 · NDMS 5.02.C.2.0-1</p>
 <p>20 декабря 2026 года на роутере проверили переход с 3.5.14-r3 на r4. Сохранились 56 профилей, сетевые настройки и действующее правило KeenDNS. На свободном номере проверили создание, переподключение, восстановление и удаление интерфейса ProxyN.</p>
@@ -82,9 +85,9 @@
 
 <h2 id="xray">Xray и совместимость</h2>
 
-<p>При первой установке используется закреплённая версия <strong>26.11.9</strong>. Официальные версии выбираются на странице Xray. Архивы загружаются из XTLS/Xray-core с проверкой SHA-256; перед установкой пользователь видит совместимость с BROray. Для aarch64 на KN-1811 проверены HTTPS и UDP с 26.11.9; прежние результаты 26.10.31 и 26.10.21 сохранены. Это не означает аппаратную проверку всех протоколов на всех моделях. Для других архитектур смотрите конкретные сведения в реестре испытаний интерфейса.</p>
+<p>При первой установке используется закреплённая версия <strong>26.12.22</strong>. Официальные версии выбираются на странице Xray. Архивы загружаются из XTLS/Xray-core с проверкой SHA-256; перед установкой пользователь видит совместимость с BROray. Для aarch64 на KN-1811 проверены HTTPS и UDP с 26.11.9; прежние результаты 26.10.31 и 26.10.21 сохранены. Это не означает аппаратную проверку всех протоколов на всех моделях. Для других архитектур смотрите конкретные сведения в реестре испытаний интерфейса.</p>
 
-<h2 id="protocols">Форматы импорта BROray 3.5.14</h2><div class="table-wrap"><table><thead><tr><th>Формат</th><th>Применение</th></tr></thead><tbody><tr><td>Ссылки сервера</td><td>Один или несколько URI вручную либо список в подписке.</td></tr><tr><td>Xray JSON</td><td>Одиночный выход, полный профиль или допустимый массив. Полный JSON с несколькими выходами и балансировкой можно сохранить как один управляемый профиль.</td></tr><tr><td>Clash/Mihomo YAML/JSON</td><td>Объект сервера или документ proxies; вручную — один сервер. DNS, rules и группы прокси BROray не заменяются.</td></tr><tr><td>WireGuard / AmneziaWG</td><td>Клиентский INI, поддержанные vpn:// и клиентские контейнеры Amnezia. AmneziaWG сохраняется без исполнения.</td></tr><tr><td>XDRIVE / MASQUE</td><td>Родной JSON и реализованные преобразования; требуется совместимый Xray 26.11.9 или новее.</td></tr><tr><td>Другие зарегистрированные Clash-типы</td><td>Например TUIC, Hysteria1, Snell, OpenVPN: проверенный типизированный исходник сохраняется приватно без подключения. Это не поддержка исполнения. MTProto и неизвестные имена не становятся поддержанными.</td></tr></tbody></table></div>
+<h2 id="protocols">Форматы импорта BROray 3.5.15</h2><div class="table-wrap"><table><thead><tr><th>Формат</th><th>Применение</th></tr></thead><tbody><tr><td>Ссылки сервера</td><td>Один или несколько URI вручную либо список в подписке.</td></tr><tr><td>Xray JSON</td><td>Одиночный выход, полный профиль или допустимый массив. Полный JSON с несколькими выходами и балансировкой можно сохранить как один управляемый профиль.</td></tr><tr><td>Clash/Mihomo YAML/JSON</td><td>Объект сервера или документ proxies; вручную — один сервер. DNS, rules и группы прокси BROray не заменяются.</td></tr><tr><td>WireGuard / AmneziaWG</td><td>Клиентский INI, поддержанные vpn:// и клиентские контейнеры Amnezia. AmneziaWG сохраняется без исполнения.</td></tr><tr><td>XDRIVE / MASQUE</td><td>Родной JSON и реализованные преобразования; требуется совместимый Xray 26.11.9 или новее.</td></tr><tr><td>Другие зарегистрированные Clash-типы</td><td>Например TUIC, Hysteria1, Snell, OpenVPN: проверенный типизированный исходник сохраняется приватно без подключения. Это не поддержка исполнения. MTProto и неизвестные имена не становятся поддержанными.</td></tr></tbody></table></div>
 <p>Наличие протокола в Xray не означает поддержку его импорта в BROray. JSON-профиль не переносится целиком: импортируются поддержанные параметры серверов. <a href="https://github.com/BROadmin/BROray/blob/main/docs/PROTOCOL-SUPPORT.md">Полная матрица и ограничения</a>.</p>
 
 <h2 id="components">Независимое обслуживание</h2>
@@ -110,5 +113,5 @@
 <span>BROvibe Docs · BROray · Справочник</span>
 <div class="link-list footer-links"><a href="https://t.me/myBROvibe" target="_blank" rel="noopener noreferrer">Telegram @myBROvibe</a><a href="#content">Наверх ↑</a></div>
 </div></footer>
-<script src="/site.js?v=20261220-broray-3514"></script>
+<script src="/site.js?v=broray-3515-r6"></script>
 </body></html>

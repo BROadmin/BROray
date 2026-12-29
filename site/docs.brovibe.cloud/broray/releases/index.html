@@ -33,6 +33,28 @@
 
 <section class="page-hero"><div><h1>История версий BROray</h1></div></section>
 <!-- BEGIN CHANGELOG -->
+<section id="release-3-5-15" aria-labelledby="title-3-5-15">
+<h2 id="title-3-5-15">BROray 3.5.15</h2>
+<h3>Новое</h3>
+<ul>
+<li>При первой установке BROray по умолчанию выбирает Xray v26.12.22. Для поддерживаемых архитектур программа сверяет контрольную сумму архива перед распаковкой.</li>
+<li>BROray отслеживает состояние интерфейса Proxy0 в Keenetic. В диагностике видны разрывы соединения и время последнего отключения.</li>
+</ul>
+<h3>Улучшено</h3>
+<ul>
+<li>При нескольких интернет-подключениях BROray проверяет состояние выбранной линии и определяет системный интерфейс для исходящих соединений Xray. В режиме «Любое подключение» маршрут выбирает Keenetic.</li>
+<li>Если выбранная линия недоступна или её нельзя определить однозначно, BROray не подменяет её другим подключением при создании конфигурации.</li>
+<li>Для медленных ответов Keenetic увеличено время ожидания. В диагностике теперь видны этап, результат и длительность чтения параметров подключения.</li>
+</ul>
+<h3>Исправлено</h3>
+<ul>
+<li>После перезапуска BROray сохраняет явную привязку к интернет-подключению, в том числе к OpenWrt.</li>
+<li>Исправлено зависание при возврате на прежний сервер после неудачного переключения резерва. BROray повторно проверяет запущенный экземпляр Xray и состояние интерфейса, чтобы завершить восстановление и освободить очередь для автоматических операций.</li>
+<li>Обновлена обработка конфигураций для Xray v26.12.22. Если преобразование неоднозначно, BROray отклоняет конфигурацию до запуска.</li>
+</ul>
+<p>Для чистой установки нужен Entware. Обновление через WebUI доступно с версии 3.5.0.</p>
+<p><a href="https://docs.brovibe.cloud/broray/start/">Чистая установка</a> · <a href="https://docs.brovibe.cloud/broray/update/">Обновление</a> · <a href="https://github.com/BROadmin/BROray/releases/tag/v3.5.15-r6">Файлы релиза</a> · <a href="https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.15.md">Подробности выпуска</a></p>
+</section>
 <section id="release-3-5-14" aria-labelledby="title-3-5-14">
 <h2 id="title-3-5-14">BROray 3.5.14</h2>
 <h3>Новое</h3>
@@ -54,7 +76,7 @@
 <li>Исправлена ошибка, из-за которой при чистой установке BROray мог не настроить доступ через KeenDNS.</li>
 </ul>
 <p>Для чистой установки нужен Entware. Обновление через WebUI доступно с версии 3.5.0.</p>
-<p><a href="https://docs.brovibe.cloud/broray/start/">Чистая установка</a> · <a href="https://docs.brovibe.cloud/broray/update/">Обновление</a> · <a href="https://github.com/BROadmin/BROray/releases/tag/v3.5.14-r4">Файлы релиза</a> · <a href="https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.14.md">Подробности выпуска</a></p>
+<p><a href="https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.14.md">Подробности выпуска</a></p>
 </section>
 <section id="release-3-5-13" aria-labelledby="title-3-5-13">
 <h2 id="title-3-5-13">BROray 3.5.13</h2>
@@ -538,5 +560,5 @@
 <span>BROvibe Docs · BROray · История версий</span>
 <div class="link-list footer-links"><a href="https://t.me/myBROvibe" target="_blank" rel="noopener noreferrer">Telegram @myBROvibe</a><a href="#content">Наверх ↑</a></div>
 </div></footer>
-<script src="/site.js?v=20261220-broray-3514"></script>
+<script src="/site.js?v=broray-3515-r6"></script>
 </body></html>
