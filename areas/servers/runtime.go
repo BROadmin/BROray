@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"fmt"
+	"github.com/BROadmin/broray/internal/xraywire"
 	"net"
 	"os"
 	"os/exec"
@@ -125,7 +126,12 @@ func (s *svc) settings(ctx context.Context) settings {
 
 func (s *svc) genSettings(ctx context.Context) GenSettings {
 	st := s.settings(ctx)
-	return GenSettings{Listen: st.raw["listenAddress"], SocksPort: st.raw["socksPort"], LogLevel: st.raw["logLevel"],
+	var device string
+	var err error
+	if resolve := s.d.Svc.KeeneticVPNEgress; resolve != nil {
+		device, err = resolve(ctx)
+	}
+	return GenSettings{vpnDevice: device, vpnError: err, Listen: st.raw["listenAddress"], SocksPort: st.raw["socksPort"], LogLevel: st.raw["logLevel"],
 		AccessLog: filepath.Join(s.d.Root.Logs(), "access.log"), ErrorLog: filepath.Join(s.d.Root.Logs(), "error.log")}
 }
 
@@ -176,6 +182,9 @@ func (s *svc) execXrayTest(ctx context.Context, configPath string) error {
 	cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(cctx, s.d.Root.XrayBinary(), "run", "-test", "-c", configPath)
+	if err := xraywire.Adapt(cmd, configPath); err != nil {
+		return err
+	}
 	cmd.Env = append(os.Environ(), "XRAY_LOCATION_ASSET="+filepath.Join(s.d.Root.Runtime()))
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -195,6 +204,12 @@ func (s *svc) findXray() (int, string, bool) {
 	}
 	cfg := s.d.Root.XrayConfig()
 	fallback := 0
+	managed := 0
+	if s.d.App != nil && s.d.App.Xray != nil {
+		if snap := s.d.App.Xray.RuntimeSnapshot(); snap.Running {
+			managed = snap.PID
+		}
+	}
 	for _, e := range entries {
 		pid, err := strconv.Atoi(e.Name())
 		if err != nil {
@@ -212,7 +227,7 @@ func (s *svc) findXray() (int, string, bool) {
 			continue
 		}
 		for _, a := range args[1:] {
-			if a == cfg {
+			if a == cfg || (pid == managed && a == "stdin:") {
 				if start, ok := procStart(pid); ok {
 					return pid, start, true
 				}

@@ -68,6 +68,7 @@ type Services struct {
 
 	// keenetic area: create or repair the owned ProxyN → Xray SOCKS
 	// interface (receipt config/interface.json), save and verify.
+	KeeneticVPNEgress                func(context.Context) (string, error)
 	KeeneticEnsureInterface          func(ctx context.Context) error
 	KeeneticVerifyInterface          func(context.Context, string) (string, error)
 	KeeneticVerifyInterfaceTarget    func(context.Context, string) (OwnedInterfaceTarget, error)

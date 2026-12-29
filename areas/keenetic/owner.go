@@ -75,13 +75,17 @@ type snapshots struct {
 }
 
 func (s *service) capture(ctx context.Context) snapshots {
+	return captureConfigs(ctx, s.captureConfig)
+}
+
+func captureConfigs(ctx context.Context, read func(context.Context, string) ([]string, error)) snapshots {
 	var sn snapshots
-	sn.running, sn.err = s.captureConfig(ctx, "running")
+	sn.running, sn.err = read(ctx, "running")
 	if sn.err != nil {
 		sn.failedRead = "running_config_unavailable"
 		return sn
 	}
-	sn.startup, sn.err = s.captureConfig(ctx, "startup")
+	sn.startup, sn.err = read(ctx, "startup")
 	if sn.err != nil {
 		sn.failedRead = "startup_config_unavailable"
 	}

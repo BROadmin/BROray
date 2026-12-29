@@ -466,6 +466,10 @@ func (s *svc) healthStep(t *compat.Task) error {
 	}
 	active, context := t.Target, t.Context
 	if s.runtimeContext(active) != context {
+		if t.Source == "AUTO_SWITCH" {
+			t.Result("Проверка пропущена после изменения сервера. Следующая проверка пройдёт по расписанию.", "")
+			return nil
+		}
 		return changed(t)
 	}
 	ac, ok := s.readAutoConfig()
@@ -486,6 +490,13 @@ func (s *svc) healthStep(t *compat.Task) error {
 	}
 	if t.Ctx.Err() != nil {
 		return t.Ctx.Err()
+	}
+	if s.runtimeContext(active) != context {
+		if t.Source == "AUTO_SWITCH" {
+			t.Result("Проверка пропущена после изменения сервера. Следующая проверка пройдёт по расписанию.", "")
+			return nil
+		}
+		return changed(t)
 	}
 	if hctx != context {
 		return changed(t)

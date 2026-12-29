@@ -156,7 +156,7 @@ func (s *service) readActual(ctx context.Context, sn snapshots, name string) map
 	a["socks5UdpEnabled"] = snapshotUDP(sn.running, name) && snapshotUDP(sn.startup, name)
 	kv := map[string]string{}
 	if lines, err := s.showText(ctx, "show interface "+name); err == nil {
-		kv = keyValues(lines)
+		kv, _ = proxyFields(lines)
 		a["runtimeRead"] = len(kv) > 0
 	}
 	truthy := func(v string, set ...string) bool {
@@ -237,6 +237,10 @@ func (s *service) computeStatus(ctx context.Context) (map[string]any, error) {
 	// IPv6 is only a page warning and its background refresh is independent
 	// of the read-only managed proxy checks in an exported report.
 	st["ipv6"] = s.ipv6Fact(ctx)
+	if r, ok := s.watchOwner(); ok && r.InterfaceName == st["interfaceName"] {
+		addProxyObservation(st, s.watch.view(r, time.Now()))
+		s.reportVPNBinding(ctx, st, sn)
+	}
 	return st, nil
 }
 
@@ -429,6 +433,22 @@ func (s *service) status(ctx context.Context) (map[string]any, error) {
 func (s *service) statusCached(ctx context.Context) (map[string]any, error) {
 	if st, err := os.Lstat(s.statusFile()); err == nil && st.Mode().IsRegular() && st.Size() > 0 && time.Since(st.ModTime()) < statusCacheTTL {
 		if m, ok := compat.ReadObject(s.statusFile()); ok {
+			// A live link transition invalidates cached configuration diagnostics.
+			// Rebuild the complete projection on a change so health, checks and
+			// ownership all refer to the same snapshot.
+			if r, owned := s.watchOwner(); owned && r.InterfaceName == m["interfaceName"] {
+				p := s.watch.view(r, time.Now())
+				if p.Checked.IsZero() || time.Since(p.Checked) > proxyInterval {
+					s.sampleProxy(ctx)
+					p = s.watch.view(r, time.Now())
+				}
+				if p.Status == "unknown" || p.Link != m["link"] || p.Connected != m["connected"] || p.State != m["state"] {
+					return s.status(ctx)
+				}
+				m["proxyRuntime"] = p
+			} else if m["ownershipConfirmed"] == true {
+				return s.status(ctx)
+			}
 			return m, nil
 		}
 	}

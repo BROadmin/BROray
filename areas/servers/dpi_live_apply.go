@@ -194,8 +194,12 @@ func (s *svc) applyDPIWith(ctx context.Context, id, revision string, enabled boo
 				return errReserveRuntime
 			}
 		}
+		gs := s.genSettings(ctx)
+		if gs.vpnError != nil {
+			return gs.vpnError
+		}
 		previousOutbound, e := Outbound(normalize(old))
-		if e != nil || !dpiRecoveredProxyMatches(oldConfig, previousOutbound) {
+		if e != nil || bindVPNOutbound(previousOutbound, gs.vpnDevice) != nil || !dpiRecoveredProxyMatches(oldConfig, previousOutbound) {
 			return errReserveRuntime
 		}
 		outbound, e := Outbound(normalize(next))
@@ -210,6 +214,9 @@ func (s *svc) applyDPIWith(ctx context.Context, id, revision string, enabled boo
 		outs, ok := cfg["outbounds"].([]any)
 		if !ok || len(outs) == 0 {
 			return errReserveRuntime
+		}
+		if e := bindVPNOutbound(outbound, gs.vpnDevice); e != nil {
+			return e
 		}
 		outs[0] = outbound
 		nextConfig, err = json.Marshal(cfg)

@@ -135,8 +135,9 @@ func (s *svc) verifyRecoveredDPIProfile(ctx context.Context, r reserve.ProfileTr
 		return errDPIRecoveryValidation
 	}
 	if r.Context.Active.Exists && strings.TrimSpace(string(r.Context.Active.Data)) == r.ServerID {
+		gs := s.genSettings(ctx)
 		outbound, err := Outbound(normalize(rec))
-		if err != nil || !dpiRecoveredProxyMatches(want.Config.Data, outbound) {
+		if err != nil || gs.vpnError != nil || bindVPNOutbound(outbound, gs.vpnDevice) != nil || !dpiRecoveredProxyMatches(want.Config.Data, outbound) {
 			return errDPIRecoveryValidation
 		}
 	}

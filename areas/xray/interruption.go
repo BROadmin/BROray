@@ -1,10 +1,12 @@
 package xray
 
 import (
+	"compress/gzip"
 	"context"
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,18 +22,21 @@ const (
 )
 
 type interruptionEvent struct {
-	At    time.Time `json:"at"`
-	Kind  string    `json:"kind"`
-	Route string    `json:"route,omitempty"`
+	At          time.Time  `json:"at"`
+	Kind        string     `json:"kind"`
+	Occurrences int        `json:"occurrences,omitempty"`
+	LastAt      *time.Time `json:"lastAt,omitempty"`
+	Route       string     `json:"route,omitempty"`
 }
 
 type interruptionLog struct {
-	Source   string              `json:"source"`
-	Coverage string              `json:"coverage"`
-	First    *time.Time          `json:"first,omitempty"`
-	Last     *time.Time          `json:"last,omitempty"`
-	Count    int                 `json:"count"`
-	Events   []interruptionEvent `json:"events"`
+	Source     string              `json:"source"`
+	Incomplete bool                `json:"incomplete,omitempty"`
+	Coverage   string              `json:"coverage"`
+	First      *time.Time          `json:"first,omitempty"`
+	Last       *time.Time          `json:"last,omitempty"`
+	Count      int                 `json:"count"`
+	Events     []interruptionEvent `json:"events"`
 }
 
 func (s *service) handleInterruption(c *cgi.Req) (any, error) {
@@ -50,12 +55,25 @@ func (s *service) handleInterruption(c *cgi.Req) (any, error) {
 	}
 	ctx := c.R.Context()
 	logs := s.d.Root.Logs()
-	sources := make([]interruptionLog, 0, 4)
+	sources := make([]interruptionLog, 0, 5)
 	for _, source := range []struct{ id, file string }{
-		{"xray-access", "access.log"}, {"xray-error", "error.log"}, {"server-switch", "server-auto-switch.log"},
+		{"xray-access", "access.log"}, {"xray-error", "error.log"}, {"xray-stdout", "xray.log"}, {"server-switch", "server-auto-switch.log"},
 	} {
-		data, err := interruptionReadTail(filepath.Join(logs, source.file))
-		sources = append(sources, summarizeInterruptionLog(source.id, data, err, time.UTC, from, through))
+		path := filepath.Join(logs, source.file)
+		var data []byte
+		var readErr error
+		var incomplete bool
+		if source.id == "xray-stdout" {
+			data, incomplete, readErr = interruptionStdout(path)
+		} else {
+			data, readErr = interruptionReadTail(path)
+		}
+		summary := summarizeInterruptionLog(source.id, data, readErr, time.UTC, from, through)
+		summary.Incomplete = incomplete
+		if incomplete && summary.Coverage == "spans-window" {
+			summary.Coverage = "partial-window"
+		}
+		sources = append(sources, summary)
 	}
 	sources = append(sources, keeneticInterruptionLog(ctx, from, through))
 	status := s.statusCached(ctx)
@@ -92,6 +110,34 @@ func keeneticInterruptionLog(ctx context.Context, from, through time.Time) inter
 }
 
 func interruptionReadTail(path string) ([]byte, error) {
+	return interruptionReadFile(path, interruptionTail, false)
+}
+
+// Read in rotation order. An unreadable archive must not hide valid live
+// events or give the appearance of full coverage across a gap.
+func interruptionStdout(path string) ([]byte, bool, error) {
+	limit := logLimits["xray.log"]
+	var data []byte
+	incomplete := false
+	for i := logKeep; i > 0; i-- {
+		part, err := interruptionReadFile(path+"."+strconv.Itoa(i)+".gz", limit, true)
+		if err != nil {
+			if !os.IsNotExist(err) || len(data) > 0 {
+				incomplete = true
+			}
+			continue
+		}
+		data = append(data, part...)
+		data = append(data, '\n')
+	}
+	live, err := interruptionReadFile(path, limit, false)
+	if err != nil && len(data) == 0 {
+		return nil, incomplete, err
+	}
+	return append(data, live...), incomplete || err != nil, nil
+}
+
+func interruptionReadFile(path string, limit int64, archive bool) ([]byte, error) {
 	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, err
@@ -105,8 +151,26 @@ func interruptionReadTail(path string) ([]byte, error) {
 	if !info.Mode().IsRegular() {
 		return nil, os.ErrInvalid
 	}
-	skip := max(0, info.Size()-interruptionTail)
-	data, err := io.ReadAll(io.NewSectionReader(f, skip, interruptionTail))
+	if archive {
+		if info.Size() > limit+4096 {
+			return nil, os.ErrInvalid
+		}
+		gz, err := gzip.NewReader(io.NewSectionReader(f, 0, info.Size()))
+		if err != nil {
+			return nil, err
+		}
+		defer gz.Close()
+		data, err := io.ReadAll(io.LimitReader(gz, limit+1))
+		if err != nil {
+			return nil, err
+		}
+		if int64(len(data)) > limit {
+			return nil, os.ErrInvalid
+		}
+		return data, nil
+	}
+	skip := max(0, info.Size()-limit)
+	data, err := io.ReadAll(io.NewSectionReader(f, skip, limit))
 	if skip > 0 {
 		_, remaining, _ := strings.Cut(string(data), "\n")
 		data = []byte(remaining)
@@ -139,6 +203,20 @@ func summarizeInterruptionLog(source string, data []byte, readErr error, local *
 			continue
 		}
 		log.Count++
+		// Count lines, not disconnected clients. Compact only adjacent
+		// observations, keeping earlier unrelated failures in the event list.
+		if n := len(log.Events); kind == "http2-after-end-stream" && n > 0 {
+			prev := &log.Events[n-1]
+			end := prev.At
+			if prev.LastAt != nil {
+				end = *prev.LastAt
+			}
+			if gap := at.Sub(end); prev.Kind == kind && gap >= 0 && gap <= 2*time.Second {
+				prev.Occurrences = max(1, prev.Occurrences) + 1
+				prev.LastAt = &at
+				continue
+			}
+		}
 		if len(log.Events) == interruptionEvents {
 			copy(log.Events, log.Events[1:])
 			log.Events = log.Events[:len(log.Events)-1]
@@ -227,6 +305,14 @@ func interruptionKind(source, text string) (string, string) {
 		return "connection-accepted", route
 	}
 	switch {
+	case source == "xray-error" && strings.Contains(text, "reality: received real certificate"):
+		return "reality-certificate", ""
+	case (source == "xray-stdout" || source == "xray-error") && strings.Contains(text, "data after end_stream"):
+		return "http2-after-end-stream", ""
+	case source == "server-switch" && strings.Contains(text, "reserve_online_recovery=unconfirmed"):
+		return "reserve-unconfirmed", ""
+	case source == "server-switch" && strings.Contains(text, "=timeout"):
+		return "timeout", ""
 	case strings.Contains(text, "server_auto_switch_failover=switched"):
 		return "server-switched", ""
 	case strings.Contains(text, "server_auto_switch_") || strings.Contains(text, "reserve_switch_"):

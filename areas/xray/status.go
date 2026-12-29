@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"github.com/BROadmin/broray/internal/xraywire"
 	"io"
 	"net"
 	"os"
@@ -287,6 +288,9 @@ func (s *service) runTest(ctx context.Context, bin, config string) (string, bool
 	cctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(cctx, bin, "run", "-test", "-c", config)
+	if err := xraywire.Adapt(cmd, config); err != nil {
+		return err.Error(), false
+	}
 	cmd.Env = childEnv(s.d.Root.Runtime())
 	out, err := cmd.CombinedOutput()
 	if cfg, readErr := os.ReadFile(config); readErr == nil && servers.PrivateTransportConfig(cfg) {

@@ -8,6 +8,8 @@ import (
 // GenSettings are the inputs of broray_generate_server_config that come from
 // config/system/settings.json and the BROray log directory.
 type GenSettings struct {
+	vpnDevice string
+	vpnError  error
 	Listen    any    // settings .listenAddress (nil → JSON null, Xray listens on all addresses)
 	SocksPort any    // settings .socksPort // 2080
 	LogLevel  any    // settings .logLevel // "warning"
@@ -356,6 +358,9 @@ func Outbound(s Record) (map[string]any, error) {
 // XrayConfig is broray_generate_server_config: it validates the record and
 // renders the full Xray configuration (one SOCKS inbound + outbound "proxy").
 func XrayConfig(rec Record, gs GenSettings, label string) ([]byte, error) {
+	if gs.vpnError != nil {
+		return nil, gs.vpnError
+	}
 	if err := requireConnectionSupport(rec); err != nil {
 		return nil, err
 	}
@@ -364,6 +369,15 @@ func XrayConfig(rec Record, gs GenSettings, label string) ([]byte, error) {
 		profile, err := validateBalancedProfile(s)
 		if err != nil {
 			return nil, err
+		}
+		for _, row := range profile.outbounds {
+			ob, ok := row.(map[string]any)
+			if !ok {
+				return nil, errVPNBinding
+			}
+			if e := bindVPNOutbound(ob, gs.vpnDevice); e != nil {
+				return nil, e
+			}
 		}
 		config := map[string]any{
 			"log": privateCoreLogSettings(),
@@ -389,6 +403,9 @@ func XrayConfig(rec Record, gs GenSettings, label string) ([]byte, error) {
 	if err != nil {
 		pe, _ := err.(*ParseError)
 		return nil, then(pe, "не удалось создать конфигурацию сервера")
+	}
+	if e := bindVPNOutbound(ob, gs.vpnDevice); e != nil {
+		return nil, e
 	}
 	cfg := map[string]any{
 		"log": map[string]any{"access": gs.AccessLog, "error": gs.ErrorLog, "loglevel": alt(gs.LogLevel, "warning")},

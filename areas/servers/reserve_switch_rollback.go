@@ -13,9 +13,13 @@ import (
 // A successful replacement supplies the only authority to stop the new child.
 // Never infer that authority from a later observed PID, manual stop or restart.
 // Failed installations and committed/foreign journals retain cold recovery.
-func (s *svc) rollbackReserveSwitch(ctx context.Context, j *reserve.TransactionJournal, record reserve.TransactionRecord, previous reserveActiveBinding, replacement xray.RuntimeSnapshot, target compat.OwnedInterfaceTarget, hot bool, inputs func(context.Context) bool) (reserveActiveBinding, error) {
+func (s *svc) rollbackReserveSwitch(ctx context.Context, j *reserve.TransactionJournal, record reserve.TransactionRecord, proof *reserveSwitchRecovery, replacement xray.RuntimeSnapshot, target compat.OwnedInterfaceTarget, hot bool, inputs func(context.Context) bool) (reserveActiveBinding, error) {
 	var restored reserveActiveBinding
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+	if proof == nil || proof.record.ID != record.ID {
+		return restored, errReserveRuntime
+	}
+	previous := proof.previous
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), reserveSwitchRollbackTimeout)
 	defer cancel()
 	validInputs := func() bool {
 		return inputs != nil && inputs(ctx) && previous.process != nil && s.d.App != nil && s.d.App.Xray == previous.process &&
@@ -34,7 +38,7 @@ func (s *svc) rollbackReserveSwitch(ctx context.Context, j *reserve.TransactionJ
 	if !currentChild() || !currentRecord() {
 		return restored, errReserveRuntime
 	}
-	owned, err := s.d.Svc.VerifyOwnedInterfaceConfiguration(ctx, record.Intent.PreviousDescription)
+	owned, err := s.switchInterfaceOwner(ctx, record.Intent.PreviousDescription)
 	if err != nil || owned != target || !currentChild() || !currentRecord() {
 		return restored, errReserveRuntime
 	}
@@ -60,6 +64,9 @@ func (s *svc) rollbackReserveSwitch(ctx context.Context, j *reserve.TransactionJ
 		if err != nil {
 			return restored, err
 		}
+		// Keep the exact child returned by this rollback, even when the subsequent
+		// listener or native interface check expires. Never adopt a later restart.
+		proof.rollback = snapshot
 	}
 	err = j.RollbackPrepared(ctx, record, func(ctx context.Context, r reserve.TransactionRecord) error {
 		if !reflect.DeepEqual(r, record) || !validInputs() {

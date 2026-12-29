@@ -78,7 +78,7 @@ func (s *svc) schedulerLoop(ctx context.Context) {
 // record whose nextUpdateEpoch has passed is queued as SUBSCRIPTION_AUTO
 // (priority 4) with the record hash as context; nothing while automation is paused.
 func (s *svc) enqueueDue() int {
-	if s.d.Queue.Paused() {
+	if s.d.Queue.Paused() || s.d.Lock.Busy() {
 		return 0
 	}
 	n := 0

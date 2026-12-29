@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/BROadmin/broray/internal/xraywire"
 	"net"
 	"net/http"
 	"net/netip"
@@ -129,7 +130,7 @@ func probeProof(target ProbeTarget) (string, error) {
 		return "", errProbeProof
 	}
 	want := []byte(target.Process.Executable + "\x00run\x00-c\x00" + target.ConfigPath + "\x00")
-	if !bytes.Equal(cmdline, want) {
+	if !bytes.Equal(cmdline, want) && !xraywire.Matches(dir, cmdline, target.Process.Executable, target.ConfigPath, data) {
 		return "", errProbeProof
 	}
 	proof, err := VerifyListener(target.Process, target.Endpoint)

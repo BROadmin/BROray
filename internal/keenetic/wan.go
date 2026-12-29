@@ -70,3 +70,59 @@ func wanSystemName(raw []byte) string {
 	}
 	return name
 }
+
+// IsPublicUplink checks an explicit ProxyN selection. Unlike default route
+// discovery, an ISP may use a tunnel as the selected public Internet link.
+// Follow only declared underlays. They need not be default or global (e.g.
+// a private transport for an ISP tunnel). Never route back into a proxy.
+func IsPublicUplink(rows map[string]any, id string) bool {
+	row, _ := rows[id].(map[string]any)
+	if row["global"] != true || row["security-level"] != "public" {
+		return false
+	}
+	seen := make(map[string]bool)
+	for {
+		row, _ = rows[id].(map[string]any)
+		kind, _ := row["type"].(string)
+		if seen[id] || id == "" || row["id"] != id || kind == "" || nonUplink(id) || nonUplink(kind) ||
+			row["state"] != "up" || row["link"] != "up" {
+			return false
+		}
+		// An unnumbered, non-global carrier may have no IP session field.
+		// Never ignore an explicit disconnection or a missing WAN session.
+		if _, reported := row["connected"]; (reported || row["global"] == true) && !uplinkConnected(row) {
+			return false
+		}
+		seen[id] = true
+		via, exists := row["via"]
+		if !exists || via == "" {
+			return true
+		}
+		next, ok := via.(string)
+		if !ok {
+			return false
+		}
+		id = next
+	}
+}
+
+func uplinkConnected(row map[string]any) bool {
+	return row["connected"] == "yes" || row["connected"] == true
+}
+
+func nonUplink(name string) bool {
+	lower := strings.ToLower(name)
+	return lower == "home" || strings.HasPrefix(lower, "bridge") ||
+		strings.HasPrefix(lower, "proxy") || strings.HasPrefix(lower, "loopback") || strings.HasPrefix(lower, "t2s")
+}
+
+var bridgeDevice = regexp.MustCompile(`(?i)^br([0-9]+([._-].*)?|[-_.].*)$`)
+
+// UplinkSystemName validates the single system-name reported by ndmc.
+func UplinkSystemName(raw string) string {
+	name := wanSystemName([]byte(raw))
+	if nonUplink(name) || bridgeDevice.MatchString(name) || strings.Contains(name, "..") {
+		return ""
+	}
+	return name
+}

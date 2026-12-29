@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-func (c *Coordinator) acquireWithReserveObservations(ctx context.Context, waiting *Task, target string) (Release, error) {
+func (c *Coordinator) acquireWithReserveObservations(ctx, stage context.Context, waiting *Task, target string) (Release, error) {
 	for {
 		_, pending := c.d.Lock.PendingReserveTransaction()
 		if pending || c.d.Lock.Ambiguous() {
@@ -24,7 +24,9 @@ func (c *Coordinator) acquireWithReserveObservations(ctx context.Context, waitin
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		if pending && c.runReserveObservation(ctx, waiting) {
+		// The acquisition limit only governs the lock. A nested measurement
+		// has its own action budget and still inherits stage cancellation.
+		if pending && c.runReserveObservation(stage, waiting) {
 			continue
 		}
 		// Preserve the prepared subscription in its task and wake promptly on

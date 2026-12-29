@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/BROadmin/broray/internal/xraywire"
 	"net"
 	"os"
 	"os/exec"
@@ -52,8 +53,15 @@ func CurrentAsset() (Asset, error) {
 }
 
 // Pinned holds official XTLS archive digests, verified before extraction.
-// 26.11.9 was verified on 2026-11-10. Pinning is not hardware evidence.
+// 26.12.22 archive digests verified on 2026-12-23. Pinning is not hardware evidence.
 var Pinned = map[string]map[string]string{
+	"v26.12.22": {
+		"Xray-linux-arm64-v8a.zip": "8285bb6947cd549abdee391ec022860bdf1230a410b4fc57bd2ecbedbe9c4bd6",
+		"Xray-linux-arm32-v7a.zip": "e3cc6a228c80c19083cb5a4499d84c060bfa27f8273af22ef88a74ca0aa3cfe6",
+		"Xray-linux-mips32le.zip":  "006762e64a6d99670d2d60b2fd5533d0fb9db5ba8044ba4e738873c42ce64429",
+		"Xray-linux-mips32.zip":    "1f2791ba2e9be511a4f753f18c5ddaf38cf699954e419ed7a28c3c923e63f82c",
+		"Xray-linux-64.zip":        "70d9c5eaee8950b117c1a00ee118ae1e65d3bfd4217c7447a4b37b0cb9d7d34e", // host/CI
+	},
 	"v26.11.9": {
 		"Xray-linux-arm64-v8a.zip": "64ed6858982a7f5eb85d88b811089063bd4f17561f4c8f44e0f1dc8e6f6430be",
 		"Xray-linux-arm32-v7a.zip": "19c51e08a6562705fb1cb032a84fd87df21d7e27b194f035be7e754dbe3a97b3",
@@ -172,6 +180,9 @@ func Test(ctx context.Context, binary, config string) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binary, "run", "-test", "-c", config)
+	if err := xraywire.Adapt(cmd, config); err != nil {
+		return err
+	}
 	cmd.Env = childEnv()
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -496,6 +507,22 @@ func (p *Process) launchRawLocked(source string) (result error) {
 		}
 	}
 	cmd.ExtraFiles = []*os.File{guard}
+	var profileBytes []byte
+	if p.Args == nil && xraywire.Modern(bin) {
+		profileBytes, err = readProfileConfig(cfg)
+		if err != nil {
+			guard.Close()
+			return err
+		}
+		projected, err := xraywire.Attach(cmd, cfg, profileBytes)
+		if err != nil {
+			guard.Close()
+			return err
+		}
+		if projected != nil {
+			defer projected.Close()
+		}
+	}
 	var logf *os.File
 	if f, err := os.OpenFile(filepath.Join(p.root.Logs(), "xray.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600); err == nil {
 		logf = f
@@ -503,7 +530,9 @@ func (p *Process) launchRawLocked(source string) (result error) {
 	}
 	c := &child{cmd: cmd, done: make(chan struct{})}
 	if p.Args == nil {
-		if raw, err := readProfileConfig(cfg); err == nil {
+		if profileBytes != nil {
+			c.profileDigest = sha256.Sum256(profileBytes)
+		} else if raw, err := readProfileConfig(cfg); err == nil {
 			c.profileDigest = sha256.Sum256(raw)
 		}
 	}

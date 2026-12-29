@@ -688,7 +688,7 @@ func (c *Coordinator) execute(ctx context.Context, r *Request, s ActionSpec, op 
 				target = ReserveOperationTarget
 			}
 			wait, stopWaiting := context.WithTimeout(sctx, globalFenceWaitBudget)
-			release, err = c.acquireWithReserveObservations(wait, t, target)
+			release, err = c.acquireWithReserveObservations(wait, sctx, t, target)
 			stopWaiting()
 			if errors.Is(err, context.DeadlineExceeded) {
 				err = errQueueWaitTimeout

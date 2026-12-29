@@ -15,6 +15,16 @@ import (
 var errReserveTransactionPending = compat.ErrReserveTransactionPending
 var errReserveSwitchRolledBack = errors.New("RESERVE_SWITCH_ROLLED_BACK")
 
+// A complete read on both sides of the listener proof took 21.06 s on
+// KN-1811. Allow two slow running-config reads without lengthening the
+// socket bind wait or the queue's overall deadline. Rollback needs both
+// a pre-replacement ownership proof and a post-replacement live proof.
+const (
+	reserveSwitchConfirmTimeout  = 40 * time.Second
+	reserveSwitchRollbackTimeout = 2*reserveSwitchConfirmTimeout + 20*time.Second
+	reserveSwitchRecoveryTimeout = reserveSwitchConfirmTimeout + 10*time.Second
+)
+
 // The queue integration must retain its global/daemon-owned reserve fence on
 // errReserveTransactionPending. A verified live rollback may release the fence;
 // otherwise cold recovery restores these images before any area starts.
@@ -139,7 +149,7 @@ func (s *svc) switchReserve(ctx context.Context, m *reserveMonitor, result reser
 	if err != nil {
 		return err
 	}
-	target, err := s.d.Svc.VerifyOwnedInterfaceConfiguration(ctx, description)
+	target, err := s.switchInterfaceOwner(ctx, description)
 	if err != nil || target.Name == "" || !reservePrimaryMatches(guard.plan.config, target.Upstream) || !reservePrimaryMatches(next.config, target.Upstream) || !sameReceipt() || !current() {
 		return errReserveRuntime
 	}
@@ -183,7 +193,7 @@ func (s *svc) switchReserve(ctx context.Context, m *reserveMonitor, result reser
 				var restored reserveActiveBinding
 				rollbackErr := s.runReserveRollback(ctx, j, rollbackOwner, func(rollbackCtx context.Context) error {
 					var err error
-					restored, err = s.rollbackReserveSwitch(rollbackCtx, j, rollbackRecord, guard, replaced, target, hot, func(rollbackCtx context.Context) bool {
+					restored, err = s.rollbackReserveSwitch(rollbackCtx, j, rollbackRecord, m.recovery, replaced, target, hot, func(rollbackCtx context.Context) bool {
 						return (inputsFor(rollbackCtx, "", prefs.Revision) || inputsFor(rollbackCtx, "", nextRevision)) && sameReceipt()
 					})
 					return err
@@ -237,6 +247,11 @@ func (s *svc) switchReserve(ctx context.Context, m *reserveMonitor, result reser
 		return err
 	}
 	next.revision = nextRevision
+	// Keep the exact replacement generation even if the listener is not ready yet.
+	// A hot switch cannot be proven from the generation alone.
+	if !hot {
+		m.recovery.next = reserveActiveBinding{process: guard.process, plan: next, snapshot: snapshot}
+	}
 	committedGuard := guard
 	committedGuard.plan.revision = nextRevision
 	logFailure := func(check reserveProofError, err error) {
@@ -252,7 +267,8 @@ func (s *svc) switchReserve(ctx context.Context, m *reserveMonitor, result reser
 	// The child can need a short interval to bind its sockets. A different
 	// generation is never accepted while waiting, including automatic restart.
 	var binding reserveActiveBinding
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(reserveSelectionConfirmTimeout)
+	retry := 20 * time.Millisecond
 	for {
 		if guard.process.RuntimeSnapshot() != snapshot || !inputs(intent.To, nextRevision) || !sameReceipt() {
 			logFailure("binding-inputs", ctx.Err())
@@ -270,7 +286,10 @@ func (s *svc) switchReserve(ctx context.Context, m *reserveMonitor, result reser
 		case <-ctx.Done():
 			logFailure("xray-binding", ctx.Err())
 			return ctx.Err()
-		case <-time.After(20 * time.Millisecond):
+		case <-time.After(retry):
+			if retry < 250*time.Millisecond {
+				retry = min(2*retry, 250*time.Millisecond)
+			}
 		}
 	}
 	m.recovery.next = binding
@@ -307,8 +326,20 @@ func (s *svc) switchReserve(ctx context.Context, m *reserveMonitor, result reser
 	return nil
 }
 
+// Cap each preflight separately so rollback cannot consume its entire
+// allowance in a single native read. Always honor a shorter parent.
+func (s *svc) switchInterfaceOwner(ctx context.Context, description string) (compat.OwnedInterfaceTarget, error) {
+	ctx, cancel := context.WithTimeout(ctx, reserveSwitchConfirmTimeout)
+	defer cancel()
+	target, err := s.d.Svc.VerifyOwnedInterfaceConfiguration(ctx, description)
+	if err == nil && ctx.Err() != nil {
+		return compat.OwnedInterfaceTarget{}, ctx.Err()
+	}
+	return target, err
+}
+
 func (s *svc) verifyReserveSwitchCommit(ctx context.Context, previous, next reserveActiveBinding, target compat.OwnedInterfaceTarget, description string) error {
-	ctx, cancel := context.WithTimeout(ctx, reserveSelectionConfirmTimeout)
+	ctx, cancel := context.WithTimeout(ctx, reserveSwitchConfirmTimeout)
 	defer cancel()
 	valid := func() bool {
 		return previous.process != nil && next.process == previous.process &&
@@ -322,6 +353,9 @@ func (s *svc) verifyReserveSwitchCommit(ctx context.Context, previous, next rese
 		}
 		proof, err := s.verifyReserveCommit(ctx, next, description)
 		if err == nil {
+			if err := ctx.Err(); err != nil {
+				return errors.Join(reserveProofError("native-interface"), err)
+			}
 			if proof.Interface != target {
 				return errors.Join(reserveProofError("interface-target-changed"), ctx.Err())
 			}

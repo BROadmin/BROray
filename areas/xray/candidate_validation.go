@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/BROadmin/broray/internal/xraywire"
 	"io"
 	"os"
 	"os/exec"
@@ -88,6 +89,12 @@ func (s *service) validateConfig(ctx context.Context, config []byte, assets *os.
 			defer visible.Close()
 			now, e := visible.Stat()
 			return e == nil && os.SameFile(ownedInfo, now)
+		}
+	}
+	if xraywire.ModernFile(core) {
+		config, err = xraywire.Project(config)
+		if err != nil {
+			return err
 		}
 	}
 	reader, writer, err := os.Pipe()

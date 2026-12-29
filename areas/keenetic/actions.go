@@ -112,6 +112,23 @@ func descriptionCommand(name, d string) (string, bool) {
 
 type stageCmd struct{ stage, cmd string }
 
+// runExisting handles a single stage after the caller has checked ownership
+// against sn. On Keenetic a bare "proxy connect" clears an explicit via.
+// A bound proxy already has its connect directive. Keep it and run admin-up
+// normally. No router-supplied interface ID is interpolated into a command.
+func (s *service) runExisting(ctx context.Context, sn snapshots, name string, c stageCmd) error {
+	if (c.stage == "connect" || c.stage == "rollback-connect") && c.cmd == "interface "+name+" proxy connect" {
+		block, rc := extractBlock(sn.running, name)
+		if sn.err != nil || rc != blockOK {
+			return errors.New("KEENETIC_OWNERSHIP_UNCONFIRMED")
+		}
+		if slices.ContainsFunc(block, bindingValid) {
+			return nil
+		}
+	}
+	return s.run(ctx, name, c)
+}
+
 // run dispatches staged commands in one RCI batch after the stage grammar
 // and the shared allowlist; every command records evidence
 // (run/interface-last-command.json); a failure is copied to
@@ -362,7 +379,7 @@ func (s *service) restoreOwned(ctx context.Context, p proxyRepair) bool {
 		cmds = append(cmds, stageCmd{"rollback-description", dc})
 	}
 	for _, cmd := range cmds {
-		if !p.valid(s.capture(ctx)) || s.run(ctx, name, cmd) != nil {
+		if fresh := s.capture(ctx); !p.valid(fresh) || s.runExisting(ctx, fresh, name, cmd) != nil {
 			return false
 		}
 	}
@@ -446,7 +463,7 @@ func (s *service) migrateLegacy(ctx context.Context, name string, r receipt, des
 	failure := ""
 	if s.run(ctx, name, stageCmd{"description", dc}) != nil {
 		failure = "description"
-	} else if !allowed(s.capture(ctx)) || s.run(ctx, name, stageCmd{"connect", "interface " + name + " proxy connect"}) != nil {
+	} else if fresh := s.capture(ctx); !allowed(fresh) || s.runExisting(ctx, fresh, name, stageCmd{"connect", "interface " + name + " proxy connect"}) != nil {
 		failure = "connect"
 	} else if !allowed(s.capture(ctx)) || s.run(ctx, name, stageCmd{"admin-up", "interface " + name + " up"}) != nil {
 		failure = "admin-up"
@@ -539,7 +556,7 @@ func (s *service) repairOwned(ctx context.Context, name, host string, port int, 
 	}
 	if failure == "" && !changed && !s.runtimeReady(ctx, name, desired) {
 		for _, cmd := range []stageCmd{{"connect", "interface " + name + " proxy connect"}, {"admin-up", "interface " + name + " up"}} {
-			if !change.valid(s.capture(ctx)) || s.run(ctx, name, cmd) != nil {
+			if fresh := s.capture(ctx); !change.valid(fresh) || s.runExisting(ctx, fresh, name, cmd) != nil {
 				failure = cmd.stage
 				break
 			}
@@ -931,10 +948,11 @@ func (s *service) reconcileOnce(ctx context.Context, op *compat.Operation) (stri
 		return "error", "ownership-check", errors.New("KEENETIC_OWNERSHIP_UNCONFIRMED: ownership-check")
 	}
 	for _, c := range []stageCmd{{"connect", "interface " + name + " proxy connect"}, {"admin-up", "interface " + name + " up"}} {
-		if _, ok := s.ownerValid(s.capture(ctx), name); !ok {
+		fresh := s.capture(ctx)
+		if _, ok := s.ownerValid(fresh, name); !ok {
 			return "error", "ownership-check", errors.New("KEENETIC_OWNERSHIP_UNCONFIRMED")
 		}
-		if err := s.run(ctx, name, c); err != nil {
+		if err := s.runExisting(ctx, fresh, name, c); err != nil {
 			return "error", c.stage, err
 		}
 	}

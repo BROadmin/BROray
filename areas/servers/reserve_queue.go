@@ -216,6 +216,7 @@ func (m *reserveMonitor) reset() {
 	}
 	m.recovery = nil
 	m.recoveryRetry = time.Time{}
+	m.lastRecoveryCheck = ""
 }
 
 func (s *svc) reserveQueueError(t *compat.Task, err error) error {
@@ -384,6 +385,10 @@ func (s *svc) reserveStatus() (any, error) {
 	if s.d.Lock.Ambiguous() {
 		status["recoveryReason"] = "RESERVE_RECOVERY_OWNER_UNCONFIRMED"
 		status["recoveryNextStep"] = "Владелец операции не подтверждён. Сохраните диагностику; изменения заблокированы до штатного восстановления."
+	}
+	if pending && switchPending && !s.d.Lock.Ambiguous() {
+		status["recoveryReason"] = "RESERVE_RUNTIME_UNCONFIRMED"
+		status["recoveryNextStep"] = "Проверьте доступность выбранного сервера и повторите восстановление резерва. До подтверждения трафика изменения заблокированы."
 	}
 	if pending && !switchPending {
 		status["recoveryReason"] = "RESERVE_RECOVERY_PROOF_UNAVAILABLE"

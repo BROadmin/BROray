@@ -128,6 +128,19 @@ func (s *svc) runParse(ctx context.Context, rec map[string]any, p *prepared, pro
 	}
 }
 
+// Keep the upstream reason and the operator action separate. A failed
+// refresh must never relax size, identity or active-profile checks.
+var refreshGuidance = map[string]string{
+	"HTTP_ERROR":                     "Проверьте доступность адреса подписки и срок действия ссылки.",
+	"DOWNLOAD_TIMEOUT":               "Проверьте доступность источника и повторите обновление позже.",
+	"NO_VALID_NODES":                 "Проверьте, что источник отдаёт список поддерживаемых серверов.",
+	"PARSE_ERROR":                    "Проверьте формат экспорта и содержимое ответа источника.",
+	"CONTENT_TOO_LARGE":              "Сократите список серверов на стороне источника.",
+	"ACTIVE_SERVER_CONFLICT":         "Проверьте новый профиль активного сервера. При необходимости выберите другой рабочий сервер перед обновлением.",
+	"ALTERNATE_EXPORT_ERROR":         "Проверьте доступность дополнительных форматов экспорта у поставщика подписки.",
+	"SERVER_SYNC_AMBIGUOUS_IDENTITY": "Проверьте дубликаты узлов и их идентификаторы в источнике. Прежний каталог сохранён.",
+}
+
 // saveFailed is broray_subscription_save_failed_update.
 func (s *svc) saveFailed(id, code, message, trigger string, started time.Time, prep *prepared) {
 	rec, _, err := s.readRecord(id)
@@ -146,6 +159,9 @@ func (s *svc) saveFailed(id, code, message, trigger string, started time.Time, p
 	}
 	received, parsed, accepted, rejected := prep.counts()
 	warnings := []any{}
+	if hint := refreshGuidance[code]; hint != "" {
+		warnings = append(warnings, hint)
+	}
 	if prep.Stage != nil {
 		for _, warning := range prep.Stage.Warnings {
 			if warning != "" {

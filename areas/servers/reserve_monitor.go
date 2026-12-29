@@ -28,6 +28,7 @@ type reserveMonitor struct {
 	recovery          *reserveSwitchRecovery
 	selectionRecovery *reserveSelectionRecovery
 	recoveryRetry     time.Time
+	lastRecoveryCheck reserveProofError
 }
 
 type reserveConnectionEvidence struct {

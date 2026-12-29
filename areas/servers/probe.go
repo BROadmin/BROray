@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"github.com/BROadmin/broray/internal/xraywire"
 	"io"
 	"math"
 	"net"
@@ -166,6 +167,9 @@ func (s *svc) isolatedProbe(ctx context.Context, rec Record, cfg []byte) probeRe
 	}
 	var logBuf bytes.Buffer
 	cmd := exec.Command(bin, "run", "-c", cfgPath)
+	if err := xraywire.Adapt(cmd, cfgPath); err != nil {
+		return fail("probe-xray-config", "Формат конфигурации не поддерживается ядром.")
+	}
 	cmd.Env = append(os.Environ(), "XRAY_LOCATION_ASSET="+s.d.Root.Runtime())
 	cmd.Stdout, cmd.Stderr = &logBuf, &logBuf
 	if err := cmd.Start(); err != nil {

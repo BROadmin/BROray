@@ -12,11 +12,13 @@ import (
 	"github.com/BROadmin/broray/internal/cgi"
 	"github.com/BROadmin/broray/internal/compat"
 	"github.com/BROadmin/broray/modules/reserve"
+	"github.com/BROadmin/broray/modules/xray"
 )
 
 type reserveSwitchRecovery struct {
 	record         reserve.TransactionRecord
 	previous, next reserveActiveBinding
+	rollback       xray.RuntimeSnapshot
 }
 
 var errReserveRecoveryBusy = errors.New("RESERVE_RECOVERY_IN_PROGRESS")
@@ -47,7 +49,11 @@ func (s *svc) recoverReserveSwitch(ctx context.Context, automatic bool, confirme
 	}
 	m.recoveryRetry = s.now().Add(30 * time.Second)
 	timeout := 8 * time.Second
-	if confirmedID != "" {
+	// Include the bracketed interface verification and traffic probe in the
+	// switch budget. Parent cancellation still wins.
+	if owner.Action == compat.ReserveSwitchAction {
+		timeout = reserveSwitchRecoveryTimeout
+	} else if confirmedID != "" {
 		timeout = 24 * time.Second
 	}
 	ctx, cancel := context.WithTimeout(compat.WithFence(ctx), timeout)
@@ -65,7 +71,14 @@ func (s *svc) recoverReserveSwitch(ctx context.Context, automatic bool, confirme
 		err = errReserveRuntime
 	}
 	if err != nil {
-		s.logf("RESERVE_ONLINE_RECOVERY=UNCONFIRMED")
+		var check reserveProofError
+		if !errors.As(err, &check) {
+			check = "runtime"
+		}
+		if !automatic || m.lastRecoveryCheck != check {
+			s.logf("RESERVE_ONLINE_RECOVERY=UNCONFIRMED check=%s", string(check))
+			m.lastRecoveryCheck = check
+		}
 		return err
 	}
 	if m.selectionRecovery != nil {
@@ -96,7 +109,7 @@ func (s *svc) finishReserveRecovery(ctx context.Context, owner compat.Holder, pr
 	r, err := j.Read(ctx)
 	expected := proof.record
 	expected.Phase = r.Phase // the durable confirmation may have outlived cleanup
-	if err != nil || !reflect.DeepEqual(r, expected) || r.Intent.Action != "switch" ||
+	if err != nil || !reflect.DeepEqual(r, expected) || (owner.SwitchJournalID != "" && owner.SwitchJournalID != r.ID) || r.Intent.Action != "switch" ||
 		!reserve.IsInterfaceDescription(r.Intent.PreviousDescription) || r.Intent.NextDescription != r.Intent.PreviousDescription {
 		return errReserveRuntime
 	}
@@ -110,25 +123,66 @@ func (s *svc) finishReserveRecovery(ctx context.Context, owner compat.Holder, pr
 		!image.Active.Exists || active != strings.TrimSpace(string(image.Active.Data)) || (!forward && r.Phase != "prepared") {
 		return errReserveRuntime
 	}
+	receiptCurrent := func() bool {
+		data, err := reserveRuntimeFile(s.d.Path("config", "interface.json"), 64<<10)
+		return err == nil && bytes.Equal(data, r.Receipt.Data) && compat.SHA256Hex(data) == r.Intent.ReceiptSHA256
+	}
+	if !receiptCurrent() {
+		return reserveProofError("receipt")
+	}
+	if proof.rollback.Running {
+		// A rollback can return the original files but never the original child.
+		// Only the recorded replacement is eligible for a fresh read-only proof.
+		if forward || owner.SwitchJournalID != r.ID || r.Phase != "prepared" || proof.rollback == binding.snapshot ||
+			binding.process.RuntimeSnapshot() != proof.rollback {
+			return reserveProofError("rollback-generation")
+		}
+		observed, err := s.observeReserveRuntime(ctx, binding.plan, nil)
+		if err != nil || observed.process != binding.process || observed.snapshot != proof.rollback {
+			return reserveProofError("rollback-listener")
+		}
+		binding = observed
+	} else if forward && binding.proofIdentity == "" {
+		if owner.SwitchJournalID != r.ID || r.Phase != "prepared" || binding.plan.hotSlot != "" || binding.process != proof.previous.process ||
+			binding.snapshot == proof.previous.snapshot || binding.process.RuntimeSnapshot() != binding.snapshot {
+			return reserveProofError("replacement")
+		}
+		observed, err := s.observeReserveRuntime(ctx, binding.plan, nil)
+		if err != nil || observed.process != binding.process || observed.snapshot != binding.snapshot {
+			return reserveProofError("listener")
+		}
+		binding = observed
+	}
 	verified, err := s.verifyReserveCommit(ctx, binding, r.Intent.PreviousDescription)
-	if err != nil || verified.Interface.Name != r.Intent.InterfaceName || verified.Interface.Upstream.String() != r.Intent.Upstream ||
+	if err != nil {
+		return err
+	}
+	if verified.Interface.Name != r.Intent.InterfaceName || verified.Interface.Upstream.String() != r.Intent.Upstream ||
 		verified.Interface.DescriptionLine != r.Intent.PreviousDescriptionLine {
 		return errReserveRuntime
 	}
 	verifySlot := func() bool {
 		return binding.plan.hotSlot == "" || binding.process.VerifyReserveOutboundIfCurrent(ctx, binding.snapshot, binding.plan.hotSlot) == nil
 	}
-	if !verifySlot() || !s.reserveRecoveryProbe(ctx, binding) || !verifySlot() {
+	slotOK := verifySlot()
+	trafficOK := slotOK && s.reserveRecoveryProbe(ctx, binding)
+	if !trafficOK || !verifySlot() {
 		if automatic || !forward || binding.plan.hotSlot != "" || r.Phase != "prepared" || ctx.Err() != nil {
-			return errReserveRuntime
+			if ctx.Err() != nil {
+				return reserveProofError("deadline-or-cancelled")
+			}
+			if !slotOK || trafficOK {
+				return reserveProofError("outbound")
+			}
+			return reserveProofError("traffic")
 		}
-		return s.confirmedReserveRollback(ctx, owner, j, r, proof.previous, binding, verified.Interface, confirmedID)
+		return s.confirmedReserveRollback(ctx, owner, j, r, proof, binding, verified.Interface, confirmedID)
 	}
 	return s.d.Lock.FinishReserveSwitch(s.d.Root, s.d.DaemonGuard, owner, func() error {
 		return binding.process.GuardCurrentRuntime(ctx, binding.snapshot, func() error {
 			identity, err := reserve.VerifyProbeTarget(binding.target)
 			if err != nil || identity != binding.proofIdentity || !s.reservePlanCurrent(binding.plan, true, true) ||
-				!s.reserveCoreMatches(binding.target.Process) {
+				!receiptCurrent() || !s.reserveCoreMatches(binding.target.Process) {
 				return errReserveRuntime
 			}
 			return j.FinishOnlineSwitch(ctx, r, forward)
@@ -137,7 +191,8 @@ func (s *svc) finishReserveRecovery(ctx context.Context, owner compat.Holder, pr
 }
 
 func (s *svc) confirmedReserveRollback(ctx context.Context, owner compat.Holder, j *reserve.TransactionJournal,
-	r reserve.TransactionRecord, previous, replacement reserveActiveBinding, target compat.OwnedInterfaceTarget, confirmedID string) error {
+	r reserve.TransactionRecord, proof *reserveSwitchRecovery, replacement reserveActiveBinding, target compat.OwnedInterfaceTarget, confirmedID string) error {
+	previous := proof.previous
 	receiptCurrent := func() bool {
 		raw, err := reserveRuntimeFile(s.d.Path("config", "interface.json"), 64<<10)
 		return err == nil && bytes.Equal(raw, r.Receipt.Data) && compat.SHA256Hex(raw) == r.Intent.ReceiptSHA256
@@ -155,7 +210,7 @@ func (s *svc) confirmedReserveRollback(ctx context.Context, owner compat.Holder,
 		return errReserveRuntime
 	}
 	return s.d.Lock.FinishReserveSwitch(s.d.Root, s.d.DaemonGuard, owner, func() error {
-		_, err := s.rollbackReserveSwitch(ctx, j, r, previous, replacement.snapshot, target, false, func(context.Context) bool { return receiptCurrent() })
+		_, err := s.rollbackReserveSwitch(ctx, j, r, proof, replacement.snapshot, target, false, func(context.Context) bool { return receiptCurrent() })
 		return err
 	})
 }
@@ -163,7 +218,7 @@ func (s *svc) confirmedReserveRollback(ctx context.Context, owner compat.Holder,
 // The domain mutex, captured owner, journal and runtime proofs define a
 // repair, not the HTTP connection. Repeated repair cannot replay the action.
 func (s *svc) manualReserveRecovery(ctx context.Context, confirmedID string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, reserveSwitchRecoveryTimeout)
 	defer cancel()
 	err := s.recoverReserveSwitch(ctx, false, confirmedID)
 	var confirmation *reserveRestartConfirmation

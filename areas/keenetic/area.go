@@ -20,8 +20,10 @@ import (
 func init() { compat.Area("keenetic", 50, setup) }
 
 type service struct {
-	d  *compat.Deps
-	mu sync.Mutex // every ProxyN / KeenDNS write and the reconcile
+	binding vpnBinding
+	watch   proxyWatch
+	d       *compat.Deps
+	mu      sync.Mutex // every ProxyN / KeenDNS write and the reconcile
 
 	originMu sync.Mutex
 	origin   string
@@ -57,6 +59,7 @@ func setup(d *compat.Deps) error {
 	s := newService(d)
 	current.Store(s)
 	regOnce.Do(register)
+	d.Svc.KeeneticVPNEgress = s.vpnEgress
 	d.Svc.KeeneticEnsureInterface = func(ctx context.Context) error { return current.Load().EnsureInterface(ctx) }
 	d.Svc.KeeneticVerifyInterface = s.VerifyOwnedInterface
 	d.Svc.KeeneticVerifyInterfaceTarget = s.VerifyOwnedInterfaceTarget
@@ -73,12 +76,21 @@ func setup(d *compat.Deps) error {
 	if d.Maintenance {
 		return nil
 	}
+	go s.observeProxy(d.Ctx)
 	go s.reconcile(d.Ctx)
 	go s.recoverUDPRouteAtStart(d.Ctx)
 	return nil
 }
 
 func register() {
+	cgi.Register("/api/keenetic/proxy-runtime.cgi", func(c *cgi.Req) (any, error) {
+		s := current.Load()
+		r, ok := s.watchOwner()
+		if !ok {
+			return proxyReading{Status: "unmanaged"}, nil
+		}
+		return s.watch.view(r, time.Now()), nil
+	})
 	cgi.Register("/api/keenetic/status.cgi", func(c *cgi.Req) (any, error) { return current.Load().handleStatus(c) })
 	for _, a := range []string{"check-upstream", "create", "repair", "sync-description", "delete"} {
 		action := a

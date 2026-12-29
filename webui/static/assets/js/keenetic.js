@@ -386,22 +386,88 @@
         hint.hidden = !missing;
     }
 
-    function renderStatus(data) {
-        if (data.components) {
-            renderComponent("proxy", data.components.proxyClient);
-            renderComponent("dns", data.components.keenDNS);
+    // The configuration snapshot can take tens of seconds on large routers.
+    // Read the daemon's link observations separately, without starting a probe.
+    function showProxyRuntime(sample) {
+        var node = document.getElementById("keenetic-proxy-runtime");
+        var data = state.data;
+        if (!node) return;
+        if (!sample || sample.status === "unmanaged" ||
+            (data && sample.interfaceName !== data.interfaceName)) {
+            node.hidden = true;
+            return;
         }
-        var actual = data.actual || {};
-        var expected = data.expected || {};
-        var technical = data.technical || {};
-        var checks = effectiveChecks(data);
-        var matchesExpected = effectiveMatchesExpected(data);
-        var interfaceName = currentInterfaceName(data);
-        var actualDescription = normalizeDescription(actual.description);
-        var expectedDescription = normalizeDescription(expected.description);
+        var name = sample.interfaceName;
+        var known = sample.status === "up" || sample.status === "down";
+        var line = name + (known ? (sample.status === "up" ? " подключён" : " отключён") :
+            " — нет свежих данных");
+        if (sample.drops) {
+            line += ". Обрывов за время наблюдения — " + sample.drops +
+                ". Последний — " + displayDate(sample.lastDrop);
+        }
+        if (sample.ipv4Layer === "disabled" && sample.status === "up") {
+            line += ". Keenetic сообщает об отключённом уровне IPv4";
+        }
+        node.hidden = false;
+        node.textContent = line;
+        if (!data || !data.ownershipConfirmed || !data.exists) return;
+        var link = known && sample.link;
+        var connected = known && sample.connected;
+        var checks = Object.assign({}, data.checks, {
+            link: link, connected: connected, state: known && sample.state === "up"
+        });
+        var view = Object.assign({}, data, {
+            healthy: sample.status === "up" && data.upstreamReachable === true,
+            link: link, connected: connected, state: sample.state, checks: checks
+        });
+        // Keep configuration warnings separate from the most recent link sample.
+        view.problems = (data.problems || []).filter(function (message) {
+            var name = currentInterfaceName(data);
+            return message !== "Связь интерфейса " + name + " не установлена." &&
+                message !== "Интерфейс " + name + " не подключён." &&
+                message !== "Интерфейс " + name + " не работает.";
+        });
+        text("link", known ? link : "—");
+        text("connected", known ? connected : "—");
+        text("statusState", known ? sample.state : "—");
+        renderChecks(view);
+        renderProblems(view);
+        setButtonVisibility(view);
+        if (!known || sample.status === "down" || sample.unstable) {
+            setBadge(!known ? "Связь не проверена" :
+                (sample.status === "down" ? "Нет подключения" : "Недавний обрыв"), "status-warning");
+            text("description", !known ? "Нет свежего ответа от Keenetic." :
+                (sample.status === "down" ? "Keenetic потерял соединение с туннелем." :
+                    "Соединение восстановлено менее минуты назад."));
+        } else {
+            renderHeadline(view, currentInterfaceName(view), effectiveMatchesExpected(view));
+        }
+    }
 
-        state.data = data;
+    function pollProxyRuntime() {
+        if (document.hidden) {
+            window.setTimeout(pollProxyRuntime, 4000);
+            return;
+        }
+        var controller = new AbortController();
+        var timer = window.setTimeout(function () { controller.abort(); }, 6000);
+        request("/api/keenetic/proxy-runtime.cgi", {
+            method: "GET", credentials: "same-origin", cache: "no-store", signal: controller.signal
+        }).then(showProxyRuntime).catch(function (error) {
+            if (error && error.status === 401) {
+                BROrayUI.redirectToLogin();
+                return;
+            }
+            if (state.data) {
+                showProxyRuntime({interfaceName: state.data.interfaceName, status: "unknown"});
+            }
+        }).finally(function () {
+            window.clearTimeout(timer);
+            window.setTimeout(pollProxyRuntime, 4000);
+        });
+    }
 
+    function renderHeadline(data, interfaceName, matchesExpected) {
         if (!data.expectedReady) {
             setBadge("Настройка недоступна", "status-warning");
             text("title", interfaceName + " не может быть настроен");
@@ -438,6 +504,25 @@
                 "Одна или несколько обязательных проверок " + interfaceName + " завершились ошибкой."
             );
         }
+    }
+
+    function renderStatus(data) {
+        if (data.components) {
+            renderComponent("proxy", data.components.proxyClient);
+            renderComponent("dns", data.components.keenDNS);
+        }
+        var actual = data.actual || {};
+        var expected = data.expected || {};
+        var technical = data.technical || {};
+        var checks = effectiveChecks(data);
+        var matchesExpected = effectiveMatchesExpected(data);
+        var interfaceName = currentInterfaceName(data);
+        var actualDescription = normalizeDescription(actual.description);
+        var expectedDescription = normalizeDescription(expected.description);
+
+        state.data = data;
+
+        renderHeadline(data, interfaceName, matchesExpected);
 
         text(
             "expectedTag",
@@ -480,6 +565,7 @@
         renderChecks(data);
         renderProblems(data);
         setButtonVisibility(data);
+        showProxyRuntime(data.proxyRuntime);
     }
 
     function setWebAccessBadge(label, className) {
@@ -1183,6 +1269,7 @@
             )
             .then(function (session) {
                 openApplication(session);
+                pollProxyRuntime();
                 loadStatus(false, true).then(function () {
                     return loadWebAccessStatus(false);
                 }).then(loadUdpStatus);
