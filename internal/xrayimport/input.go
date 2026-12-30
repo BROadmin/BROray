@@ -246,7 +246,7 @@ func (c *converter) inputs(profile, out map[string]any, index int, multiple, fro
 			panic(jqFail{field: "mux.xudpProxyUDP443"})
 		}
 	}
-	assessment, err := xrayschema.Classify(out)
+	assessment, err := xrayschema.ClassifyImport(out)
 	need(err == nil)
 	var unavailable map[string]any
 	if len(assessment.Reasons) > 0 {

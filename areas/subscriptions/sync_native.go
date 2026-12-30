@@ -55,7 +55,7 @@ func (s *svc) planNativeRefresh(subID string, stage []servers.Record, enabled bo
 		if _, dup := oldByID[m.id]; dup {
 			return nil, errors.New("duplicate source identity across catalog directories")
 		}
-		rec, ok := decodeObject(m.record.raw)
+		rec, ok := servers.DecodeStoredRecord(m.record.raw)
 		if !ok {
 			return nil, errors.New("invalid old source record")
 		}

@@ -58,7 +58,7 @@ func readDirServers(dir string) []srvFile {
 		if err != nil {
 			continue
 		}
-		m, ok := decodeObject(b)
+		m, ok := servers.DecodeStoredRecord(b)
 		if !ok {
 			continue
 		}

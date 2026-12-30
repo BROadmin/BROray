@@ -10,6 +10,8 @@ import (
 	"github.com/BROadmin/broray/internal/xrayimport"
 )
 
+const implicitXDriveMuxWarning = "В экспорте XDRIVE отсутствует mux. Для обязательного клиентского MUX BROray добавляет mux.enabled=true; применяется локальная политика мультиплексирования."
+
 func nativeError(field string) *ParseError {
 	return die("неподдерживаемое или неправильное поле JSON: " + safeField(field))
 }
@@ -131,7 +133,7 @@ func parseNativeOutbound(input map[string]any, name, id string, source map[strin
 		// Some client exports omit the MUX required by Xray XDRIVE. This is
 		// an explicit import compatibility policy, not relaxed validation.
 		r["mux"] = map[string]any{"enabled": true}
-		addNativeImportWarning(r, "В экспорте XDRIVE отсутствует mux. Для обязательного клиентского MUX BROray добавляет mux.enabled=true; применяется локальная политика мультиплексирования.")
+		addNativeImportWarning(r, implicitXDriveMuxWarning)
 	}
 	if proto == "masque" {
 		settings, e := nativeObject(out["settings"], "settings", "address", "port", "remoteDNS")

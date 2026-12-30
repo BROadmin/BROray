@@ -64,7 +64,7 @@ func readRecordFile(path string) (Record, error) {
 	if err != nil {
 		return nil, err
 	}
-	m, ok := decodeObject(b)
+	m, ok := DecodeStoredRecord(b)
 	if !ok {
 		return nil, errors.New("server record is not a JSON object")
 	}
