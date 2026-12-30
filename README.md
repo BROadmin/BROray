@@ -6,7 +6,7 @@
 [Как выбрать VPN-клиент](https://docs.brovibe.cloud/broray/compare/) · [Проверенные модели и сценарии](https://docs.brovibe.cloud/broray/reference/#verified-models)
 
 
-**Текущий выпуск — BROray 3.5.15-r6 в Stable.** [Манифест Stable](https://api.brovibe.cloud/releases/broray/channels/stable/manifest.json) · [Руководство по выпуску](docs/RELEASE-3.5.15.md) · [Релиз на GitHub](https://github.com/BROadmin/BROray/releases/tag/v3.5.15-r6)
+**Текущий выпуск — BROray 3.5.15-r7 в Stable.** [Манифест Stable](https://api.brovibe.cloud/releases/broray/channels/stable/manifest.json) · [Руководство по выпуску](docs/RELEASE-3.5.15.md) · [Релиз на GitHub](https://github.com/BROadmin/BROray/releases/tag/v3.5.15-r7)
 
 
 > **Перед установкой** BROray теперь работает на Go. Пользователю не нужно устанавливать Go или менять привычные способы работы в WebUI. Для перехода с 3.2 требуется чистая установка; обновитель и резервная копия 3.2 для этого не используются.
@@ -39,6 +39,8 @@
 
 ### Исправлено
 
+- BROray снова распознаёт совместимые профили XDrive, которые раньше отображались как недоступные из-за настроек мультиплексирования. Пересоздавать профиль вручную не нужно.
+- При обновлении подписки восстановленный профиль сохраняет свой идентификатор. Если вы добавили отдельную копию вручную, она останется в списке.
 - После перезапуска BROray сохраняет привязку Xray к выбранному интернет-подключению.
 - Исправлено зависание при возврате на прежний сервер после неудачного переключения резерва. BROray повторно проверяет запущенный экземпляр Xray и состояние интерфейса, чтобы завершить восстановление и освободить очередь для автоматических операций.
 - Обновлена обработка конфигураций для Xray v26.12.22. Если преобразование неоднозначно, BROray отклоняет конфигурацию до запуска.
@@ -50,8 +52,8 @@
 Установка предназначена для роутера с подготовленным Entware, на котором BROray ещё нет. Откройте терминал Entware с правами root и выполните обе строки в одном сеансе. Первая задаёт основной Stable и резервный GitHub. Вторая проверяет SHA-256 скрипта перед запуском. Установщик выбирает архив для вашей архитектуры и проверяет его SHA-256.
 
 ```sh
-export BRORAY_REPOS='https://api.brovibe.cloud/releases/broray/channels/stable https://github.com/BROadmin/BROray/releases/download/v3.5.15-r6'
-(set -f; f=$(mktemp /tmp/broray.XXXXXX) || exit; trap 'rm -f "$f"' 0; for u in $BRORAY_REPOS; do curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 8 -m 25 -o "$f" -- "$u/install-broray-3.5.15-54e08c64ee67.sh" && echo "f28913fcf3307eb8561bf366abb7f6fcf6eaac276528c95d98abebb2d03e3f21  $f" | sha256sum -c - && { /opt/bin/ash "$f"; exit $?; }; done; echo 'Нет установщика с верным SHA-256.' >&2; exit 1)
+export BRORAY_REPOS='https://api.brovibe.cloud/releases/broray/channels/stable https://github.com/BROadmin/BROray/releases/download/v3.5.15-r7'
+(set -f; f=$(mktemp /tmp/broray.XXXXXX) || exit; trap 'rm -f "$f"' 0; for u in $BRORAY_REPOS; do curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 8 -m 25 -o "$f" -- "$u/install-broray-3.5.15-a3456bab1ec7.sh" && echo "e3536363a1d0f2c999aacebb809fb682fae5542e45a177fa341a7df5295c97a9  $f" | sha256sum -c - && { /opt/bin/ash "$f"; exit $?; }; done; echo 'Нет установщика с верным SHA-256.' >&2; exit 1)
 ```
 
 [Подготовка Entware и первый запуск](docs/installation.md)
@@ -157,7 +159,7 @@ export BRORAY_REPOS='https://api.brovibe.cloud/releases/broray/channels/stable h
 
 ### 3.5.15
 
-Сохранение привязки Xray к выбранному подключению, контроль Proxy0 и восстановление после неудачного переключения резерва. [Подробнее](docs/RELEASE-3.5.15.md).
+Восстановлена поддержка совместимых профилей XDrive. BROray сохраняет привязку Xray к выбранному подключению и отслеживает состояние Proxy0. [Подробнее](docs/RELEASE-3.5.15.md).
 
 ### 3.5.14
 
@@ -287,4 +289,4 @@ Xray-core является отдельным сторонним компоне�
 
 ## Исходный код релиза
 
-[Исходники 3.5.15](https://github.com/BROadmin/BROray/tree/v3.5.15-r6) · [Ветка release/3.5](https://github.com/BROadmin/BROray/tree/release/3.5) · [Архивы и контрольные суммы](https://github.com/BROadmin/BROray/releases/tag/v3.5.15-r6) · [Архив исходников 3.2](https://github.com/BROadmin/BROray/tree/v3.2.0-r12).
+[Исходники 3.5.15](https://github.com/BROadmin/BROray/tree/v3.5.15-r7) · [Ветка release/3.5](https://github.com/BROadmin/BROray/tree/release/3.5) · [Архивы и контрольные суммы](https://github.com/BROadmin/BROray/releases/tag/v3.5.15-r7) · [Архив исходников 3.2](https://github.com/BROadmin/BROray/tree/v3.2.0-r12).

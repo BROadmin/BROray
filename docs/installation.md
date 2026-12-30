@@ -134,8 +134,8 @@ opkg update && opkg install ca-bundle ca-certificates curl
 Для чистой установки оставьте не менее 60 МиБ в /opt. Если там хватает места и для временных файлов, установщик подготовит их на накопителе. Иначе он проверит, можно ли запускать программы из /tmp, хватит ли места для архива и распаковки и останется ли резерв 32 МиБ оперативной памяти. Само приложение устанавливается в /opt.
 
 ```sh
-export BRORAY_REPOS='https://api.brovibe.cloud/releases/broray/channels/stable https://github.com/BROadmin/BROray/releases/download/v3.5.15-r6'
-(set -f; f=$(mktemp /tmp/broray.XXXXXX) || exit; trap 'rm -f "$f"' 0; for u in $BRORAY_REPOS; do curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 8 -m 25 -o "$f" -- "$u/install-broray-3.5.15-54e08c64ee67.sh" && echo "f28913fcf3307eb8561bf366abb7f6fcf6eaac276528c95d98abebb2d03e3f21  $f" | sha256sum -c - && { /opt/bin/ash "$f"; exit $?; }; done; echo 'Нет установщика с верным SHA-256.' >&2; exit 1)
+export BRORAY_REPOS='https://api.brovibe.cloud/releases/broray/channels/stable https://github.com/BROadmin/BROray/releases/download/v3.5.15-r7'
+(set -f; f=$(mktemp /tmp/broray.XXXXXX) || exit; trap 'rm -f "$f"' 0; for u in $BRORAY_REPOS; do curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 8 -m 25 -o "$f" -- "$u/install-broray-3.5.15-a3456bab1ec7.sh" && echo "e3536363a1d0f2c999aacebb809fb682fae5542e45a177fa341a7df5295c97a9  $f" | sha256sum -c - && { /opt/bin/ash "$f"; exit $?; }; done; echo 'Нет установщика с верным SHA-256.' >&2; exit 1)
 ```
 
 Проверить архитектуру можно командой `opkg print-architecture`. Поддерживаются ARM64, ARMv7, MIPS и MIPSEL. [Сборки и модели](https://docs.brovibe.cloud/broray/reference/#architectures).
@@ -209,4 +209,4 @@ export BRORAY_REPOS='https://api.brovibe.cloud/releases/broray/channels/stable h
 <a id="manual-verification"></a>
 ## Архивы и подпись
 
-[Архивы чистой установки 3.5.15-r6](https://github.com/BROadmin/BROray/releases/tag/v3.5.15-r6) · [Манифест Stable](https://api.brovibe.cloud/releases/broray/channels/stable/manifest.json) · [Подпись](https://api.brovibe.cloud/releases/broray/channels/stable/manifest.json.sig) · [Архивное руководство 3.5.9](https://github.com/BROadmin/BROray/blob/368facc20463db379313e5f619e0a960f943b1da/docs/installation.md)
+[Архивы чистой установки 3.5.15-r7](https://github.com/BROadmin/BROray/releases/tag/v3.5.15-r7) · [Манифест Stable](https://api.brovibe.cloud/releases/broray/channels/stable/manifest.json) · [Подпись](https://api.brovibe.cloud/releases/broray/channels/stable/manifest.json.sig) · [Архивное руководство 3.5.9](https://github.com/BROadmin/BROray/blob/368facc20463db379313e5f619e0a960f943b1da/docs/installation.md)
