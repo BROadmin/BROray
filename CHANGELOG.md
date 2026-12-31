@@ -6,6 +6,21 @@
 
 <a id="227--в-разработке-не-релиз--2026-08-04"></a>
 
+## BROray 3.5.16
+
+### Новое
+
+- BROray поддерживает [Xray-core v26.12.31](https://github.com/XTLS/Xray-core/releases/tag/v26.12.31). При первой установке BROray загружает эту версию и проверяет SHA-256 архива для вашей архитектуры.
+- При обновлении BROray установленная версия Xray сохраняется. Перейти на 26.12.31 можно отдельно на странице «Xray».
+
+### Исправлено
+
+- Xray 26.12.31 принимает сохранённые в BROray профили VLESS, VMess, Trojan, Shadowsocks, HTTP и SOCKS. BROray преобразует параметры при запуске ядра и сохраняет исходные профили для отката.
+
+Для чистой установки нужен Entware. Обновление через WebUI доступно с версии 3.5.0.
+
+[Чистая установка](https://docs.brovibe.cloud/broray/start/) · [Обновление](https://docs.brovibe.cloud/broray/update/) · [Файлы релиза](https://github.com/BROadmin/BROray/releases/tag/v3.5.16-r1) · [Подробности выпуска](https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.16.md)
+
 ## BROray 3.5.15
 
 ### Новое
@@ -29,7 +44,7 @@
 
 Для чистой установки нужен Entware. Обновление через WebUI доступно с версии 3.5.0.
 
-[Чистая установка](https://docs.brovibe.cloud/broray/start/) · [Обновление](https://docs.brovibe.cloud/broray/update/) · [Файлы релиза](https://github.com/BROadmin/BROray/releases/tag/v3.5.15-r7) · [Подробности выпуска](https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.15.md)
+[Подробности выпуска](https://github.com/BROadmin/BROray/blob/main/docs/RELEASE-3.5.15.md)
 
 ## BROray 3.5.14
 
