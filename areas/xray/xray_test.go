@@ -519,16 +519,24 @@ func TestBootstrapInstallPinned(t *testing.T) {
 	if err != nil {
 		t.Skip("unsupported host arch")
 	}
-	archive := zipWith(t, "26.12.1")
+	// Serve the current bootstrap tag locally, even as the catalog advances.
+	tags := mxray.PinnedTags()
+	if len(tags) == 0 {
+		t.Fatal("empty bootstrap catalog")
+	}
+	tag := tags[0]
+	version := strings.TrimPrefix(tag, "v")
+	archive := zipWith(t, version)
 	sum := sha256.Sum256(archive)
-	mxray.Pinned["v26.12.1"] = map[string]string{asset.Zip: hex.EncodeToString(sum[:])}
-	defer delete(mxray.Pinned, "v26.12.1")
-	fakeGitHub(t, []fakeRel{{tag: "v26.12.1", published: "2026-12-01T00:00:00Z", archive: archive}})
+	original := mxray.Pinned[tag]
+	mxray.Pinned[tag] = map[string]string{asset.Zip: hex.EncodeToString(sum[:])}
+	t.Cleanup(func() { mxray.Pinned[tag] = original })
+	fakeGitHub(t, []fakeRel{{tag: tag, archive: archive}})
 	GitHubAPI = "" // the first install must not depend on the GitHub API
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	h.s.bootstrapInstall(ctx)
-	if v := installedVersion(h.s.versionOutput(ctx, h.d.Root.XrayBinary())); v != "26.12.1" {
-		t.Fatalf("bootstrap installed %q", v)
+	if v := installedVersion(h.s.versionOutput(ctx, h.d.Root.XrayBinary())); v != version {
+		t.Fatalf("bootstrap installed %q, want %q", v, version)
 	}
 }

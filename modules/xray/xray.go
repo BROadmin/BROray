@@ -53,8 +53,15 @@ func CurrentAsset() (Asset, error) {
 }
 
 // Pinned holds official XTLS archive digests, verified before extraction.
-// 26.12.22 archive digests verified on 2026-12-23. Pinning is not hardware evidence.
+// 26.12.31 archive digests verified on 2026-12-31. Pinning is not hardware evidence.
 var Pinned = map[string]map[string]string{
+	"v26.12.31": {
+		"Xray-linux-arm64-v8a.zip": "4ec39fc76592cc756f213157852600e2b973721367f84cae63015ddffa8b3b03",
+		"Xray-linux-arm32-v7a.zip": "b912e3b77a1bced1ed2f5657cd6061eb6982d92ad2ec45cb35abc05b04d42fc5",
+		"Xray-linux-mips32le.zip":  "3067cb598e0112ee14f43ca8a46a503c4c917accacd5761699a1c9adfae09787",
+		"Xray-linux-mips32.zip":    "f589579bc8bc38870a90c4ae0a000210c3edfb1d841250abdd47e9c137766458",
+		"Xray-linux-64.zip":        "0bbcb82064445b3bac014f36769a5edb0450572648663980b37348c4ecd2b6dd", // host/CI
+	},
 	"v26.12.22": {
 		"Xray-linux-arm64-v8a.zip": "8285bb6947cd549abdee391ec022860bdf1230a410b4fc57bd2ecbedbe9c4bd6",
 		"Xray-linux-arm32-v7a.zip": "e3cc6a228c80c19083cb5a4499d84c060bfa27f8273af22ef88a74ca0aa3cfe6",

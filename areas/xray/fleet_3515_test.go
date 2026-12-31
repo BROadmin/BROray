@@ -54,8 +54,17 @@ func TestFleetIncident(t *testing.T) {
 }
 
 func TestFleetPrepareArchive(t *testing.T) {
-	if _, err := os.Stat("/official.zip"); os.IsNotExist(err) {
-		t.Skip("requires official ARM64 archive")
+	testFleetPrepareArchive(t, "/official.zip", "v26.12.22", 34144380)
+}
+
+func TestFleetPrepareArchive3516(t *testing.T) {
+	testFleetPrepareArchive(t, "/official-3516.zip", "v26.12.31", 34406524)
+}
+
+func testFleetPrepareArchive(t *testing.T, archive, tag string, size int64) {
+	t.Helper()
+	if _, err := os.Stat(archive); os.IsNotExist(err) {
+		t.Skip("requires official ARM64 archive for " + tag)
 	}
 	h := newHarness(t, true)
 	cfg := []byte(`{"outbounds":[{"protocol":"vless","settings":{"vnext":[{"address":"localhost","port":443,"users":[{"id":"01234567-89ab-cdef-0123-456789abcdef","encryption":"none"}]}]},"mux":{"enabled":false}}]}`)
@@ -67,9 +76,9 @@ func TestFleetPrepareArchive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	inst := &mxray.Installer{Root: h.d.Root, Tag: "v26.12.22"}
-	candidate, version, err := h.s.prepareCore(context.Background(), inst, &mxray.Archive{Path: "/official.zip", Member: "xray", BinarySize: 34144380}, inst.Tag, false)
-	if err != nil || version != "26.12.22" || candidate == "" {
+	inst := &mxray.Installer{Root: h.d.Root, Tag: tag}
+	candidate, version, err := h.s.prepareCore(context.Background(), inst, &mxray.Archive{Path: archive, Member: "xray", BinarySize: size}, inst.Tag, false)
+	if err != nil || "v"+version != tag || candidate == "" {
 		t.Fatal("stage", version, err)
 	}
 	if got, e := os.ReadFile(path); e != nil || !bytes.Equal(got, cfg) {

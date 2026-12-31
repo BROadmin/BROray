@@ -19,6 +19,16 @@ import (
 )
 
 var official = map[string]int64{
+	// v26.12.31
+	"baa3c10832fd2c53b7a0c113c7130c3db373b7b1b9804bef9f82159cd9e76673": 34406524, // Xray-linux-arm64-v8a.zip xray
+	"fe0452bc7a5a4d1c9066a8bbb21bca3a2e4f391b39eb16d3e80ca9153888cca4": 35979388, // Xray-linux-arm32-v7a.zip xray
+	"360dbcc3e3afe7d80458dba6a56d6158e32cacd7007b1e2b91cf0f17c1430aee": 36110491, // Xray-linux-mips32.zip xray
+	"510a21f01e30731d7ce4911148707e28934cc48c2e9afe888e3ecc03207bdc40": 36176027, // Xray-linux-mips32.zip xray_softfloat
+	"9c0adb514dc013b60c455238573b67ce9f073573192b97b214bad88c17f496f4": 36110491, // Xray-linux-mips32le.zip xray
+	"8da5a34bdf8650602d7fb67c01f7c7e0eeff6b012bb9272fbcf754c4cb229cdf": 36176027, // Xray-linux-mips32le.zip xray_softfloat
+	"ef3092f3fd22a027102a4bada7119a5e4741f8eccc3f182be44d30490cb8d956": 36991100, // Xray-linux-64.zip xray
+
+	// v26.12.22
 	"edff467a372d6bdbd8a73525cc08cea03979c7c5ff6fb4bfad249b2eef0dc33c": 35848347, // Xray-linux-mips32.zip xray_softfloat
 	"1109f5cb80fb8bdeb935e3d0f5ed53a3bad589b2af9550c1a367d0417466995f": 35848347, // Xray-linux-mips32le.zip xray_softfloat
 
@@ -80,7 +90,7 @@ func Modern(path string) bool {
 
 type object = map[string]any
 
-var incompatible = errors.New("XRAY_CONFIG_INCOMPATIBLE: неоднозначная конфигурация для Xray 26.12.22")
+var incompatible = errors.New("XRAY_CONFIG_INCOMPATIBLE: неоднозначная конфигурация для выбранной версии Xray")
 
 func flatten(dst object, key string) error {
 	values, ok := dst[key].([]any)
