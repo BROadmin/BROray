@@ -1,6 +1,6 @@
-# WebUI BROray 3.5.15
+# WebUI BROray 3.5.16
 
-[Что нового в 3.5.15](https://docs.brovibe.cloud/broray/releases/#release-3-5-15) · [Установка](https://docs.brovibe.cloud/broray/start/) · [Обновление](https://docs.brovibe.cloud/broray/update/) · [Релиз на GitHub](https://github.com/BROadmin/BROray/releases/tag/v3.5.15-r6)
+[Что нового в 3.5.16](https://docs.brovibe.cloud/broray/releases/#release-3-5-16) · [Установка](https://docs.brovibe.cloud/broray/start/) · [Обновление](https://docs.brovibe.cloud/broray/update/) · [Релиз на GitHub](https://github.com/BROadmin/BROray/releases/tag/v3.5.16-r1)
 
 ## Страницы WebUI
 
